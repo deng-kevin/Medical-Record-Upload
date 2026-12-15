@@ -132,6 +132,9 @@ _ID_STOP_RE = re.compile(
     re.IGNORECASE,
 )
 _SIGNOUT_RE = re.compile(r"\bSign[\s-]*out(?:\s+Date)?\b", re.IGNORECASE)
+# When the lab reported the result. Used ONLY as a "case can't be after this"
+# limit when no collected date is readable — never to choose the case.
+_REPORT_DATE_RE = re.compile(r"\b(?:Reported|Sign[\s-]*out(?:\s+Date)?)\b\s*:?", re.IGNORECASE)
 _ADDRESS_RE = re.compile(
     r"\b(?:Ave\.?|Avenue|Street|Blvd\.?|Boulevard|Road|Suite|P\.?O\.?\s*Box)\b"
     r"|\b[A-Za-z]{2}\s+\d{5}(?:-\d{4})?\b"
@@ -1437,6 +1440,10 @@ class MedicalRecordsUploader:
         self.dos_cache = {}
         # Date-collected cache: maps full file path -> MM/DD/YYYY string (Pathology mode)
         self.date_collected_cache = {}
+        # Report (Reported / Sign-out) date per file: only an upper limit for the case
+        self.report_date_cache = {}
+        # Files whose case was chosen without a readable date: path -> (case date, others, search)
+        self._no_date_picks = {}
         self.check_files_complete = False
         self._last_ocr_text = ""
         self._last_ocr_text_raw = ""
@@ -2373,7 +2380,7 @@ If all of the above are checked and it still fails, read on.
             tree.tag_configure("warn", foreground="#b26a00")
             tree.tag_configure("skip", foreground="#777777")
             tag_for = {"Upload failed": "err", "No MRN": "err", "No name / DOB": "err",
-                       "Case not closed": "warn", "Incomplete profile": "warn",
+                       "Case not closed": "warn", "Incomplete profile": "warn", "Check case": "warn",
                        "Skipped by you": "skip"}
             for result, fn, who, detail, path in rows:
                 detail = " ".join(str(detail or "").split())
@@ -2822,6 +2829,7 @@ If all of the above are checked and it still fails, read on.
         self.mrn_cache = {}
         self.dos_cache = {}
         self.date_collected_cache = {}
+        self.report_date_cache = {}
         self.check_files_complete = False
         self._ocr_debug = []
         self._set_checking_state(True)
@@ -2887,6 +2895,8 @@ If all of the above are checked and it still fails, read on.
                     dc = self._extract_date_collected()
                     if dc:
                         self.date_collected_cache[full_path] = dc
+                    if getattr(self, "_structured_report_date", None):
+                        self.report_date_cache[full_path] = self._structured_report_date
                     found = bool(result)
                     display = f"Search: {result}" if result else None
 
@@ -4441,6 +4451,7 @@ If all of the above are checked and it still fails, read on.
         self._structured_collected = None
         self._collected_ranked = []
         self._structured_chart_id = None
+        self._structured_report_date = None
         self._ocr_pdf_path = pdf_path
         try:
             lines = self._read_pdf_lines(pdf_path, max_pages=2)
@@ -4460,8 +4471,20 @@ If all of the above are checked and it still fails, read on.
                     lines, _DOS_LABEL_RE,
                     avoid_res=(_DOB_LABEL_RE, _SIGNOUT_RE, _NOT_CASE_DATE_RE),
                 )
+            if not collected:
+                again = self._reread_collected_date(pdf_path)
+                if again:
+                    collected, how = again
+                    coll_ranked = [{"value": collected, "score": 75,
+                                    "where": f"second, sharper read ({how})"}]
+                    self.log(f"    Collected date found on a second, sharper read: {collected}")
             self._structured_collected = collected
             self._collected_ranked = coll_ranked
+            report_dates, _r = [], None
+            for cand in _date_from_lines(lines, _REPORT_DATE_RE,
+                                         avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE, _DOS_LABEL_RE))[1]:
+                report_dates.append(cand["value"])
+            self._structured_report_date = self._latest_plausible_date(report_dates)
             pretty = []
             for cand in ranked:
                 value = cand["value"]
@@ -4580,6 +4603,117 @@ If all of the above are checked and it still fails, read on.
         dialog.wait_window()
         return result[0]
 
+    @staticmethod
+    def _parse_mdy(text):
+        from datetime import datetime as _dt
+        try:
+            return _dt.strptime((text or "").strip(), "%m/%d/%Y").date()
+        except ValueError:
+            return None
+
+    def _latest_plausible_date(self, dates):
+        """Latest MM/DD/YYYY in `dates` between 2020 and tomorrow, as a string."""
+        from datetime import date as _date, timedelta
+        ok = [d for d in (self._parse_mdy(x) for x in dates or [])
+              if d and d.year >= 2020 and d <= _date.today() + timedelta(days=1)]
+        return max(ok).strftime("%m/%d/%Y") if ok else None
+
+    def _reread_collected_date(self, pdf_path):
+        """Second, sharper OCR of the report header for the collected / procedure
+        date, used only when the normal read found none. Returns (date, how) or None."""
+        from PIL import ImageOps, ImageEnhance, ImageFilter
+        from datetime import date as _date
+        try:
+            images = pdf2image.convert_from_path(pdf_path, first_page=1, last_page=1, dpi=400)
+        except Exception:
+            return None
+        if not images:
+            return None
+        img = images[0]
+        width, height = img.size
+        gray = ImageOps.autocontrast(img.crop((0, 0, width, int(height * 0.45))).convert("L"))
+        variants = [
+            ("sharpened", ImageEnhance.Contrast(gray).enhance(2.0).filter(ImageFilter.SHARPEN), 6),
+            ("black and white", gray.point(lambda v: 255 if v > 150 else 0), 6),
+            ("loose layout", gray, 11),
+        ]
+        for how, image, psm in variants:
+            try:
+                lines = self._tesseract_lines(image, psm=psm)
+            except Exception:
+                continue
+            for label_re, avoid in (
+                (_COLLECTED_LABEL_RE, (_DOB_LABEL_RE, _SIGNOUT_RE, _DOS_LABEL_RE, _NOT_CASE_DATE_RE)),
+                (_DOS_LABEL_RE, (_DOB_LABEL_RE, _SIGNOUT_RE, _NOT_CASE_DATE_RE)),
+            ):
+                found, _ranked = _date_from_lines(lines, label_re, avoid_res=avoid)
+                when = self._parse_mdy(found)
+                if when and 2020 <= when.year and when <= _date.today():
+                    return found, how
+        return None
+
+    def _case_panels_with_dates(self):
+        """Every case panel on the patient page: panel, date, canceled, activity score."""
+        try:
+            past_toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
+            icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
+            if "glyphicon-plus" in (icon.get_attribute("class") or ""):
+                self.driver.execute_script("arguments[0].click();", past_toggle)
+                time.sleep(0.5)
+        except Exception:
+            pass   # no Past section, or already open
+        cases = []
+        for panel in self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"):
+            try:
+                spans = panel.find_elements(By.CSS_SELECTOR, ".row.date-info span.ng-binding")
+                text = spans[0].text.strip() if spans else ""
+                canceled = any(b.text.strip().lower() == "canceled"
+                               for b in panel.find_elements(By.CSS_SELECTOR, ".canceled-badge"))
+                score = (len(panel.find_elements(By.CSS_SELECTOR, "th.phase-of-care.completed"))
+                         + len(panel.find_elements(By.CSS_SELECTOR, "td.time-data:not(.not-started)")))
+            except StaleElementReferenceException:
+                continue
+            cases.append({"panel": panel, "text": text, "date": self._parse_mdy(text),
+                          "canceled": canceled, "score": score})
+        return cases
+
+    def _pick_case_without_date(self, file_path):
+        """No readable collected date: choose the case from the chart itself.
+        Cases that did not happen (canceled, in the future, nothing recorded) are
+        out. The report's Reported / Sign-out date only rules out cases AFTER it
+        (a report can't come before its procedure). The most recent remaining case
+        is used, and the file is flagged in the results window for a check."""
+        from datetime import date as _date
+        cases = self._case_panels_with_dates()
+        today = _date.today()
+        usable = [c for c in cases if not c["canceled"] and c["date"] and c["date"] <= today]
+        happened = [c for c in usable if c["score"] > 0] or usable
+        report = self._parse_mdy(self.report_date_cache.get(file_path))
+        pool = happened
+        if report:
+            before = [c for c in happened if c["date"] <= report]
+            if before:
+                pool = before
+            else:
+                self.log(f"    Step 3: No case on or before the report date "
+                         f"{report:%m/%d/%Y} — ignoring that limit")
+        search = getattr(self, "_current_search_string", "")
+        if not pool:
+            panel = self._pick_best_case_panel()
+            self.log("    Step 3: No dated case found — using the most active case panel")
+            self._no_date_picks[file_path] = ("(undated)", max(0, len(cases) - 1), search)
+            return panel
+        pool.sort(key=lambda c: c["date"], reverse=True)
+        pick = pool[0]
+        others = len(pool) - 1
+        why = ["no readable collected date", "most recent case that took place"]
+        if report:
+            why.append(f"not after the report date {report:%m/%d/%Y}")
+        self.log(f"    Step 3: Using the {pick['text']} case ({'; '.join(why)})"
+                 + (f" — {others} other case(s) also possible" if others else ""))
+        self._no_date_picks[file_path] = (pick["text"], others, search)
+        return pick["panel"]
+
     def _pick_best_case_panel(self):
         """When a patient has multiple appointment panels on screen, return the
         best one to interact with.
@@ -4643,6 +4777,7 @@ If all of the above are checked and it still fails, read on.
     def process_path_patient(self, file_path, search_string, wait, date_collected=None):
         """Full specimen-result upload workflow for one patient file."""
         step = "?"
+        self._current_search_string = search_string
         try:
             self._last_failure_hint = ""
             self._dismiss_blockers()
@@ -4674,7 +4809,7 @@ If all of the above are checked and it still fails, read on.
 
             # Step 3: date-matched panel. The date is the one printed on the
             # report. The file name is the scan day and is never used.
-            # With no printed date, use the most-worked panel.
+            # With no readable date, _pick_case_without_date works it out.
             step = "3 (Specimen Results)"
             self.log(f"    Step 3: Selecting case panel and opening Specimen Results...")
             best_panel = None
@@ -4686,6 +4821,13 @@ If all of the above are checked and it still fails, read on.
                         f"No case within 7 days of {date_collected}. Not opening a different case."
                     )
                 self.log(f"    Step 3: Using date-matched panel for {date_collected}")
+            else:
+                # No readable collected date: work out the case from the chart.
+                best_panel = self._pick_case_without_date(file_path)
+                if best_panel is None:
+                    self._log_open_panel_dates()
+                    raise Exception("No collected date and no case on screen that fits.")
+            if best_panel is not None:
                 panel_body = best_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
                 is_collapsed = (
                     bool(best_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
@@ -4708,9 +4850,6 @@ If all of the above are checked and it still fails, read on.
                         time.sleep(0.2)   # let the open animation finish
                     except TimeoutException:
                         time.sleep(0.5)
-            else:
-                self.log("    Step 3: No collected date — using the most active case panel")
-                best_panel = self._pick_best_case_panel()
 
             already_open = bool(self.driver.find_elements(By.ID, "sr_add_attachment_btn"))
             if already_open:
@@ -4888,6 +5027,7 @@ If all of the above are checked and it still fails, read on.
             skipped_path_files = []   # (filename) — OCR failed, user skipped (no search string)
             user_skipped_path = []    # (filename, search_string) — user skipped during retry
             failure_hints = {}        # file_path -> why THIS file failed (shown in its retry box)
+            self._no_date_picks = {}  # file_path -> case chosen without a readable date
             self._path_uploaded = {}
             batch_start_time = time.time()
             self._timing_begin()
@@ -4936,11 +5076,13 @@ If all of the above are checked and it still fails, read on.
                     if date_collected:
                         self.log(f"  ✓ Date Collected from cache: {date_collected}")
                     else:
-                        self.log(f"  ⚠ Date Collected not in cache — will open the most active case")
+                        self.log(f"  ⚠ Date Collected not readable — the case will be worked out from the chart")
                 else:
                     self.log(f"  Reading chart ID or name...")
                     search_string = self._pathology_search_from_pdf(file_path)
                     date_collected = self._extract_date_collected()
+                    if getattr(self, "_structured_report_date", None):
+                        self.report_date_cache[file_path] = self._structured_report_date
                     self._record_ocr_debug(filename, search_string, date_collected)
                     self._write_ocr_debug()
 
@@ -4967,7 +5109,7 @@ If all of the above are checked and it still fails, read on.
                     if date_collected:
                         self.log(f"  ✓ Date Collected: {date_collected}")
                     else:
-                        self.log(f"  ⚠ Date Collected not found — will open the most active case")
+                        self.log(f"  ⚠ Date Collected not readable — the case will be worked out from the chart")
 
                 self._session_log(f"Search: {search_string}  —  {filename}")
 
@@ -5129,7 +5271,14 @@ If all of the above are checked and it still fails, read on.
             for fn, ss in user_skipped_path:
                 rows.append(("Skipped by you", fn, f"Search: {ss}", "Marked processed during retry",
                              os.path.join(folder, fn)))
+            failed_paths = {fp for fp, _fn, _ss, _dc in failed_path_items}
+            no_date_ok = [(fp, v) for fp, v in self._no_date_picks.items() if fp not in failed_paths]
+            for fp, (case_date, others, ss) in no_date_ok:
+                rows.append(("Check case", os.path.basename(fp), f"Search: {ss}",
+                             f"Collected date unreadable — attached to the {case_date} case"
+                             + (f"; {others} other case(s) were possible" if others else ""), fp))
             counts = [("Successful", successful),
+                      ("Case picked without a date (check)", len(no_date_ok)),
                       ("Failed", len(failed_path_items)),
                       ("No name / DOB", len(skipped_path_files)),
                       ("Skipped by you", len(user_skipped_path)),

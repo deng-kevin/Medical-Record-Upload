@@ -38,6 +38,7 @@ def make():
     u.logs = []
     u.log = lambda m: u.logs.append(m)
     u._uploaded_parts, u._path_uploaded = {}, {}
+    u.report_date_cache, u._no_date_picks = {}, {}
     u.auto_close_case = Var(False)
     u._dismiss_blockers = lambda: None
     u._dismiss_attachment_modal = lambda: None
