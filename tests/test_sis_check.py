@@ -1,0 +1,178 @@
+"""Check Files phase 3: every patient is looked up in SIS before the run."""
+import os, sys, queue, types, importlib.util
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+U = m.MedicalRecordsUploader
+m.time.sleep = lambda s: None
+
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+class Box:
+    def __init__(s, page): s.page = page
+    def click(s): pass
+    def send_keys(s, k):
+        if k in (m.Keys.CONTROL + 'a', m.Keys.DELETE): s.page.typed = ""
+        else: s.page.typed += k
+class Page:
+    """chart: search text -> list of case dates on that patient's chart."""
+    def __init__(s, charts): s.charts, s.typed, s.opened = charts, "", None
+def make(mode, charts, answers=()):
+    u = U.__new__(U)
+    u.logs = []; u.log = u.logs.append
+    u.driver = Page(charts)
+    u.batch_folder = r"C:\scan"
+    u.mrn_cache, u.dos_cache, u.date_collected_cache, u.report_date_cache = {}, {}, {}, {}
+    u._processed_files, u._check_stop, u._no_date_picks = set(), False, {}
+    u._mrn_request_q, u._mrn_response_q = queue.Queue(), queue.Queue()
+    u.asked = []
+    class Q:
+        def put(q, item):
+            u.asked.append(item)
+            u._mrn_response_q.put(answers[len(u.asked) - 1] if len(u.asked) <= len(answers) else None)
+    u._mrn_request_q = Q()
+    u._dismiss_blockers = lambda: None
+    u._find_search_box = lambda w: Box(u.driver)
+    u._sis_ready = lambda: True
+    u._ui = lambda *a, **k: None
+    u.check_status_label = types.SimpleNamespace(config=lambda **k: None)
+    def click_result(w, text):
+        if text in u.driver.charts:
+            u.driver.opened = text; return True
+        u._last_failure_hint = "The search dropdown opened but had no visible patient."
+        return False
+    u._click_search_result = click_result
+    u._path_search_by_last_name = lambda w, s: False
+    u._chart_conflicts_with_mrn = lambda mrn: False
+    u._find_panel_by_date = lambda d, closest_fallback=False: (
+        object() if d in u.driver.charts.get(u.driver.opened, []) else None)
+    u._log_open_panel_dates = lambda: list(u.driver.charts.get(u.driver.opened, []))
+    u._most_recent_case_panel = lambda: ((object(), "x") if u.driver.charts.get(u.driver.opened) else (None, None))
+    u._pick_case_without_date = lambda fp: object() if u.driver.charts.get(u.driver.opened) else None
+    m.WebDriverWait = lambda d, t, **kw: types.SimpleNamespace(until=lambda c: True)
+    return u
+
+def files(u, mode, entries):
+    """entries: [(filename, search, date)]"""
+    names = []
+    for fn, search, date in entries:
+        fp = os.path.join(u.batch_folder, fn)
+        u.mrn_cache[fp] = search
+        (u.dos_cache if mode == "Records" else u.date_collected_cache)[fp] = date
+        names.append(fn)
+    return names
+
+# 1. All found: no questions
+u = make("Records", {"70001": ["12/01/2026"], "70002": ["12/02/2026"]})
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026"), ("a_004.pdf", "70002", "12/02/2026")])
+note = u._check_patients_in_sis("Records", names, [])
+check("all patients and cases found -> no questions", not u.asked and "2/2" in note)
+
+# 2. Wrong MRN: asked once, corrected MRN checked again and kept
+u = make("Records", {"70001": ["12/01/2026"]}, answers=["70001"])
+names = files(u, "Records", [("a_001.pdf", "70010", "12/01/2026")])
+note = u._check_patients_in_sis("Records", names, [])
+fp = os.path.join(u.batch_folder, "a_001.pdf")
+check("MRN not in SIS -> asked during Check Files", len(u.asked) == 1 and "found no patient" in u.asked[0][2])
+check("corrected MRN is checked again and used by the run", u.mrn_cache[fp] == "70001" and "1/1" in note)
+
+# 3. Patient found but no case on that date; Skip leaves it out of the run
+skipped = []
+u = make("Records", {"70001": ["11/20/2026"]}, answers=[None])
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+note = u._check_patients_in_sis("Records", names, skipped)
+check("no case on the date -> asked, with the chart's case dates",
+      u.asked and "No case dated 12/01/2026" in u.asked[0][2] and "11/20/2026" in u.asked[0][2])
+check("Skip -> left out of the run, listed as skipped, not marked done",
+      fp in u._check_left_out and skipped == ["a_001.pdf"] and fp not in u._processed_files and "left out" in note)
+
+# 4. Same text again after fixing SIS (case added) -> passes
+u = make("Records", {"70001": ["11/20/2026"]}, answers=["70001"])
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+orig = u._click_search_result
+def add_case_then_click(w, t):
+    if u.asked: u.driver.charts["70001"].append("12/01/2026")
+    return orig(w, t)
+u._click_search_result = add_case_then_click
+note = u._check_patients_in_sis("Records", names, [])
+check("case added in SIS, OK with the same text -> checked again and passes", len(u.asked) == 1 and "1/1" in note)
+
+# 5. Pathology: fallback found the patient -> the run searches the SIS spelling
+u = make("Pathology", {})
+names = files(u, "Pathology", [("p_008.pdf", "Vance, Halg 06/06/1950", "12/08/2026")])
+def fallback(w, s):
+    u._fallback_row_text = "VANCE, HAL G 70003 Male, 06/06/1950 (76 yrs)"
+    u.driver.opened = "x"; u.driver.charts["x"] = ["12/08/2026"]; return True
+u._path_search_by_last_name = fallback
+note = u._check_patients_in_sis("Pathology", names, [])
+fp = os.path.join(u.batch_folder, "p_008.pdf")
+check("name fallback found the patient -> run will search 'Vance, Hal G 06/06/1950'",
+      u.mrn_cache[fp] == "Vance, Hal G 06/06/1950" and not u.asked)
+
+# 6. Pathology without a date: chart with cases passes (case worked out, never asked)
+u = make("Pathology", {"Ross, Ida 01/01/1960": ["12/01/2026"]})
+names = files(u, "Pathology", [("p_001.pdf", "Ross, Ida 01/01/1960", None)])
+u._check_patients_in_sis("Pathology", names, [])
+check("no collected date -> case worked out, no question", not u.asked)
+
+# 7. SIS not open -> skipped with a note, nothing asked
+u = make("Records", {}); u._sis_ready = lambda: False
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+note = u._check_patients_in_sis("Records", names, [])
+check("SIS not open -> check skipped with a note", "not open" in note and not u.asked)
+
+# 8. Already processed files are not looked up
+u = make("Records", {})
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+u._processed_files.add(os.path.join(u.batch_folder, "a_001.pdf"))
+check("already processed -> not looked up", u._check_patients_in_sis("Records", names, []) == "" and not u.asked)
+
+# 9. Stop pressed during the check
+u = make("Records", {"70001": ["12/01/2026"]}); u._check_stop = True
+u._set_checking_state = lambda a: None
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+check("Stop during the SIS check -> stops", u._check_patients_in_sis("Records", names, []) == "__STOP__")
+
+# 10. A lookup that crashes is not asked about; the run tries it as usual
+u = make("Records", {"70001": ["12/01/2026"]})
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+def boom(w): raise m.TimeoutException("search box not ready")
+u._find_search_box = boom
+note = u._check_patients_in_sis("Records", names, [])
+check("lookup error -> not asked, counted as not checked", not u.asked and "could not be checked" in note)
+
+# 11. Row text -> search text
+check("SIS row -> 'Last, First M DOB'",
+      U._search_from_row("O'NEIL, MARY ANN 12345 Female, 02/03/1944 (82 yrs)") == "O'Neil, Mary Ann 02/03/1944")
+
+# 12. Whole Check Files flow (Records): OCR -> SIS check -> summary
+import tempfile
+d = tempfile.mkdtemp(prefix="sischeck_")
+for n in ["s_001.pdf", "s_002.pdf", "s_003.pdf", "s_004.pdf", "s_005.pdf", "s_006.pdf"]:
+    open(os.path.join(d, n), "wb").close()
+u = make("Records", {"70001": ["12/01/2026"]}, answers=[None])
+u.batch_folder = d
+u.mode = types.SimpleNamespace(get=lambda: "Records")
+u.test_mode = types.SimpleNamespace(get=lambda: False)
+mrns = {"s_001.pdf": "70001", "s_004.pdf": "70999"}
+u.extract_mrn_from_pdf = lambda fp: mrns[os.path.basename(fp)]
+u._extract_date_of_service = lambda: "12/01/2026"
+u._record_ocr_debug = lambda *a: None
+u._write_ocr_debug = lambda: None
+u._last_ocr_text_raw = ""
+u._dialog_polling_active = True
+states = []
+u._set_checking_state = states.append
+u._ui = lambda f, *a, **k: f(*a, **k)
+u._do_check_files()
+log = "\n".join(u.logs)
+check("full Check Files: SIS phase ran after OCR", "CHECKING 2 PATIENT(S) IN SIS" in log)
+check("full Check Files: wrong MRN asked about, skipped, left out",
+      len(u.asked) == 1 and os.path.join(d, "s_004.pdf") in u._check_left_out)
+check("full Check Files: summary counts 1/2 ready and finishes",
+      "Check Files complete: 1/2 MRNs ready" in log and u.check_files_complete and states[-1] is False)
+print("\nALL PASS" if ok else "\nSOME FAILED")

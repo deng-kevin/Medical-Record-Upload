@@ -2853,6 +2853,8 @@ If all of the above are checked and it still fails, read on.
         self.date_collected_cache = {}
         self.report_date_cache = {}
         self.check_files_complete = False
+        self._check_left_out = set()
+        self._check_stop = False
         self._ocr_debug = []
         self._set_checking_state(True)
         self.check_status_label.config(text="Scanning…", foreground="blue")
@@ -2895,6 +2897,8 @@ If all of the above are checked and it still fails, read on.
             # ── Phase 1: scan everything, no blocking prompts ─────────────
             for idx, filename in enumerate(scan_files, 1):
                 full_path = os.path.join(self.batch_folder, filename)
+                if self._check_stop:
+                    return self._end_check_stopped()
 
                 if full_path in self._processed_files:
                     self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ already processed — skipping")
@@ -2976,10 +2980,21 @@ If all of the above are checked and it still fails, read on.
                         self.log(f"  — Skipped")
                         skipped.append(filename)
 
+            # ── Phase 3: look every patient up in SIS (opens charts, uploads nothing)
+            sis_note = self._check_patients_in_sis(mode, scan_files, skipped)
+            if sis_note == "__STOP__":
+                return
+            success_count = sum(1 for f in scan_files
+                                if (os.path.join(self.batch_folder, f) in self.mrn_cache
+                                    and os.path.join(self.batch_folder, f) not in self._check_left_out)
+                                or os.path.join(self.batch_folder, f) in self._processed_files)
+
             # ── Summary ───────────────────────────────────────────────────
             unit = "MRNs" if mode == "Records" else "patients"
             self.log(f"\n{'='*60}")
             self.log(f"Check Files complete: {success_count}/{len(scan_files)} {unit} ready")
+            if sis_note:
+                self.log(sis_note)
             if skipped:
                 self.log(f"Skipped ({len(skipped)}):")
                 for f in skipped:
@@ -3004,6 +3019,165 @@ If all of the above are checked and it still fails, read on.
             self._ui(lambda: self.check_status_label.config(
                 text="Check failed — see log", foreground="red"))
             self._ui(self._set_checking_state, False)
+
+    def _end_check_stopped(self):
+        self.log("  — Check Files stopped by user")
+        self._dialog_polling_active = False
+        self._ui(self._set_checking_state, False)
+        self._ui(lambda: self.check_status_label.config(text="Stopped by user", foreground="orange"))
+        return None
+
+    def _sis_ready(self):
+        """True when Chrome is open on SIS with the patient search box showing."""
+        if not self.driver:
+            return False
+        try:
+            WebDriverWait(self.driver, 3).until(
+                EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _search_from_row(row_text):
+        """'ROSS, ANNA B 12345 Female, 01/02/1950 (76 yrs)' -> 'Ross, Anna B 01/02/1950'."""
+        m = re.match(r"^\s*([^,]+?)\s*,\s*([^\d]+?)\s+\d.*?(\d{2}/\d{2}/\d{4})", row_text or "")
+        if not m:
+            return None
+        return f"{m.group(1).strip().title()}, {m.group(2).strip().title()} {m.group(3)}"
+
+    def _sis_check_one(self, mode, full_path, search, date):
+        """Find this patient and the case the run would use, the same way the
+        run does, without uploading anything.
+        Returns (problem or None, better search text or None)."""
+        wait = WebDriverWait(self.driver, 15)
+        self._last_failure_hint = ""
+        self._fallback_row_text = None
+        self._dismiss_blockers()
+        box = self._find_search_box(wait)
+        box.click()
+        box.send_keys(Keys.CONTROL + 'a')
+        box.send_keys(Keys.DELETE)
+        box.send_keys(search)
+        if not self._click_search_result(wait, search):
+            hint = getattr(self, "_last_failure_hint", "") or ""
+            nobody = "no visible patient" in hint
+            if not (mode == "Pathology" and nobody
+                    and self._path_search_by_last_name(wait, search)):
+                if nobody:
+                    return (f"SIS found no patient for '{search}'"
+                            + (" (the last name + DOB search found no match either)."
+                               if mode == "Pathology" else "."), None)
+                return (hint or f"More than one patient matches '{search}'.", None)
+        try:
+            WebDriverWait(self.driver, 15).until(EC.presence_of_element_located(
+                (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
+        except TimeoutException:
+            return ("The chart opened but no case showed on it.", None)
+        time.sleep(0.5)   # let Angular finish drawing the case panels
+        if mode == "Records":
+            if self._chart_conflicts_with_mrn(search):
+                return (self._last_failure_hint, None)
+            if date:
+                if not self._find_panel_by_date(date):
+                    dates = self._log_open_panel_dates()
+                    return (f"No case dated {date} on this chart "
+                            f"(cases: {', '.join(dates[:6]) or 'none'}).", None)
+            elif not self._most_recent_case_panel()[0]:
+                return ("No Date of Service on the facesheet and no case on this chart.", None)
+        else:
+            if date:
+                if not self._find_panel_by_date(date, closest_fallback=True):
+                    dates = self._log_open_panel_dates()
+                    return (f"No case within 7 days of {date} on this chart "
+                            f"(cases: {', '.join(dates[:6]) or 'none'}).", None)
+            elif self._pick_case_without_date(full_path) is None:
+                return ("No readable collected date, and no case on this chart fits.", None)
+        better = self._search_from_row(self._fallback_row_text) if self._fallback_row_text else None
+        return (None, better)
+
+    def _check_patients_in_sis(self, mode, scan_files, skipped):
+        """Check Files phase 3. Every patient is looked up in SIS now, so a wrong
+        name, MRN or missing case is asked about here instead of mid-run.
+        Returns a summary line, "" when SIS was not open, or "__STOP__"."""
+        self._check_left_out = set()
+        todo = [(f, os.path.join(self.batch_folder, f)) for f in scan_files]
+        todo = [(f, fp) for f, fp in todo
+                if fp in self.mrn_cache and fp not in self._processed_files]
+        if not todo:
+            return ""
+        if not self._sis_ready():
+            return ("Note: SIS was not open (or not signed in), so patients were not "
+                    "looked up in SIS. The run will check them as it goes.")
+        self.log(f"\n{'='*60}")
+        self.log(f"CHECKING {len(todo)} PATIENT(S) IN SIS (nothing is uploaded)")
+        self.log(f"{'='*60}")
+        date_of = (self.dos_cache if mode == "Records" else self.date_collected_cache).get
+        problems, unchecked = [], 0
+        for idx, (filename, fp) in enumerate(todo, 1):
+            if self._check_stop:
+                return self._end_check_stopped() or "__STOP__"
+            search = self.mrn_cache[fp]
+            self.log(f"  [{idx}/{len(todo)}] {filename}: {search}")
+            try:
+                problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
+            except Exception as e:
+                unchecked += 1
+                self.log(f"    ⚠ Could not check ({str(e).splitlines()[0][:80]}) — "
+                         f"the run will try it as usual")
+                continue
+            if better and better != search:
+                self.mrn_cache[fp] = better
+                self.log(f"    ✓ SIS lists this patient as '{better}' — the run will search that")
+            if problem:
+                self.log(f"    ✗ {problem}")
+                problems.append((filename, fp, problem))
+            else:
+                self.log("    ✓ Patient and case found")
+
+        if problems:
+            self.log(f"\n{'─'*60}")
+            self.log(f"SIS CHECK — {len(problems)} file(s) need a look:")
+            for i, (fn, _, _) in enumerate(problems, 1):
+                self.log(f"  {i}. {fn}")
+            self.log(f"{'─'*60}")
+        fixed = 0
+        for filename, fp, problem in problems:
+            current = self.mrn_cache[fp]
+            while True:
+                hint = (f"Checked in SIS: {problem}\n\nSearch used: {current}\n\n"
+                        f"Type a corrected search and click OK to check it again. If the "
+                        f"case is missing in SIS, add it there first, then click OK with "
+                        f"the same text. Skip leaves this file out of the run.")
+                self.log(f"\n  Asking about: {filename}")
+                self._mrn_request_q.put((filename, fp, hint, current, "Check in SIS"))
+                answer = self._mrn_response_q.get()
+                if answer == "__STOP__":
+                    return self._end_check_stopped() or "__STOP__"
+                if not answer:
+                    self._check_left_out.add(fp)
+                    skipped.append(filename)
+                    self.log("  — Skipped: left out of the run (not marked as done)")
+                    break
+                current = answer.strip()
+                self.log(f"  Checking again: {current}")
+                try:
+                    problem, better = self._sis_check_one(mode, fp, current, date_of(fp))
+                except Exception as e:
+                    problem, better = f"Could not check ({str(e).splitlines()[0][:80]})", None
+                if not problem:
+                    self.mrn_cache[fp] = better or current
+                    self.log(f"  ✓ Patient and case found — the run will use '{self.mrn_cache[fp]}'")
+                    fixed += 1
+                    break
+                self.log(f"  ✗ {problem}")
+        ok = len(todo) - len(problems) - unchecked + fixed
+        note = f"SIS check: {ok}/{len(todo)} patient(s) and cases found"
+        if unchecked:
+            note += f", {unchecked} could not be checked"
+        if self._check_left_out:
+            note += f", {len(self._check_left_out)} left out of the run"
+        return note
 
     def _poll_mrn_requests(self):
         """Main thread: check for pending manual-input requests from the worker.
@@ -3959,6 +4133,7 @@ If all of the above are checked and it still fails, read on.
         if len(hits) == 1:
             self.log(f"    ✓ Found one row with last name '{last}', DOB {dob} and a close "
                      f"first-name match ({hits[0][1]:.0%}) — selecting it")
+            self._fallback_row_text = self._row_text(hits[0][0])
             self.driver.execute_script("arguments[0].click();", hits[0][0])
             return True
         if hits:
@@ -5201,6 +5376,10 @@ If all of the above are checked and it still fails, read on.
                     self.log(f"  ↷ Already processed — skipping")
                     already_done_files.append(filename)
                     continue
+                if self.check_files_complete and file_path in self._check_left_out:
+                    self.log(f"  ↷ Skipped in Check Files (SIS check) — leaving it out")
+                    user_skipped_path.append((filename, "skipped in Check Files"))
+                    continue
 
                 # Use pre-scanned cache if Check Files was run, otherwise OCR now
                 date_collected = None
@@ -5521,6 +5700,10 @@ If all of the above are checked and it still fails, read on.
                     self.log(f"  ↷ Patient {patient_num} already processed ({pdf_files[i]}) — skipping")
                     skipped_patients.append((patient_num, pdf_files[i]))
                     continue
+                if self.check_files_complete and demo_file in self._check_left_out:
+                    self.log(f"  ↷ Patient {patient_num} skipped in Check Files (SIS check) — leaving it out")
+                    user_skipped.append((patient_num, pdf_files[i], "skipped in Check Files"))
+                    continue
 
                 self.log(f"\n{'='*60}")
                 self.log(f"PATIENT {patient_num}/{num_patients}")
@@ -5790,9 +5973,13 @@ If all of the above are checked and it still fails, read on.
     def _set_checking_state(self, active):
         """While Check Files is scanning, Start stays off: both share the
         manual-input dialogs, and a run would use a half-built cache."""
+        self._checking = active
         self.check_btn['state'] = 'disabled' if active else 'normal'
         if not getattr(self, "_run_active", False):
             self.start_btn['state'] = 'disabled' if active else 'normal'
+            # Stop also ends a Check Files scan (it can take a few minutes now
+            # that it looks every patient up in SIS).
+            self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
 
     def start_processing(self):
         if getattr(self, "_run_active", False):
@@ -5807,6 +5994,11 @@ If all of the above are checked and it still fails, read on.
             threading.Thread(target=self.process_batch, daemon=True).start()
 
     def stop_processing(self):
+        if getattr(self, "_checking", False) and not getattr(self, "_run_active", False):
+            self._check_stop = True
+            self.stop_btn.config(state='disabled', text="Stopping…")
+            self.log("Stopping Check Files after the current file...")
+            return
         if not getattr(self, "_run_active", False):
             return
         self.processing = False
