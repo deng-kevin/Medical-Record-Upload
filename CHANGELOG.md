@@ -1,0 +1,81 @@
+# Changelog
+
+What changed in the Medical Records Uploader, in the order you'll come across it.
+Each item names the commit it came in, so any one change can be looked up or undone on its own.
+
+## 2026-12-15
+
+### When the app starts
+
+- **Old failure screenshots are deleted.** Screenshots in `app/logs` older than 30 days
+  are removed at startup, because they show patient charts. (`60af459`)
+- **No pause between patients by default.** It's now 0 seconds, since the app already waits for
+  SIS to finish loading. A saved value of 1 (the old default) moves to 0 once; any other value you
+  set is kept. (`60af459`)
+
+### During Check Files
+
+Check Files now has a second step: **it looks up every patient in SIS before you click
+Start.** It searches each one and finds the case the run would use, without uploading anything.
+The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
+
+- **Questions come up front.** If something is wrong, a box titled **"Check in SIS"** asks about it
+  right away, instead of the run failing halfway through:
+  - no patient found for that name or MRN;
+  - more than one patient matches;
+  - no case on the date printed on the report (Pathology: none within 7 days);
+  - the chart's MRN doesn't match.
+- **Your answers are checked on the spot.** Whatever you type is looked up again before Check Files
+  moves on.
+  - **The case is missing:** add it in SIS, then click OK with the same text.
+  - **Skip:** that file is left out of this run but not marked done, so it comes back next time.
+- **SIS's spelling is used when needed.** If a patient was only found by last name + DOB (because
+  the scan garbled the first name), the run searches the name exactly as SIS lists it.
+- **SIS isn't open?** This step is skipped with a note, and the run checks patients as it goes,
+  like before.
+- **Stop** now works during Check Files too.
+- **Cost:** about 3 seconds per patient.
+
+### During the run
+
+- **SIS pop-up announcements no longer block it.** A WalkMe announcement puts a dimmed layer over
+  the whole page that swallows clicks. The app now closes the pop-up with its X before searching
+  (or hides the layer if there is no X), and the log says "Closed an SIS announcement". (`9340e2b`)
+- **Nothing is uploaded twice.** (`78d477a`)
+  - **Records:** if the case already has a file with the same name and type, that file is skipped.
+  - **Pathology:** if the report is already in Specimen Results, it's only marked Reviewed.
+- **Pathology reports with no readable Collected date.** (`b60700d`)
+  1. It first takes a second, sharper look at the report header.
+  2. If the date is still unreadable, it picks the case itself: it ignores canceled, future and
+     never-started cases, and takes the most recent case that took place. The Reported date is only
+     used to rule out cases after it. The Received date is never used.
+  3. It never asks you.
+- **Better name matching.** (`fa67f4e`)
+  - A middle initial printed right against the first name (like "AnnaB") is split off before
+    searching.
+  - If the last-name search sees a list that's still loading, it looks a second time before giving
+    up, and logs the rows it saw.
+- **Clearer retry messages.** When SIS finds nobody, the retry box says so plainly. It also tells
+  you that retrying the same text will fail again, so you know to fix the spelling, MRN or DOB.
+  (`60af459`)
+
+### In the results window
+
+- **"Check case" (amber):** a Pathology report with no readable date. It shows which case was used
+  and how many others were possible, so you can glance at it in SIS. (`b60700d`)
+- **Skipped in Check Files:** files you skipped during the SIS check appear as skipped. (`276e74d`)
+
+### Behind the scenes
+
+- **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
+  with what it read and what actually worked. It goes in `app/ocr_replay` on this computer only;
+  no images are saved, the newest 500 are kept, and it never goes to GitHub.
+  `python tests/replay_ocr.py` rereads every saved report with the current code in seconds and
+  lists each one as fixed, broke, changed or partial. A report that used to read right and now
+  reads wrong fails `python tests/run_all.py`. (`cdad100`)
+- **Automated tests.** `python tests/run_all.py` runs every test against fake SIS pages, made-up
+  patient data only. (`7d68591`)
+- **Version history on GitHub.** The program is kept in the private repository
+  `deng-kevin/Medical-Record-Upload`, one commit per change. Logs, scans, screenshots, OCR files
+  and history files are never committed, and real patient details were removed from the code
+  before it was published. (`6e967de`)

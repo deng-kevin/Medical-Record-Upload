@@ -4,6 +4,7 @@
 *
 !*/
 !.gitignore
+!CHANGELOG.md
 !launch.vbs
 !Open launch.vbs to start
 !app/medical_records_uploader.py
