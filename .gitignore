@@ -1,0 +1,19 @@
+# ALLOW-LIST: everything is ignored except the program files listed below.
+# Patient data (logs, failure screenshots, OCR debug, session log, processed
+# history) and local settings must never enter the history.
+*
+!*/
+!.gitignore
+!launch.vbs
+!Open launch.vbs to start
+!app/medical_records_uploader.py
+!app/*.py
+!app/launch.bat
+!app/launch in same folder.bat
+!Setup/setup.bat
+!tests/
+!tests/*.py
+# Never, even if added above:
+app/logs/
+app/backups/
+app/__pycache__/
