@@ -82,6 +82,8 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
+  the README had called them out of date.
 - **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
   with what it read and what actually worked. It goes in `app/ocr_replay` on this computer only;
   no images are saved, the newest 500 are kept, and it never goes to GitHub.
