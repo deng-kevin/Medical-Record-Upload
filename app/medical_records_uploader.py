@@ -3941,6 +3941,18 @@ If all of the above are checked and it still fails, read on.
             rows = self._wait_search_rows(20)
             self.log(f"    Step 2: Search '{query}' showed {len(rows)} row(s)")
             hits = self._rows_matching_patient(rows, last, first, dob)
+            if not hits and rows and len(rows) < 30:
+                # The list can still be redrawing after typing (a short list from a
+                # partly typed query). Read it once more before giving up.
+                time.sleep(0.8)
+                again = self._wait_search_rows(3)
+                hits = self._rows_matching_patient(again, last, first, dob)
+                if len(again) != len(rows):
+                    self.log(f"    Step 2: List changed to {len(again)} row(s) on a second look")
+                rows = again or rows
+                if not hits:
+                    self.log("    Step 2: Rows seen: " + " | ".join(
+                        self._row_text(r)[:60] for r in rows[:5]))
             if hits or qi + 1 >= len(queries) or len(rows) < 30:
                 break
             self.log(f"    Step 2: List looks full — narrowing with the first initial...")
@@ -3954,6 +3966,13 @@ If all of the above are checked and it still fails, read on.
         else:
             self.log(f"    ✗ No row with last name '{last}', DOB {dob} and a similar first name")
         return False
+
+    @staticmethod
+    def _row_text(row):
+        try:
+            return re.sub(r"\s+", " ", row.text or "").strip()
+        except Exception:
+            return ""
 
     def _rows_matching_patient(self, rows, last, first, dob):
         """Rows whose last name equals `last`, DOB equals `dob`, and first name is a
@@ -4504,6 +4523,15 @@ If all of the above are checked and it still fails, read on.
     #  Path / Specimen Results workflow                                   #
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _split_glued_initial(first):
+        """'AnnaB' -> 'Anna B'. The report put the middle initial right after the
+        first name with no space; .title() would turn it into 'Annab' and SIS
+        (which lists 'ANNA B') would find nobody. Only a single capital letter
+        at the end of a word with at least two lowercase letters before it."""
+        return " ".join(re.sub(r"^([A-Z][a-z]{2,})([A-Z])$", r"\1 \2", w)
+                        for w in (first or "").split())
+
     def _pathology_search_from_pdf(self, pdf_path):
         """Search text for one pathology report.
 
@@ -4511,6 +4539,7 @@ If all of the above are checked and it still fails, read on.
         """
         self._structured_chart_id = None
         first, last, dob = self.extract_name_dob_from_pdf(pdf_path)
+        first = self._split_glued_initial(first)
         chart = getattr(self, "_structured_chart_id", None)
         if chart:
             if first and last and dob:
