@@ -4,7 +4,7 @@ echo  Medical Records Uploader - Setup
 echo ============================================
 echo.
 echo Installing required Python packages...
-pip install selenium pytesseract Pillow pdf2image
+python -m pip install -r "%~dp0..\requirements.txt"
 echo.
 echo ============================================
 echo  Setup Complete!

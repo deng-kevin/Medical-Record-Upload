@@ -22,8 +22,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
    - **Tesseract OCR**, the Windows build from UB Mannheim (github.com/UB-Mannheim/tesseract/wiki)
    - **Poppler** for Windows (github.com/oschwartz10612/poppler-windows/releases), with its `bin`
      folder on the PATH
-2. Run `Setup/setup.bat`. It installs the Python packages: selenium, pytesseract, Pillow and
-   pdf2image.
+2. Run `Setup/setup.bat`. It installs the Python packages listed in `requirements.txt` (selenium,
+   pytesseract, Pillow and pdf2image, at the versions the program was tested with).
 3. Double-click `Setup/make_shortcut.bat`. It creates the **Medical Records Uploader** shortcut
    in the project folder, pointing at the Python that has those packages. To pin it, right-click
    it, then **Show more options > Pin to taskbar** (or Pin to Start). Run it again after Python is
@@ -106,7 +106,8 @@ Folded away by default, since they rarely change:
 | `Medical Records Uploader.lnk` | The shortcut that starts the program (made by `Setup/make_shortcut.bat`) | **no** (paths are for this computer) |
 | `launch.vbs` | Backup way to start the program (VBScript is being phased out of Windows) | yes |
 | `app/medical_records_uploader.py` | The whole program | yes |
-| `Setup/setup.bat` | Installs the Python packages | yes |
+| `requirements.txt` | The Python packages and their tested versions | yes |
+| `Setup/setup.bat` | Installs the packages in `requirements.txt` | yes |
 | `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
 | `app/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |

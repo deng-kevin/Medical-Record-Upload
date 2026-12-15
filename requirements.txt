@@ -1,0 +1,6 @@
+# Python packages the uploader needs. Setup\setup.bat installs these.
+# Versions are pinned to the ones the program was last tested with.
+selenium==4.43.0
+pytesseract==0.3.13
+Pillow==12.2.0
+pdf2image==1.17.0

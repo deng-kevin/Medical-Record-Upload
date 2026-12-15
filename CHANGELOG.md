@@ -85,6 +85,9 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **`requirements.txt`.** The Python packages and the exact versions the program was tested with
+  are now listed in one file. `Setup/setup.bat` installs from it, so a new computer gets the same
+  versions.
 - **Cleanup.** Removed `app/backups/` (5 old copies of the script from before version history; they
   still contained real patient names that had been scrubbed from git), the empty file
   `Open launch.vbs to start`, and `app/launch in same folder.bat` (an identical copy of

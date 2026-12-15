@@ -6,6 +6,7 @@
 !.gitignore
 !.gitattributes
 !CHANGELOG.md
+!requirements.txt
 !README.md
 !launch.vbs
 !app/medical_records_uploader.py
