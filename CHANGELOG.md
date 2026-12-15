@@ -1,41 +1,131 @@
 # Changelog
 
-What changed in the Medical Records Uploader, in the order you'll come across it.
-Each item names the commit it came in, so any one change can be looked up or undone on its own.
+One entry per commit, newest first. Each heading is the commit's title, so the same change can be
+found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
+after the date is added with the next commit.
 
-## 2026-12-15
+## Changelog: one entry per commit, newest first
+2026-12-15
 
-### Starting the program
+- **This file is now in commit order.** Before, all changes sat under one date, sorted by topic, so
+  you couldn't see what each commit changed. Now every commit has its own entry here, newest at
+  the top, with the same title as the commit.
+
+## Split the program into parts in app/uploader/ (still one program)
+2026-12-15 · `2a01f7d`
+
+- **The code is split into parts.** The program was one 6,500-line file; it is now 12 files in
+  `app/uploader/`, one per area (window, OCR reading, Check Files, SIS search, cases, attachments,
+  each mode's run, ...). It is still one program: the same file starts it, every launcher and the
+  shortcut work unchanged, and it runs in one window. The code itself was moved, not rewritten:
+  every function was checked to be identical, and 26 real scans re-read the same as before.
+- The README has a map of which file does what (For developers).
+
+## Keep everything the program writes in app/data/
+2026-12-15 · `671b59d`
+
+- **One data folder.** Everything the program writes while it runs (logs and failure screenshots,
+  upload history, settings, session notes, OCR debug and the OCR replay set) is now in `app/data/`.
+  All of it may contain patient information, so it's in one place to back up, wipe or check.
+- The first time the new version starts, it moves your existing files there and says so in the
+  log. Nothing is overwritten.
+
+## Add requirements.txt; setup.bat installs from it
+2026-12-15 · `e43ed71`
+
+- **`requirements.txt`.** The Python packages and the exact versions the program was tested with
+  are now listed in one file. `Setup/setup.bat` installs from it, so a new computer gets the same
+  versions.
+
+## Cleanup: remove old backups, an empty marker file and a duplicate launcher
+2026-12-15 · `b3ea726`
+
+- Removed `app/backups/`: 5 old copies of the script from before version history. They still
+  contained real patient names that had been scrubbed from git.
+- Removed the empty file `Open launch.vbs to start`, and `app/launch in same folder.bat` (an
+  identical copy of `app/launch.bat`).
+
+## Normalize line endings with .gitattributes
+2026-12-15 · `e43b191`
+
+- **Consistent line endings.** A new `.gitattributes` makes Git store every text file with Unix (LF)
+  line endings, whatever tool saved it, and check out `.bat` files with the Windows (CRLF) endings
+  they need. Before, some edits saved files with Windows endings, which made GitHub show the whole
+  file as changed. Nothing in the program changed.
+
+## Move Test Mode, Input Test and the pause setting into Settings
+2026-12-15 · `71ca31e`
+
+- **Test Mode, Input Test and Pause between patients moved into ⚙ Show settings.** The main window
+  now shows only Mode and Auto-close.
+- While Test Mode is on, the settings button reads "Test Mode is ON: first patient only", even with
+  the panel folded, so it can't be left on unseen.
+
+## README: the app/*.bat launchers work (they were called out of date)
+2026-12-15 · `43c3579`
+
+- **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
+  the README had called them out of date.
+
+## Shorter startup log; Start hint 5 s after the sign-in message
+2026-12-15 · `1bdccb3`
+
+- **Shorter startup message.** The log now shows only the title and "Click 'Browse' to select your
+  batch folder containing the scanned PDF files". The tip lines, "HOW TO USE THIS PROGRAM" and the
+  numbered steps are gone.
+- Five seconds after "Please log in to SIS Complete, Switch to Nursing Mode", the log adds
+  "Click 'Start Processing' to begin uploads", once there has been time to sign in.
+
+## Add a shortcut that starts the exact Python with the packages
+2026-12-15 · `9d93fd2`
 
 - **New shortcut: "Medical Records Uploader".** `Setup/make_shortcut.bat` creates it in the
   project folder, and you can pin it to the taskbar or Start. It starts the exact Python that has
   the program's packages, so a Python update or a second Python can't quietly switch it. It also
   doesn't depend on VBScript, which Windows is phasing out. `launch.vbs` still works as a backup.
+
+## Never fail silently at startup
+2026-12-15 · `412a0f9`
+
 - **A failed start is never silent.** If the program can't start (for example a missing package),
-  a message box says why and how to fix it, and the details are saved to
-  `app/data/logs/startup_error.txt`. Before, nothing appeared at all.
+  a message box says why and how to fix it, and the details are saved to `startup_error.txt` in
+  the logs folder (now `app/data/logs/`). Before, nothing appeared at all.
 
-### When the app starts
+## Add README.md: what the program does, setup, how to use it
+2026-12-15 · `39a0191`
 
-- **Test Mode, Input Test and Pause between patients moved into ⚙ Show settings.** The main window
-  now shows only Mode and Auto-close. While Test Mode is on, the settings button reads
-  "Test Mode is ON: first patient only", even with the panel folded.
-- **Shorter startup message.** The log now shows only the title and "Click 'Browse' to select your
-  batch folder containing the scanned PDF files". The tip lines, "HOW TO USE THIS PROGRAM" and the
-  numbered steps are gone. Five seconds after "Please log in to SIS Complete, Switch to Nursing
-  Mode", the log adds "Click 'Start Processing' to begin uploads", once there has been time to sign
-  in.
-- **Old failure screenshots are deleted.** Screenshots in `app/data/logs` older than 30 days
-  are removed at startup, because they show patient charts. (`60af459`)
-- **No pause between patients by default.** It's now 0 seconds, since the app already waits for
-  SIS to finish loading. A saved value of 1 (the old default) moves to 0 once; any other value you
-  set is kept. (`60af459`)
+- **README.** What the program does, how to set it up on a computer, how to use it, every option
+  and button, what it decides on its own, and which files hold patient information.
 
-### During Check Files
+## Add CHANGELOG.md describing the new features
+2026-12-15 · `30e68d4`
+
+- **This changelog.** Describes the changes in plain words.
+
+## OCR replay set: re-read past reports after a change, without the scans
+2026-12-15 · `cdad100`
+
+- **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
+  with what it read and what actually worked. It is kept on this computer only (now in
+  `app/data/ocr_replay`); no images are saved, the newest 500 are kept, and it never goes to
+  GitHub.
+- `python tests/replay_ocr.py` rereads every saved report with the current code in seconds and
+  lists each one as fixed, broke, changed or partial. A report that used to read right and now
+  reads wrong fails `python tests/run_all.py`.
+
+## Close SIS WalkMe announcements that block clicks
+2026-12-15 · `9340e2b`
+
+- **SIS pop-up announcements no longer block the run.** A WalkMe announcement puts a dimmed layer
+  over the whole page that swallows clicks. The app now closes the pop-up with its X before
+  searching (or hides the layer if there is no X), and the log says "Closed an SIS announcement".
+
+## Check Files: look every patient up in SIS before the run
+2026-12-15 · `276e74d`
 
 Check Files now has a second step: **it looks up every patient in SIS before you click
 Start.** It searches each one and finds the case the run would use, without uploading anything.
-The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
+The log shows a section called **CHECKING N PATIENT(S) IN SIS**.
 
 - **Questions come up front.** If something is wrong, a box titled **"Check in SIS"** asks about it
   right away, instead of the run failing halfway through:
@@ -47,6 +137,7 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
   moves on.
   - **The case is missing:** add it in SIS, then click OK with the same text.
   - **Skip:** that file is left out of this run but not marked done, so it comes back next time.
+    It appears as skipped in the results window.
 - **SIS's spelling is used when needed.** If a patient was only found by last name + DOB (because
   the scan garbled the first name), the run searches the name exactly as SIS lists it.
 - **SIS isn't open?** This step is skipped with a note, and the run checks patients as it goes,
@@ -54,69 +145,52 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 - **Stop** now works during Check Files too.
 - **Cost:** about 3 seconds per patient.
 
-### During the run
+## Pathology: split a glued middle initial; second look in the name fallback
+2026-12-15 · `fa67f4e`
 
-- **SIS pop-up announcements no longer block it.** A WalkMe announcement puts a dimmed layer over
-  the whole page that swallows clicks. The app now closes the pop-up with its X before searching
-  (or hides the layer if there is no X), and the log says "Closed an SIS announcement". (`9340e2b`)
-- **Nothing is uploaded twice.** (`78d477a`)
-  - **Records:** if the case already has a file with the same name and type, that file is skipped.
-  - **Pathology:** if the report is already in Specimen Results, it's only marked Reviewed.
-- **Pathology reports with no readable Collected date.** (`b60700d`)
-  1. It first takes a second, sharper look at the report header.
-  2. If the date is still unreadable, it picks the case itself: it ignores canceled, future and
-     never-started cases, and takes the most recent case that took place. The Reported date is only
-     used to rule out cases after it. The Received date is never used.
-  3. It never asks you.
-- **Better name matching.** (`fa67f4e`)
-  - A middle initial printed right against the first name (like "AnnaB") is split off before
-    searching.
-  - If the last-name search sees a list that's still loading, it looks a second time before giving
-    up, and logs the rows it saw.
+- A middle initial printed right against the first name (like "AnnaB") is split off before
+  searching.
+- If the last-name search sees a list that's still loading, it looks a second time before giving
+  up, and logs the rows it saw.
+
+## Duplicate guard: don't upload a scan that is already on the case
+2026-12-15 · `78d477a`
+
+- **Records:** if the case already has a file with the same name and type, that file is skipped.
+- **Pathology:** if the report is already in Specimen Results, it's only marked Reviewed.
+
+## Quick wins: no pause by default, delete old screenshots, clearer retry message
+2026-12-15 · `60af459`
+
+- **No pause between patients by default.** It's now 0 seconds, since the app already waits for
+  SIS to finish loading. A saved value of 1 (the old default) moves to 0 once; any other value you
+  set is kept.
+- **Old failure screenshots are deleted.** Screenshots older than 30 days are removed at startup,
+  because they show patient charts.
 - **Clearer retry messages.** When SIS finds nobody, the retry box says so plainly. It also tells
   you that retrying the same text will fail again, so you know to fix the spelling, MRN or DOB.
-  (`60af459`)
 
-### In the results window
+## Pathology: work out the case when the collected date is unreadable
+2026-12-15 · `b60700d`
 
-- **"Check case" (amber):** a Pathology report with no readable date. It shows which case was used
-  and how many others were possible, so you can glance at it in SIS. (`b60700d`)
-- **Skipped in Check Files:** files you skipped during the SIS check appear as skipped. (`276e74d`)
+1. It first takes a second, sharper look at the report header.
+2. If the date is still unreadable, it picks the case itself: it ignores canceled, future and
+   never-started cases, and takes the most recent case that took place. The Reported date is only
+   used to rule out cases after it. The Received date is never used.
+3. It never asks you.
+4. In the results window, such a report shows as **"Check case" (amber)**, with the case used and
+   how many others were possible, so you can glance at it in SIS.
 
-### Behind the scenes
+## Add automated tests (python tests/run_all.py)
+2026-12-15 · `7d68591`
 
-- **The code is split into parts.** The program was one 6,500-line file; it is now 12 files in
-  `app/uploader/`, one per area (window, OCR reading, Check Files, SIS search, cases, attachments,
-  each mode's run, ...). It is still one program: the same file starts it, every launcher and the
-  shortcut work unchanged, and it runs in one window. The code itself was moved, not rewritten:
-  every function was checked to be identical, and 26 real scans re-read the same as before.
-- **One data folder.** Everything the program writes while it runs (logs and failure screenshots,
-  upload history, settings, session notes, OCR debug and the OCR replay set) is now in `app/data/`.
-  All of it may contain patient information, so it's in one place to back up, wipe or check. The
-  first time the new version starts, it moves your existing files there and says so in the log;
-  nothing is overwritten.
-- **`requirements.txt`.** The Python packages and the exact versions the program was tested with
-  are now listed in one file. `Setup/setup.bat` installs from it, so a new computer gets the same
-  versions.
-- **Cleanup.** Removed `app/backups/` (5 old copies of the script from before version history; they
-  still contained real patient names that had been scrubbed from git), the empty file
-  `Open launch.vbs to start`, and `app/launch in same folder.bat` (an identical copy of
-  `app/launch.bat`).
-- **Consistent line endings.** A new `.gitattributes` makes Git store every text file with Unix (LF)
-  line endings, whatever tool saved it, and check out `.bat` files with the Windows (CRLF) endings
-  they need. Before, some edits saved files with Windows endings, which made GitHub show the whole
-  file as changed. Nothing in the program changed.
-- **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
-  the README had called them out of date.
-- **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
-  with what it read and what actually worked. It goes in `app/data/ocr_replay` on this computer only;
-  no images are saved, the newest 500 are kept, and it never goes to GitHub.
-  `python tests/replay_ocr.py` rereads every saved report with the current code in seconds and
-  lists each one as fixed, broke, changed or partial. A report that used to read right and now
-  reads wrong fails `python tests/run_all.py`. (`cdad100`)
 - **Automated tests.** `python tests/run_all.py` runs every test against fake SIS pages, made-up
-  patient data only. (`7d68591`)
+  patient data only.
+
+## Start version history for the medical records uploader
+2026-12-15 · `6e967de`
+
 - **Version history on GitHub.** The program is kept in the private repository
   `deng-kevin/Medical-Record-Upload`, one commit per change. Logs, scans, screenshots, OCR files
   and history files are never committed, and real patient details were removed from the code
-  before it was published. (`6e967de`)
+  before it was published.
