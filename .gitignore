@@ -17,7 +17,7 @@
 !Setup/make_shortcut.ps1
 !tests/
 !tests/*.py
-# Never, even if added above:
+# Never, even if added above (app/data holds patient information):
+app/data/
 app/logs/
-app/backups/
 app/__pycache__/

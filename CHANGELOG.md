@@ -13,7 +13,7 @@ Each item names the commit it came in, so any one change can be looked up or und
   doesn't depend on VBScript, which Windows is phasing out. `launch.vbs` still works as a backup.
 - **A failed start is never silent.** If the program can't start (for example a missing package),
   a message box says why and how to fix it, and the details are saved to
-  `app/logs/startup_error.txt`. Before, nothing appeared at all.
+  `app/data/logs/startup_error.txt`. Before, nothing appeared at all.
 
 ### When the app starts
 
@@ -25,7 +25,7 @@ Each item names the commit it came in, so any one change can be looked up or und
   numbered steps are gone. Five seconds after "Please log in to SIS Complete, Switch to Nursing
   Mode", the log adds "Click 'Start Processing' to begin uploads", once there has been time to sign
   in.
-- **Old failure screenshots are deleted.** Screenshots in `app/logs` older than 30 days
+- **Old failure screenshots are deleted.** Screenshots in `app/data/logs` older than 30 days
   are removed at startup, because they show patient charts. (`60af459`)
 - **No pause between patients by default.** It's now 0 seconds, since the app already waits for
   SIS to finish loading. A saved value of 1 (the old default) moves to 0 once; any other value you
@@ -85,6 +85,11 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **One data folder.** Everything the program writes while it runs (logs and failure screenshots,
+  upload history, settings, session notes, OCR debug and the OCR replay set) is now in `app/data/`.
+  All of it may contain patient information, so it's in one place to back up, wipe or check. The
+  first time the new version starts, it moves your existing files there and says so in the log;
+  nothing is overwritten.
 - **`requirements.txt`.** The Python packages and the exact versions the program was tested with
   are now listed in one file. `Setup/setup.bat` installs from it, so a new computer gets the same
   versions.
@@ -99,7 +104,7 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 - **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
   the README had called them out of date.
 - **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
-  with what it read and what actually worked. It goes in `app/ocr_replay` on this computer only;
+  with what it read and what actually worked. It goes in `app/data/ocr_replay` on this computer only;
   no images are saved, the newest 500 are kept, and it never goes to GitHub.
   `python tests/replay_ocr.py` rereads every saved report with the current code in seconds and
   lists each one as fixed, broke, changed or partial. A report that used to read right and now

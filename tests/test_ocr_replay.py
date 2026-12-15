@@ -34,7 +34,7 @@ class Var:
 
 def new(folder):
     u = U.__new__(U); u.logs = []; u.log = u.logs.append
-    u.tesseract_entry = Var(""); u._script_dir = folder; u.mode = Var("Pathology")
+    u.tesseract_entry = Var(""); u._data_dir = folder; u.mode = Var("Pathology")
     return u
 
 tmp = tempfile.mkdtemp(prefix="replaytest_")

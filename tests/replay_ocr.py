@@ -1,4 +1,4 @@
-"""OCR replay: re-read every saved report (app/ocr_replay/*.json) with the
+"""OCR replay: re-read every saved report (app/data/ocr_replay/*.json) with the
 current code, using the recorded Tesseract output (no images, no Tesseract).
 
     python tests/replay_ocr.py            summary + every file whose result changed
@@ -18,7 +18,7 @@ import os, sys, json, re, glob, importlib.util
 here = os.path.dirname(os.path.abspath(__file__))
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 SCRIPT = args[0] if args else os.path.join(here, "..", "app", "medical_records_uploader.py")
-FOLDER = args[1] if len(args) > 1 else os.path.join(os.path.dirname(SCRIPT), "ocr_replay")
+FOLDER = args[1] if len(args) > 1 else os.path.join(os.path.dirname(SCRIPT), "data", "ocr_replay")
 SHOW_ALL = "--all" in sys.argv
 sys.stdout.reconfigure(encoding="utf-8")
 

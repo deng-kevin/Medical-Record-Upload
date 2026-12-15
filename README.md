@@ -37,7 +37,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 1. **Start the program:** double-click the **Medical Records Uploader** shortcut (or its taskbar
    pin). The program window opens, and Chrome opens on SIS. `launch.vbs` still works as a backup.
    If the program can't start, a message box says why, and the details are saved to
-   `app/logs/startup_error.txt`.
+   `app/data/logs/startup_error.txt`.
 2. **In Chrome:** sign in to SIS if asked, and switch to Nursing.
 3. **In the program:**
    - Choose **Records** or **Pathology**.
@@ -110,23 +110,24 @@ Folded away by default, since they rarely change:
 | `Setup/setup.bat` | Installs the packages in `requirements.txt` | yes |
 | `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
-| `app/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
-| `app/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
-| `app/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
-| `app/processed_files.json` | Which files were already uploaded | **no** |
-| `app/session_data.txt`, `app/window_config.json` | Session notes, window size and options | **no** |
+| `app/data/` | **Everything the program writes while it runs.** All of it may contain patient information | **no** |
+| `app/data/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
+| `app/data/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
+| `app/data/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
+| `app/data/processed_files.json` | Which files were already uploaded | **no** |
+| `app/data/session_data.txt`, `app/data/window_config.json` | Session notes, window size and options | **no** |
 
 ## Patient privacy
 
-Logs, screenshots, OCR files and history all contain patient information. They stay on this
-computer. The `.gitignore` is an allow-list: git ignores every file it doesn't name, so new kinds
+Logs, screenshots, OCR files and history all contain patient information. They all live in
+`app/data/` and stay on this computer: back up, wipe or check that one folder. The `.gitignore` is an allow-list: git ignores every file it doesn't name, so new kinds
 of patient files can't be committed by accident. Code, comments, tests and commit messages use
 made-up names and numbers only, even though the GitHub repository is private.
 
 ## For developers
 
 - **Run all tests:** `python tests/run_all.py`. The tests use fake SIS pages and made-up patients.
-  If `app/ocr_replay` has saved reports, they are replayed too.
+  If `app/data/ocr_replay` has saved reports, they are replayed too.
 - **Replay past reports after changing the OCR code:** `python tests/replay_ocr.py`. It rereads
   every saved report with the current code, using the recorded OCR text (no scans or Tesseract
   needed), and lists each one as fixed, broke, changed or partial. Any "broke" fails the test run.

@@ -21,9 +21,9 @@ open(script, "w", encoding="utf-8").write(broken)
 env = dict(os.environ, MRU_NO_ERROR_DIALOG="1")
 exe = pythonw if os.path.exists(pythonw) else sys.executable
 subprocess.run([exe, script], env=env, timeout=60)
-err = os.path.join(tmp, "logs", "startup_error.txt")
+err = os.path.join(tmp, "data", "logs", "startup_error.txt")
 text = open(err, encoding="utf-8").read() if os.path.exists(err) else ""
-check("missing package under pythonw -> logs/startup_error.txt written", "package_that_is_not_installed_xyz" in text)
+check("missing package under pythonw -> data/logs/startup_error.txt written", "package_that_is_not_installed_xyz" in text)
 check("the file says which Python was used", "Python " in text and ".exe" in text)
 
 # 2. The message box: text, and the hint for a missing package
@@ -45,8 +45,8 @@ check("a message box is shown with the error and where it was saved",
 check("missing package -> the box says how to fix it", shown and "setup.bat" in shown[0][0])
 check("normal import of the program is unaffected", hasattr(m, "MedicalRecordsUploader"))
 
-# The real program folder's logs/startup_error.txt was written by part 2; remove it.
-real_err = os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "logs", "startup_error.txt")
+# The real program folder's data/logs/startup_error.txt was written by part 2; remove it.
+real_err = os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "data", "logs", "startup_error.txt")
 if os.path.exists(real_err) and "No module named 'selenium'" in open(real_err, encoding="utf-8").read():
     os.remove(real_err)
 shutil.rmtree(tmp, ignore_errors=True)

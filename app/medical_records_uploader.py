@@ -2,14 +2,14 @@
 # Started with pythonw there is no console, so an error while starting (for
 # example a missing package) used to mean nothing appeared at all. This runs
 # before every other import: any error that would end the program is written
-# to logs/startup_error.txt and shown in a Windows message box.
+# to data/logs/startup_error.txt and shown in a Windows message box.
 import sys as _sys
 
 
 def _report_fatal_error(exc_type, exc, tb):
     import os as _os, time as _time, traceback as _tb
     text = "".join(_tb.format_exception(exc_type, exc, tb))
-    folder = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "logs")
+    folder = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "data", "logs")
     path = _os.path.join(folder, "startup_error.txt")
     try:
         _os.makedirs(folder, exist_ok=True)
@@ -1439,6 +1439,47 @@ def _name_dob_from_lines(lines):
 
 # --- END OCR FIELD READERS ---
 
+# Everything the program writes while it runs (logs, history, settings, OCR
+# files) lives in app/data/. It all may contain patient information, so it is
+# in one place to back up, wipe, or keep out of git.
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(APP_DIR, "data")
+_DATA_ITEMS = ("window_config.json", "processed_files.json", "session_data.txt",
+               "ocr_debug.txt", "logs", "ocr_replay")
+
+
+def _move_old_data(app_dir, data_dir):
+    """One-time move of files from their old place next to the script into
+    data/. Nothing is overwritten: an item already in data/ is left alone and
+    the old one stays where it is. Returns notes for the log."""
+    import shutil
+    notes = []
+    os.makedirs(data_dir, exist_ok=True)
+    for name in _DATA_ITEMS:
+        old, new = os.path.join(app_dir, name), os.path.join(data_dir, name)
+        if not os.path.exists(old):
+            continue
+        if os.path.exists(new):
+            if os.path.isdir(old) and os.path.isdir(new):
+                for child in os.listdir(old):
+                    src, dst = os.path.join(old, child), os.path.join(new, child)
+                    if not os.path.exists(dst):
+                        shutil.move(src, dst)
+                try:
+                    os.rmdir(old)
+                except OSError:
+                    notes.append(f"Note: some files in {name} were left in place (already in data).")
+            else:
+                notes.append(f"Note: {name} is in both app and app/data; using the one in data.")
+            continue
+        try:
+            shutil.move(old, new)
+            notes.append(f"Moved {name} into the data folder.")
+        except OSError as e:
+            notes.append(f"Note: could not move {name} into the data folder ({e}).")
+    return notes
+
+
 class MedicalRecordsUploader:
     def __init__(self, root):
         self.root = root
@@ -1451,8 +1492,10 @@ class MedicalRecordsUploader:
         self._log_q = queue.Queue()
         self._ui_q = queue.Queue()
 
-        self._script_dir = os.path.dirname(os.path.abspath(__file__))
-        self._config_path = os.path.join(self._script_dir, "window_config.json")
+        self._script_dir = APP_DIR
+        self._data_dir = DATA_DIR
+        self._data_move_notes = _move_old_data(APP_DIR, DATA_DIR)
+        self._config_path = os.path.join(self._data_dir, "window_config.json")
         self._settings = self._load_settings()
         self._restore_window_geometry()
 
@@ -1469,7 +1512,7 @@ class MedicalRecordsUploader:
 
         # Processed-files history — persists across sessions so already-uploaded
         # files are skipped if the same batch folder is processed again.
-        self._processed_path = os.path.join(self._script_dir, "processed_files.json")
+        self._processed_path = os.path.join(self._data_dir, "processed_files.json")
         self._processed_files = self._load_processed_files()
 
         # MRN pre-scan cache: maps full demo file path -> MRN string
@@ -1506,13 +1549,13 @@ class MedicalRecordsUploader:
         self._path_uploaded = {}
         
         # Session data file — cleared on startup so the previous session's log is readable until next launch
-        self._session_file_path = os.path.join(self._script_dir, "session_data.txt")
+        self._session_file_path = os.path.join(self._data_dir, "session_data.txt")
         with open(self._session_file_path, 'w', encoding='utf-8') as f:
             f.write(f"Session started: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             f.write("-" * 40 + "\n")
 
-        # Log files go into a logs/ subfolder next to the script
-        self._logs_dir = os.path.join(self._script_dir, "logs")
+        # Log files go into data/logs/
+        self._logs_dir = os.path.join(self._data_dir, "logs")
         os.makedirs(self._logs_dir, exist_ok=True)
         log_filename = f"upload_log_{time.strftime('%Y%m%d_%H%M%S')}.txt"
         log_file_path = os.path.join(self._logs_dir, log_filename)
@@ -1553,6 +1596,8 @@ class MedicalRecordsUploader:
         self.show_startup_instructions()
         if getattr(self, "_startup_cleanup_note", ""):
             self.log(self._startup_cleanup_note)
+        for note in getattr(self, "_data_move_notes", []):
+            self.log(note)
         self._apply_saved_settings()
         # Auto-launch Chrome 800 ms after the GUI is visible
         self.root.after(800, self.open_browser)
@@ -2677,7 +2722,7 @@ If all of the above are checked and it still fails, read on.
         self._ocr_reads[pdf_path] = {"result": result, "date": date}
 
     def _replay_dir(self):
-        return os.path.join(self._script_dir, "ocr_replay")
+        return os.path.join(self._data_dir, "ocr_replay")
 
     def _save_replay(self, pdf_path, worked, worked_date):
         """After a successful upload: keep this file's recorded OCR with what the
@@ -2901,11 +2946,11 @@ If all of the above are checked and it still fails, read on.
         self._ocr_debug.append("\n".join(block))
 
     def _ocr_debug_path(self):
-        """Next to this script, not in the scanned-files folder."""
-        return os.path.join(self._script_dir, "ocr_debug.txt")
+        """In app/data/, not in the scanned-files folder."""
+        return os.path.join(self._data_dir, "ocr_debug.txt")
 
     def _write_ocr_debug(self):
-        """Write ocr_debug.txt beside the app. This is the file to attach."""
+        """Write data/ocr_debug.txt. This is the file to attach."""
         if not self._ocr_debug:
             return None
         path = self._ocr_debug_path()
