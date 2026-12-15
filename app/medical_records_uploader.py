@@ -3732,6 +3732,37 @@ If all of the above are checked and it still fails, read on.
                     self._ui(self.progress_var.set, prefix)
             time.sleep(1)
 
+    def _attachment_rows_text(self, settle=0.4, timeout=2.0):
+        """Text of each row in the case's attachment list, once the list stops
+        changing (or after `timeout`). [] if the list can't be read."""
+        xpath = "//td[contains(@class,'file-type')]/ancestor::tr[1]"
+        deadline = time.time() + timeout
+        last, since, rows = -1, time.time(), []
+        while True:
+            try:
+                rows = [re.sub(r"\s+", " ", el.text or "").strip()
+                        for el in self.driver.find_elements(By.XPATH, xpath)]
+            except StaleElementReferenceException:
+                rows = []
+            except Exception:
+                return []
+            if len(rows) != last:
+                last, since = len(rows), time.time()
+            elif time.time() - since >= settle or time.time() >= deadline:
+                return rows
+            if time.time() >= deadline:
+                return rows
+            time.sleep(0.1)
+
+    @staticmethod
+    def _row_names_file(row_text, file_path):
+        """True when an attachment row shows this scan's file name (e.g. 12092026_002)."""
+        stem = os.path.splitext(os.path.basename(file_path))[0]
+        if len(stem) < 6:
+            return False
+        return re.search(r"(?<![\w])" + re.escape(stem) + r"(?![\w])", row_text or "",
+                         re.IGNORECASE) is not None
+
     def _visible_attachment_types(self):
         found = set()
         try:
@@ -4068,6 +4099,22 @@ If all of the above are checked and it still fails, read on.
         except Exception:
             pass
 
+    def _specimen_list_names_file(self, file_path):
+        """True when the open Specimen Results list shows this report's file name."""
+        self._scroll_specimen_lists()
+        stem = os.path.splitext(os.path.basename(file_path))[0]
+        if len(stem) < 6:
+            return False
+        try:
+            text = self.driver.execute_script(
+                "var b = document.getElementById('sr_add_attachment_btn');"
+                "var box = b && (b.closest('.panel, .modal-content, section') || b.parentElement);"
+                "while (box && box.innerText.length < 200 && box.parentElement) box = box.parentElement;"
+                "return box ? box.innerText : '';") or ""
+        except Exception:
+            return False
+        return self._row_names_file(text, file_path)
+
     def _reviewed_button_count(self):
         try:
             return len(self.driver.find_elements(
@@ -4368,9 +4415,18 @@ If all of the above are checked and it still fails, read on.
                 ("Steps 10-14", insurance_file, "ID + Insurance Cards"),
                 ("Steps 15-19", records_file,   "Medical Record"),
             ]
+            # Duplicate guard: a row already showing this scan's file name AND type
+            # means it is on the case already (e.g. history was cleared and re-run).
+            existing_rows = self._attachment_rows_text()
             for steps, path, att_type in uploads:
                 if att_type in prior["types"]:
                     self.log(f"    {steps}: {att_type} was uploaded on an earlier attempt — skipping")
+                    continue
+                if any(self._row_names_file(row, path) and att_type.lower() in row.lower()
+                       for row in existing_rows):
+                    self.log(f"    {steps}: {os.path.basename(path)} is already attached to this "
+                             f"case as {att_type} — not uploading it again")
+                    prior["types"].add(att_type)
                     continue
                 self.log(f"    {steps}: Uploading {att_type}...")
                 self.upload_single_attachment(path, att_type, wait)
@@ -4933,6 +4989,25 @@ If all of the above are checked and it still fails, read on.
                 # No Reviewed button anywhere: the earlier upload did not land.
                 self.log("    No Reviewed button for the earlier upload — it did not land. Uploading again.")
                 self._path_uploaded.pop(file_path, None)
+
+            # Duplicate guard: this report's file name already in the Specimen
+            # Results list means it was uploaded before. Do not upload it again.
+            if self._specimen_list_names_file(file_path):
+                self.log(f"    Steps 4-6: {os.path.basename(file_path)} is already in this case's "
+                         f"Specimen Results — not uploading it again")
+                step = "7 (Reviewed — report already in the chart)"
+                if self._click_reviewed_for_file(file_path, allow_last_guess=False):
+                    self.log("    ✓ Specimen result reviewed")
+                elif self._reviewed_miss == "none":
+                    self.log("    ✓ No Reviewed button left — it was already reviewed")
+                else:
+                    self._last_failure_hint = (
+                        "This report is already in the chart, but several reports have a "
+                        "Reviewed button and none names this file. Mark it Reviewed by hand, "
+                        "then click Skip.")
+                    self._note_failure(step)
+                    return False
+                return True
 
             # Step 4: Click "Add Attachment" (specimen results version).
             step = "4 (Add Attachment)"
