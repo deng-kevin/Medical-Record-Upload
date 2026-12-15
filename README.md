@@ -1,0 +1,115 @@
+# Medical Records Uploader
+
+A Windows desktop program that uploads scanned patient paperwork into **SIS Complete**.
+It reads each scanned PDF with OCR, finds the patient and the right case in SIS, attaches the
+file, and finishes the paperwork step. You watch, answer a question now and then, and check the
+results window at the end.
+
+It has two modes:
+
+| Mode | What goes in the folder | What the program does |
+|---|---|---|
+| **Records** | 3 PDFs per patient, in order: facesheet + receipt, ID + insurance cards, medical record | Reads the MRN and Date of Service from the facesheet, attaches the 3 files to that case, and can close (sign) the case |
+| **Pathology** | 1 PDF per specimen report (for example Quest or Sun Clinical) | Reads the patient's name and DOB (or chart ID) and the Collected / Procedure date, attaches the report to that case's Specimen Results, and marks it Reviewed |
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
+
+## Setup (once per computer)
+
+1. Install:
+   - **Python 3.8 or newer** (python.org)
+   - **Google Chrome**
+   - **Tesseract OCR**, the Windows build from UB Mannheim (github.com/UB-Mannheim/tesseract/wiki)
+   - **Poppler** for Windows (github.com/oschwartz10612/poppler-windows/releases), with its `bin`
+     folder on the PATH
+2. Run `Setup/setup.bat`. It installs the Python packages: selenium, pytesseract, Pillow and
+   pdf2image.
+3. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
+   with the `SeleniumProfile` profile. Sign in to SIS Complete there and finish MFA. The sign-in
+   is remembered for later runs.
+
+## Using it
+
+1. **Start the program:** double-click `launch.vbs`. The program window opens, and Chrome opens
+   on SIS.
+2. **In Chrome:** sign in to SIS if asked, and switch to Nursing.
+3. **In the program:**
+   - Choose **Records** or **Pathology**.
+   - Click **Browse** and pick the folder of scans.
+4. **Click Check Files.** This does two things before anything is uploaded:
+   - It reads every scan. If a name, MRN or date can't be read, it asks you to type it.
+   - It looks up every patient in SIS and finds the case the run will use. If a patient can't be
+     found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you
+     about it now, not halfway through the run.
+5. **Click Start Processing.** The program goes through each patient on its own. You can minimize
+   Chrome; it keeps working.
+6. **At the end,** the results window lists every file:
+   - **green:** done;
+   - **amber "Check case":** a Pathology report whose date couldn't be read, so the program chose
+     the case itself. Glance at it in SIS;
+   - **red:** failed, with the reason.
+
+   Failed files are offered again in a **retry box** first, where you can correct the search text
+   or MRN, or click Skip.
+
+### Options
+
+- **Test Mode:** processes only the first patient. Useful after a change.
+- **Auto-close case after upload** (Records): signs the case once all required files are attached
+  (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note).
+- **Pause between patients:** 0 by default. Raise it only to watch the run more slowly.
+- **⚙ Show settings:** the SIS address and the Tesseract path.
+
+### Buttons
+
+- **Stop:** stops after the current patient. Also stops a Check Files scan.
+- **Open Browser:** reopens the program's Chrome window.
+- **Clear History:** forgets which files were already uploaded, so they would be uploaded again.
+  The duplicate guard still skips files that are already attached to the case.
+- **Troubleshooting Guide:** common problems and what to do about them.
+- **Copy OCR Debug:** copies what the OCR read from the last scan. Send it along when a name or
+  date was read wrong.
+
+## What it will and won't do on its own
+
+- **It never uploads to a case it isn't sure of.** If the date on the scan doesn't match a case,
+  or more than one patient fits, it stops and asks.
+- **It never uploads the same file twice** to a case that already has it.
+- **It works out a few things itself** when only one answer is possible:
+  - a Pathology report with no readable date (the most recent case that took place; the Received
+    date is never used);
+  - a first name the scan garbled, found by last name + exact DOB;
+  - a middle initial printed against the first name;
+  - SIS pop-up announcements (WalkMe) that cover the page.
+- **It does not guess between patients.** Two possible matches always means a question for you.
+
+## Files and folders
+
+| Path | What it is | In git? |
+|---|---|---|
+| `launch.vbs` | Starts the program with no console window | yes |
+| `app/medical_records_uploader.py` | The whole program | yes |
+| `Setup/setup.bat` | Installs the Python packages | yes |
+| `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
+| `app/logs/` | One log per run (last 3 kept), failure screenshots (30 days) | **no** |
+| `app/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
+| `app/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
+| `app/processed_files.json` | Which files were already uploaded | **no** |
+| `app/session_data.txt`, `app/window_config.json` | Session notes, window size and options | **no** |
+
+## Patient privacy
+
+Logs, screenshots, OCR files and history all contain patient information. They stay on this
+computer. The `.gitignore` is an allow-list: git ignores every file it doesn't name, so new kinds
+of patient files can't be committed by accident. Code, comments, tests and commit messages use
+made-up names and numbers only, even though the GitHub repository is private.
+
+## For developers
+
+- **Run all tests:** `python tests/run_all.py`. The tests use fake SIS pages and made-up patients.
+  If `app/ocr_replay` has saved reports, they are replayed too.
+- **Replay past reports after changing the OCR code:** `python tests/replay_ocr.py`. It rereads
+  every saved report with the current code, using the recorded OCR text (no scans or Tesseract
+  needed), and lists each one as fixed, broke, changed or partial. Any "broke" fails the test run.
+- **History:** one commit per change, described in [CHANGELOG.md](CHANGELOG.md).
+- The older `app/launch.bat` and `app/launch in same folder.bat` are out of date; use `launch.vbs`.
