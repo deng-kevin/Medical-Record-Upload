@@ -17,6 +17,9 @@ Each item names the commit it came in, so any one change can be looked up or und
 
 ### When the app starts
 
+- **Test Mode, Input Test and Pause between patients moved into ⚙ Show settings.** The main window
+  now shows only Mode and Auto-close. While Test Mode is on, the settings button reads
+  "Test Mode is ON: first patient only", even with the panel folded.
 - **Shorter startup message.** The log now shows only the title and "Click 'Browse' to select your
   batch folder containing the scanned PDF files". The tip lines, "HOW TO USE THIS PROGRAM" and the
   numbered steps are gone. Five seconds after "Please log in to SIS Complete, Switch to Nursing

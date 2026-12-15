@@ -59,6 +59,31 @@ check("#7 toggle shows settings", app._settings_visible and "Hide" in app.settin
 app._toggle_settings(); pump(root, 0.1)
 check("#7 toggle hides again", not app._settings_visible)
 
+def _widgets(w):
+    for c in w.winfo_children():
+        yield c
+        yield from _widgets(c)
+def _text(w):
+    try: return str(w.cget("text"))
+    except Exception: return ""
+test_boxes = [w for w in _widgets(root) if "Test Mode (process" in _text(w)]
+input_btns = [w for w in _widgets(root) if _text(w) == "Input Test"]
+inside = lambda w: str(w).startswith(str(app._config_frame) + ".")
+check("Test Mode checkbox is only in Settings", len(test_boxes) == 1 and inside(test_boxes[0]))
+check("Input Test button is in Settings", len(input_btns) == 1 and inside(input_btns[0]))
+pause_labels = [w for w in _widgets(root) if _text(w).startswith("Pause between patients")]
+check("Pause between patients is only in Settings", len(pause_labels) == 1 and inside(pause_labels[0]))
+check("Test Mode off: settings button has no warning", "ON" not in app.settings_toggle_btn.cget("text"))
+app.test_mode.set(True); pump(root, 0.1)
+check("Test Mode on, settings hidden: button warns 'Test Mode is ON'",
+      not app._settings_visible and "Test Mode is ON" in app.settings_toggle_btn.cget("text")
+      and "Show settings" in app.settings_toggle_btn.cget("text"))
+app._toggle_settings(); pump(root, 0.1)
+check("Test Mode on, settings shown: still warns", "Hide settings" in app.settings_toggle_btn.cget("text")
+      and "Test Mode is ON" in app.settings_toggle_btn.cget("text"))
+app.test_mode.set(False); app._toggle_settings(); pump(root, 0.1)
+check("Test Mode off again: warning gone", app.settings_toggle_btn.cget("text") == "⚙ Show settings ▸")
+
 app.mode.set("Records"); app.auto_close_case.set(True); app.pause_between.set(5)
 app.test_mode.set(True)
 app._select_batch_folder(batch)

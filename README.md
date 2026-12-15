@@ -60,11 +60,21 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 
 ### Options
 
-- **Test Mode:** processes only the first patient. Useful after a change.
+- **Mode:** Records or Pathology.
 - **Auto-close case after upload** (Records): signs the case once all required files are attached
   (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note).
-- **Pause between patients:** 0 by default. Raise it only to watch the run more slowly.
-- **⚙ Show settings:** the SIS address and the Tesseract path.
+
+### Settings (⚙ Show settings)
+
+Folded away by default, since they rarely change:
+
+- **SIS Complete URL** and **Tesseract Path**.
+- **Test Mode:** processes only the first patient. Useful after a change. While it's on, the
+  settings button says **"Test Mode is ON"** even when the panel is folded, so it can't be left on
+  unseen. It is always off when the program starts.
+- **Input Test:** opens the manual-entry box with a sample, to try it out.
+- **Pause between patients:** 0 by default. Raise it only to watch the run more slowly. It is
+  remembered between sessions.
 
 ### Buttons
 

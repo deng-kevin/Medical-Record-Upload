@@ -1797,6 +1797,24 @@ class MedicalRecordsUploader:
         self.tesseract_entry.grid(row=1, column=1, padx=5)
         self.tesseract_entry.insert(0, r"C:\Program Files\Tesseract-OCR\tesseract.exe")
         ttk.Button(config_frame, text="Browse", command=self.browse_tesseract).grid(row=1, column=2)
+
+        # Test mode checkbox + Input Test button: testing only, so they live here.
+        # While Test Mode is on, the settings button says so even when folded.
+        test_row_frame = ttk.Frame(config_frame)
+        test_row_frame.grid(row=2, column=0, columnspan=3, sticky=tk.W, pady=(5, 0))
+        ttk.Checkbutton(test_row_frame, text="Test Mode (process first patient only)",
+                        variable=self.test_mode).pack(side=tk.LEFT)
+        ttk.Button(test_row_frame, text="Input Test",
+                   command=self._test_mrn_dialog).pack(side=tk.LEFT, padx=(10, 0))
+        self.test_mode.trace_add("write", lambda *_: self._refresh_settings_button())
+
+        # Pause between patients (0 by default; only for watching a run slowly)
+        pause_frame = ttk.Frame(config_frame)
+        pause_frame.grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(5, 0))
+        ttk.Label(pause_frame, text="Pause between patients (seconds):").pack(side=tk.LEFT)
+        pause_spin = ttk.Spinbox(pause_frame, from_=0, to=30, textvariable=self.pause_between, width=10)
+        pause_spin.pack(side=tk.LEFT, padx=5)
+        ttk.Label(pause_frame, text="(0 = no pause, useful for watching)").pack(side=tk.LEFT)
         
         # Processing Options
         options_frame = ttk.LabelFrame(main_frame, text="Processing Options", padding="10")
@@ -1809,27 +1827,14 @@ class MedicalRecordsUploader:
         ttk.Radiobutton(mode_frame, text="Records", variable=self.mode, value="Records").pack(side=tk.LEFT, padx=(0, 10))
         ttk.Radiobutton(mode_frame, text="Pathology", variable=self.mode, value="Pathology").pack(side=tk.LEFT)
 
-        # Test mode checkbox + Input Test button on the same row
-        test_row_frame = ttk.Frame(options_frame)
-        test_row_frame.grid(row=1, column=0, columnspan=3, sticky=tk.W, pady=2)
-        ttk.Checkbutton(test_row_frame, text="Test Mode (process first patient only)",
-                        variable=self.test_mode).pack(side=tk.LEFT)
-        ttk.Button(test_row_frame, text="Input Test",
-                   command=self._test_mrn_dialog).pack(side=tk.LEFT, padx=(10, 0))
-
         # Auto-close case checkbox
         auto_close_frame = ttk.Frame(options_frame)
-        auto_close_frame.grid(row=2, column=0, columnspan=3, sticky=tk.W, pady=2)
+        auto_close_frame.grid(row=1, column=0, columnspan=3, sticky=tk.W, pady=2)
         self.auto_close_chk = ttk.Checkbutton(auto_close_frame,
                         text="Auto-close case after upload (checks required files first)",
                         variable=self.auto_close_case)
         self.auto_close_chk.pack(side=tk.LEFT)
 
-        # Pause between patients
-        ttk.Label(options_frame, text="Pause between patients (seconds):").grid(row=3, column=0, sticky=tk.W, pady=5)
-        pause_spin = ttk.Spinbox(options_frame, from_=0, to=30, textvariable=self.pause_between, width=10)
-        pause_spin.grid(row=3, column=1, sticky=tk.W, padx=5)
-        ttk.Label(options_frame, text="(0 = no pause, useful for watching)").grid(row=3, column=2, sticky=tk.W)
 
         # Batch folder selection
         folder_frame = ttk.LabelFrame(main_frame, text="Scanned Files", padding="10")
@@ -2371,15 +2376,21 @@ If all of the above are checked and it still fails, read on.
                 pass
 
     def _toggle_settings(self, show=None):
-        """Fold or unfold the Settings section (SIS URL, Tesseract path)."""
+        """Fold or unfold the Settings section (SIS URL, Tesseract path, Test Mode, pause)."""
         show = (not self._settings_visible) if show is None else show
         self._settings_visible = show
         if show:
             self._config_frame.grid()
-            self.settings_toggle_btn.config(text="⚙ Hide settings ▾")
         else:
             self._config_frame.grid_remove()
-            self.settings_toggle_btn.config(text="⚙ Show settings ▸")
+        self._refresh_settings_button()
+
+    def _refresh_settings_button(self):
+        """Button text; flags Test Mode so it is not left on unseen."""
+        text = "⚙ Hide settings ▾" if self._settings_visible else "⚙ Show settings ▸"
+        if self.test_mode.get():
+            text += "   (Test Mode is ON: first patient only)"
+        self.settings_toggle_btn.config(text=text)
 
     def _show_run_results(self, mode, time_str, counts, rows, stopped, note="",
                           not_reached=0, unit="patient"):
