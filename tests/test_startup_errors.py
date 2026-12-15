@@ -10,12 +10,13 @@ def check(name, cond):
 
 src = open(SCRIPT, encoding="utf-8").read()
 check("safety net is installed before any other import",
-      src.index("_sys.excepthook = _report_fatal_error") < src.index("\nimport tkinter"))
+      src.index("_sys.excepthook = _report_fatal_error") < src.index("\nimport os\n") < src.index("\nfrom uploader."))
 
 # 1. Real pythonw (no console), a package that is missing -> error file written
 pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
 tmp = tempfile.mkdtemp(prefix="startuptest_")
-broken = src.replace("\nimport tkinter as tk\n", "\nimport package_that_is_not_installed_xyz\nimport tkinter as tk\n", 1)
+broken = src.replace("\nfrom uploader.shared import", "\nimport package_that_is_not_installed_xyz\nfrom uploader.shared import", 1)
+assert broken != src
 script = os.path.join(tmp, "medical_records_uploader.py")
 open(script, "w", encoding="utf-8").write(broken)
 env = dict(os.environ, MRU_NO_ERROR_DIALOG="1")

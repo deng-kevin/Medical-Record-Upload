@@ -105,7 +105,8 @@ Folded away by default, since they rarely change:
 |---|---|---|
 | `Medical Records Uploader.lnk` | The shortcut that starts the program (made by `Setup/make_shortcut.bat`) | **no** (paths are for this computer) |
 | `launch.vbs` | Backup way to start the program (VBScript is being phased out of Windows) | yes |
-| `app/medical_records_uploader.py` | The whole program | yes |
+| `app/medical_records_uploader.py` | Starts the program (the one file every launcher runs) | yes |
+| `app/uploader/` | The program's code, in parts (see For developers) | yes |
 | `requirements.txt` | The Python packages and their tested versions | yes |
 | `Setup/setup.bat` | Installs the packages in `requirements.txt` | yes |
 | `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
@@ -131,6 +132,23 @@ made-up names and numbers only, even though the GitHub repository is private.
 - **Replay past reports after changing the OCR code:** `python tests/replay_ocr.py`. It rereads
   every saved report with the current code, using the recorded OCR text (no scans or Tesseract
   needed), and lists each one as fixed, broke, changed or partial. Any "broke" fails the test run.
+- **Where the code is.** `app/medical_records_uploader.py` only starts the program. The code is in
+  `app/uploader/`, one file per area; they all build one class, `MedicalRecordsUploader`, so it is
+  still one program in one window:
+
+  | File | What it does |
+  |---|---|
+  | `app.py` | Startup, Start/Stop, run state, the F6/F10 keys. Puts the parts together |
+  | `gui.py` | The window, the log, dialogs, the results window, progress |
+  | `settings.py` | Upload history and remembered settings |
+  | `reading.py` | Reading names, birth dates, MRNs, chart IDs and dates from OCR text |
+  | `ocr.py` | Running Tesseract on a scan, OCR debug, the replay recording |
+  | `check_files.py` | Check Files, including the SIS look-up |
+  | `browser.py` | Chrome and SIS: pop-ups, WalkMe, patient search |
+  | `cases.py` | Finding the case by date (or without one), signing / closing |
+  | `attachments.py` | Uploading files, the attachment list, Specimen Results, Reviewed |
+  | `records.py`, `pathology.py` | The two modes' runs |
+  | `shared.py` | Imports, constants and the data folder, shared by all parts |
 - **History:** one commit per change, described in [CHANGELOG.md](CHANGELOG.md).
 - `app/launch.bat` also starts the program, but through the Windows `pythonw` alias. The shortcut is
   preferred.

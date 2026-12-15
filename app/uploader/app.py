@@ -1,0 +1,458 @@
+"""The program's main class: startup, Start/Stop, run state and the F6/F10 macros.
+Each part of its work is a mixin in its own module."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+from .settings import SettingsMixin
+from .gui import GuiMixin
+from .ocr import OcrMixin
+from .check_files import CheckFilesMixin
+from .browser import BrowserMixin
+from .cases import CasesMixin
+from .attachments import AttachmentsMixin
+from .records import RecordsMixin
+from .pathology import PathologyMixin
+
+
+class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin, BrowserMixin, CasesMixin, AttachmentsMixin, RecordsMixin, PathologyMixin):
+    def __init__(self, root):
+        self.root = root
+        self._base_title = "Medical Records Upload Automation"
+        self.root.title(self._base_title)
+
+        # Worker threads never touch Tk widgets directly. They queue log lines
+        # and UI calls here; _pump_ui applies them on the main thread.
+        self._main_thread = threading.current_thread()
+        self._log_q = queue.Queue()
+        self._ui_q = queue.Queue()
+
+        self._script_dir = APP_DIR
+        self._data_dir = DATA_DIR
+        self._data_move_notes = _move_old_data(APP_DIR, DATA_DIR)
+        self._config_path = os.path.join(self._data_dir, "window_config.json")
+        self._settings = self._load_settings()
+        self._restore_window_geometry()
+
+        self.driver = None
+        self.batch_folder = ""
+        self.path_folder = ""
+        self.processing = False
+        self.mode = tk.StringVar(value="Records")  # "Records" or "Pathology"
+        self.mode.trace_add("write", lambda *_: (self._update_files_label(), self._update_mode_ui()))
+        self.test_mode = tk.BooleanVar(value=False)
+        self.auto_close_case = tk.BooleanVar(value=False)
+        self.pause_between = tk.IntVar(value=0)
+        self.est_secs_per_patient = tk.IntVar(value=30)
+
+        # Processed-files history — persists across sessions so already-uploaded
+        # files are skipped if the same batch folder is processed again.
+        self._processed_path = os.path.join(self._data_dir, "processed_files.json")
+        self._processed_files = self._load_processed_files()
+
+        # MRN pre-scan cache: maps full demo file path -> MRN string
+        self.mrn_cache = {}
+        # Date-of-service cache: maps full demo file path -> MM/DD/YYYY string (Records mode)
+        self.dos_cache = {}
+        # Date-collected cache: maps full file path -> MM/DD/YYYY string (Pathology mode)
+        self.date_collected_cache = {}
+        # Report (Reported / Sign-out) date per file: only an upper limit for the case
+        self.report_date_cache = {}
+        # Files whose case was chosen without a readable date: path -> (case date, others, search)
+        self._no_date_picks = {}
+        # OCR replay: every Tesseract result for a file (no images), saved with
+        # what finally worked, so past reports can be re-read after a change.
+        self._ocr_tape = None
+        self._ocr_tapes = {}
+        self._ocr_reads = {}
+        self.check_files_complete = False
+        self._last_ocr_text = ""
+        self._last_ocr_text_raw = ""
+        self._ocr_debug = []
+        # Live countdown state — written by processing thread, read by countdown thread
+        self._eta_countdown_secs = 0
+        self._eta_prefix = ""
+        # Queues for worker<->main thread communication during Check Files and retry phase
+        self._mrn_request_q = queue.Queue()
+        self._mrn_response_q = queue.Queue()
+        self._dialog_polling_active = False
+        self._macro_queue = queue.Queue()
+        # What already reached the chart this run, so a retry never uploads it twice.
+        # Records:   demo file path -> {"mrn", "date", "types": set of attachment types}
+        # Pathology: file path      -> {"search", "date"}
+        self._uploaded_parts = {}
+        self._path_uploaded = {}
+        
+        # Session data file — cleared on startup so the previous session's log is readable until next launch
+        self._session_file_path = os.path.join(self._data_dir, "session_data.txt")
+        with open(self._session_file_path, 'w', encoding='utf-8') as f:
+            f.write(f"Session started: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write("-" * 40 + "\n")
+
+        # Log files go into data/logs/
+        self._logs_dir = os.path.join(self._data_dir, "logs")
+        os.makedirs(self._logs_dir, exist_ok=True)
+        log_filename = f"upload_log_{time.strftime('%Y%m%d_%H%M%S')}.txt"
+        log_file_path = os.path.join(self._logs_dir, log_filename)
+
+        # Keep only the last 3 log files, delete older ones
+        existing_logs = sorted([
+            os.path.join(self._logs_dir, f) for f in os.listdir(self._logs_dir)
+            if f.startswith('upload_log_') and f.endswith('.txt')
+        ])
+        while len(existing_logs) >= 3:
+            os.remove(existing_logs.pop(0))
+        # Failure screenshots show patient charts: delete any older than 30 days.
+        old_shots = 0
+        cutoff = time.time() - 30 * 86400
+        for name in os.listdir(self._logs_dir):
+            if name.startswith("fail_") and name.lower().endswith(".png"):
+                path = os.path.join(self._logs_dir, name)
+                try:
+                    if os.path.getmtime(path) < cutoff:
+                        os.remove(path)
+                        old_shots += 1
+                except OSError:
+                    pass
+        self._startup_cleanup_note = (
+            f"Deleted {old_shots} failure screenshot(s) older than 30 days." if old_shots else "")
+
+        # Keep the file handle open for the session — much faster than
+        # opening/closing on every log message
+        self._log_file = open(log_file_path, 'a', encoding='utf-8')
+        
+        self.setup_gui()
+        self.root.after(100, self._pump_ui)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        if self._processed_load_error:
+            self.log("WARNING: " + self._processed_load_error.replace("\n\n", " "))
+            messagebox.showwarning("Processed History Unreadable", self._processed_load_error)
+        self.close_existing_chrome()
+        self.show_startup_instructions()
+        if getattr(self, "_startup_cleanup_note", ""):
+            self.log(self._startup_cleanup_note)
+        for note in getattr(self, "_data_move_notes", []):
+            self.log(note)
+        self._apply_saved_settings()
+        # Auto-launch Chrome 800 ms after the GUI is visible
+        self.root.after(800, self.open_browser)
+        # self._start_macro_hotkeys()
+        # self.root.after(200, self._poll_macro_queue)
+    
+
+    def _on_close(self):
+        """Clean up when the window is closed."""
+        self._save_settings()
+        try:
+            if getattr(self, '_hook_handle', None):
+                ctypes.windll.user32.UnhookWindowsHookEx(self._hook_handle)
+                self._hook_handle = None
+        except Exception:
+            pass
+        try:
+            self._log_file.close()
+        except Exception:
+            pass
+        try:
+            if self.driver:
+                self.driver.quit()
+        except Exception:
+            pass
+        self.root.destroy()
+
+    def _session_log(self, entry):
+        """Append one line to the session data file."""
+        try:
+            with open(self._session_file_path, 'a', encoding='utf-8') as f:
+                f.write(f"[{time.strftime('%H:%M:%S')}] {entry}\n")
+        except Exception:
+            pass
+
+    def close_existing_chrome(self):
+        """Check for SeleniumProfile lock file and notify user"""
+        try:
+            lock_file = os.path.join(CHROME_PROFILE_DIR, "lockfile")
+            singleton_lock = os.path.join(CHROME_PROFILE_DIR, "Default", "Singleton Lock")
+            
+            found_locks = [lock for lock in [lock_file, singleton_lock] if os.path.exists(lock)]
+            
+            if found_locks:
+                messagebox.showwarning(
+                    "Chrome Profile In Use",
+                    "A Chrome window using the SeleniumProfile is already open.\n\n"
+                    "Please close it — the browser will launch automatically once it is closed."
+                )
+                self.log("WARNING: SeleniumProfile Chrome window is already open — auto-launch skipped.")
+            
+        except Exception as e:
+            self.log(f"Note: Could not check profile lock: {str(e)}")
+
+    def show_startup_instructions(self):
+        """Display startup instructions in the log"""
+        self.log("  MEDICAL RECORDS UPLOAD AUTOMATION")
+        self.log("=" * 55)
+        self.log("  Click 'Browse' to select your batch folder")
+        self.log("  containing the scanned PDF files")
+        self.log("-" * 55)
+    
+    def _set_processing_state(self, active):
+        """Enable or disable buttons based on whether processing is running.
+        Called with False only when the worker thread has really finished."""
+        self._run_active = active
+        if active:
+            self.start_btn['state'] = 'disabled'
+            self.stop_btn.config(state='normal', text="Stop")
+            self.check_btn['state'] = 'disabled'
+        else:
+            self.start_btn['state'] = 'normal'
+            self.stop_btn.config(state='disabled', text="Stop")
+            self.check_btn['state'] = 'normal'
+
+    def _set_checking_state(self, active):
+        """While Check Files is scanning, Start stays off: both share the
+        manual-input dialogs, and a run would use a half-built cache."""
+        self._checking = active
+        self.check_btn['state'] = 'disabled' if active else 'normal'
+        if not getattr(self, "_run_active", False):
+            self.start_btn['state'] = 'disabled' if active else 'normal'
+            # Stop also ends a Check Files scan (it can take a few minutes now
+            # that it looks every patient up in SIS).
+            self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
+
+    def start_processing(self):
+        if getattr(self, "_run_active", False):
+            return   # a run is still finishing — never drive Chrome twice
+        self.processing = True
+        self._set_processing_state(True)
+        self._set_title_progress("Starting")
+        self._save_settings()
+        if self.mode.get() == "Pathology":
+            threading.Thread(target=self.process_path_batch, daemon=True).start()
+        else:
+            threading.Thread(target=self.process_batch, daemon=True).start()
+
+    def stop_processing(self):
+        if getattr(self, "_checking", False) and not getattr(self, "_run_active", False):
+            self._check_stop = True
+            self.stop_btn.config(state='disabled', text="Stopping…")
+            self.log("Stopping Check Files after the current file...")
+            return
+        if not getattr(self, "_run_active", False):
+            return
+        self.processing = False
+        # Start stays disabled until the worker actually ends (its finally
+        # block calls _set_processing_state(False)); otherwise a second run
+        # could start while this one is still clicking in Chrome.
+        self.stop_btn.config(state='disabled', text="Stopping…")
+        self.log("Stopping after current patient... (Start unlocks when it's finished)")
+
+    # ------------------------------------------------------------------
+    # Macro Hotkeys  (F6 = Sign Case,  F10 = Delete File)
+    # ------------------------------------------------------------------
+
+    # def _start_macro_hotkeys(self):
+    #     """Install a low-level keyboard hook on the main thread.
+    #
+    #     Running the hook on the main thread (rather than a background thread) is
+    #     critical: tkinter's mainloop — and any nested event loop opened by
+    #     simpledialog — pumps Windows messages naturally, so the callback fires
+    #     without ever competing for the GIL.  A background-thread hook causes the
+    #     callback to block waiting for the GIL whenever a modal dialog is open,
+    #     which makes Windows time out and drop every keypress system-wide."""
+    #     user32 = ctypes.windll.user32
+    #
+    #     WH_KEYBOARD_LL = 13
+    #     WM_KEYDOWN     = 0x0100
+    #     WM_SYSKEYDOWN  = 0x0104
+    #     VK_F6          = 0x75
+    #     VK_F10         = 0x79
+    #
+    #     class KBDLLHOOKSTRUCT(ctypes.Structure):
+    #         _fields_ = [
+    #             ("vkCode",      wintypes.DWORD),
+    #             ("scanCode",    wintypes.DWORD),
+    #             ("flags",       wintypes.DWORD),
+    #             ("time",        wintypes.DWORD),
+    #             ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+    #         ]
+    #
+    #     HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int,
+    #                                   wintypes.WPARAM, wintypes.LPARAM)
+    #
+    #     def _callback(nCode, wParam, lParam):
+    #         if nCode >= 0 and wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+    #             vk = KBDLLHOOKSTRUCT.from_address(lParam).vkCode
+    #             if vk == VK_F6:
+    #                 self._macro_queue.put("sign_case")
+    #                 return 1  # suppress — key never reaches Chrome or any other app
+    #             if vk == VK_F10:
+    #                 self._macro_queue.put("delete_file")
+    #                 return 1
+    #         return user32.CallNextHookEx(None, nCode, wParam, lParam)
+    #
+    #     # Keep a strong reference so the callback is never garbage-collected
+    #     self._hook_proc = HOOKPROC(_callback)
+    #     self._hook_handle = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._hook_proc, None, 0)
+    #     if not self._hook_handle:
+    #         self.log("[Hotkey] ERROR: could not install keyboard hook")
+    #     else:
+    #         self.log("Hotkeys active — F6: Sign Case | F10: Delete File")
+
+    # def _poll_macro_queue(self):
+    #     """Called every 100 ms on the Tk main thread to dispatch hotkey actions."""
+    #     try:
+    #         while not self._macro_queue.empty():
+    #             action = self._macro_queue.get_nowait()
+    #             if action == "sign_case":
+    #                 threading.Thread(target=self._sign_case_macro, daemon=True).start()
+    #             elif action == "delete_file":
+    #                 self._delete_file_macro()
+    #     finally:
+    #         self.root.after(100, self._poll_macro_queue)
+
+    def _get_dos_from_page(self):
+        """Read the DOS value from <strong>DOS</strong><span>MM/DD/YYYY</span> on the page."""
+        try:
+            el = WebDriverWait(self.driver, 5).until(
+                EC.presence_of_element_located((
+                    By.XPATH,
+                    "//strong[contains(text(),'DOS')]/following-sibling::span[1]",
+                ))
+            )
+            return el.text.strip()
+        except TimeoutException:
+            return None
+
+    def _sign_case_macro(self):
+        """F6: read DOS from the current page and sign the case."""
+        if not self.driver:
+            self.log("[F6] No browser open.")
+            return
+        try:
+            dos = self._get_dos_from_page()
+            self.log(f"[F6] DOS: {dos}")
+            wait = WebDriverWait(self.driver, 10)
+            self.sign_department(wait, mrn="macro", target_date=dos)
+        except Exception:
+            self.log(f"[F6] Error: {traceback.format_exc()}")
+
+    def _delete_file_macro(self):
+        """F10: show a dropdown dialog for count + start row, then delete in a loop."""
+        if not self.driver:
+            self.log("[F10] No browser open.")
+            return
+
+        # ── Build the dialog ──────────────────────────────────────────────
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Delete Files")
+        dialog.resizable(False, False)
+        dialog.withdraw()   # hide while building — prevents partial-render flash
+
+        options = [str(n) for n in range(1, 11)]  # "1" … "10"
+        result = [None, None]  # [loop_count, start_index]
+
+        pad = {"padx": 12, "pady": 6}
+
+        ttk.Label(dialog, text="How many files to delete?").grid(
+            row=0, column=0, sticky=tk.W, **pad)
+        count_var = tk.StringVar(value="3")
+        count_box = ttk.Combobox(dialog, textvariable=count_var,
+                                 values=options, state="readonly", width=6)
+        count_box.grid(row=0, column=1, sticky=tk.W, **pad)
+
+        ttk.Label(dialog, text="Start from row #:").grid(
+            row=1, column=0, sticky=tk.W, **pad)
+        start_var = tk.StringVar(value="1")
+        start_box = ttk.Combobox(dialog, textvariable=start_var,
+                                 values=options, state="readonly", width=6)
+        start_box.grid(row=1, column=1, sticky=tk.W, **pad)
+
+        def on_ok(event=None):
+            result[0] = int(count_var.get())
+            result[1] = int(start_var.get())
+            dialog.destroy()
+
+        def on_cancel(event=None):
+            dialog.destroy()
+
+        btn_frame = ttk.Frame(dialog)
+        btn_frame.grid(row=2, column=0, columnspan=2, pady=(0, 10))
+        ttk.Button(btn_frame, text="Delete", width=10, command=on_ok).pack(
+            side=tk.LEFT, padx=6)
+        ttk.Button(btn_frame, text="Cancel", width=10, command=on_cancel).pack(
+            side=tk.LEFT, padx=6)
+
+        dialog.bind("<Return>", on_ok)
+        dialog.bind("<Escape>", on_cancel)
+
+        # Calculate size, centre over main window, then show fully rendered
+        dialog.update_idletasks()
+        self.root.update_idletasks()
+        rx = self.root.winfo_rootx() + self.root.winfo_width() // 2
+        ry = self.root.winfo_rooty() + self.root.winfo_height() // 2
+        dx = rx - dialog.winfo_width() // 2
+        dy = ry - dialog.winfo_height() // 2
+        dialog.geometry(f"+{dx}+{dy}")
+        dialog.deiconify()          # reveal fully-built window at correct position
+        dialog.attributes("-topmost", True)
+        dialog.grab_set()
+        dialog.lift()
+        dialog.focus_force()
+
+        dialog.wait_window()
+        # ── Dialog closed ─────────────────────────────────────────────────
+
+        if result[0] is None:   # cancelled
+            return
+        threading.Thread(
+            target=self._run_delete_loop,
+            args=(result[0], result[1]),
+            daemon=True,
+        ).start()
+
+    def _run_delete_loop(self, loop_count, start_index):
+        """Delete loop: always targets the same row slot; list shifts up after each delete."""
+        self.log(f"[F10] Deleting {loop_count}x from row {start_index}")
+        idx = start_index - 1  # 0-based
+        for i in range(loop_count):
+            try:
+                wait = WebDriverWait(self.driver, 10)
+                chevrons = wait.until(EC.presence_of_all_elements_located((
+                    By.CSS_SELECTOR, "span.fa-chevron-circle-down.context-icon",
+                )))
+                if idx >= len(chevrons):
+                    self.log(f"[F10] Only {len(chevrons)} deletable row(s) remain; stopping.")
+                    break
+                self.driver.execute_script(
+                    "angular.element(arguments[0]).triggerHandler('click');", chevrons[idx]
+                )
+                time.sleep(0.4)
+                delete_links = self.driver.find_elements(
+                    By.XPATH, "//a[contains(@ng-click,'deleteAttachment')]"
+                )
+                visible_delete = next((l for l in delete_links if l.is_displayed()), None)
+                if not visible_delete:
+                    self.log(f"[F10] Delete link not visible at row {start_index}; stopping.")
+                    break
+                self.driver.execute_script(
+                    "angular.element(arguments[0]).triggerHandler('click');", visible_delete
+                )
+                time.sleep(0.4)
+                yes_btn = wait.until(EC.element_to_be_clickable((
+                    By.CSS_SELECTOR, "[data-test-id='error-notification-yes-btn']",
+                )))
+                self.driver.execute_script("arguments[0].click();", yes_btn)
+                # Wait for the row to actually disappear before moving to the next delete
+                old_count = len(chevrons)
+                try:
+                    wait.until(lambda d: len(d.find_elements(
+                        By.CSS_SELECTOR, "span.fa-chevron-circle-down.context-icon"
+                    )) < old_count)
+                except TimeoutException:
+                    time.sleep(1.0)  # fallback if DOM doesn't update in time
+                self.log(f"[F10] Deleted row {start_index} ({i + 1}/{loop_count})")
+            except StaleElementReferenceException:
+                time.sleep(0.3)
+                continue
+            except Exception:
+                self.log(f"[F10] Error: {traceback.format_exc()}")
+                break
+        self.log("[F10] Delete macro complete.")

@@ -1,0 +1,551 @@
+"""Records mode: the 3-file upload for one patient and the batch run."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+
+
+class RecordsMixin:
+    
+    def upload_patient_files(self, mrn, demo_file, insurance_file, records_file, date_of_service=None):
+        """Upload three files for a patient using Selenium - following exact workflow"""
+        try:
+            if not self.driver:
+                raise Exception("Browser not open")
+            
+            wait = WebDriverWait(self.driver, 15)
+            self._last_failure_hint = ""
+            self._dismiss_blockers()
+            
+            # Step 1: Click on search box and clear any previous search term.
+            # Using Ctrl+A → Delete fires proper Angular input events; JS value=''
+            # does not, which can cause the old search term to bleed into the model.
+            self.log(f"    Step 1: Clicking search box...")
+            search_box = self._find_search_box(wait)
+            search_box.click()
+            search_box.send_keys(Keys.CONTROL + 'a')
+            search_box.send_keys(Keys.DELETE)
+
+            # Step 2: Enter MRN number
+            self.log(f"    Step 2: Entering MRN {mrn}...")
+            search_box.send_keys(mrn)
+            
+            # Step 3: Select the patient profile from dropdown
+            self.log(f"    Step 3: Selecting patient profile...")
+            if not self._click_search_result(wait, mrn):
+                if "no visible patient" in (getattr(self, "_last_failure_hint", "") or ""):
+                    self._last_failure_hint = (
+                        f"SIS found NO patient with MRN {mrn}. Retrying the same number will "
+                        f"fail again — check the MRN on the scan and type the correct one.")
+                raise Exception(f"Could not uniquely select a patient for MRN {mrn}")
+
+            # Wait for the Attachments button to appear — confirms patient page loaded
+            wait.until(EC.element_to_be_clickable(
+                (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")
+            ))
+            if self._chart_conflicts_with_mrn(mrn):
+                raise Exception(f"Open chart does not match MRN {mrn}")
+
+            # Step 4: Attachments on the case that matches the printed date.
+            # The file name is the scan day and is never used. With no printed
+            # date, open the most recent case instead of stopping.
+            self.log(f"    Step 4: Opening Attachments section...")
+            target_date = date_of_service
+            matched_panel = None
+            if target_date:
+                matched_panel = self._find_panel_by_date(target_date)
+                if matched_panel:
+                    self.log(f"    Step 4: Matched case panel for date {target_date}")
+                else:
+                    self._log_open_panel_dates()
+                    raise Exception(
+                        f"No case dated {target_date}. Refusing to upload into a different case."
+                    )
+            else:
+                matched_panel, target_date = self._most_recent_case_panel()
+                if not matched_panel:
+                    raise Exception(
+                        "Date of service unknown and no case is on screen."
+                    )
+                self.log(
+                    f"    Step 4: No printed Date of Service — opening the most recent case {target_date}"
+                )
+            panel_body = matched_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
+            is_collapsed = (
+                bool(matched_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
+                or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+            )
+            if is_collapsed:
+                self.log(f"    Step 4: Expanding collapsed case panel...")
+                toggle = matched_panel.find_element(By.CSS_SELECTOR, "a.accordion-toggle")
+                self.driver.execute_script("arguments[0].click();", toggle)
+                # Wait until this panel's Attachments button is showing (was a fixed 1 s).
+                att_xpath = ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
+                def _panel_open(_d):
+                    return any(el.is_displayed()
+                               for el in matched_panel.find_elements(By.XPATH, att_xpath))
+                try:
+                    WebDriverWait(self.driver, 3, poll_frequency=0.1,
+                                  ignored_exceptions=(StaleElementReferenceException,)
+                                  ).until(_panel_open)
+                    time.sleep(0.2)   # let the open animation finish
+                except TimeoutException:
+                    time.sleep(0.5)
+            attachments_btn = matched_panel.find_element(
+                By.XPATH, ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
+            )
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", attachments_btn)
+            self.driver.execute_script("arguments[0].click();", attachments_btn)
+
+            # Wait for the Attachments page itself (its Add Attachment button) or the
+            # Un-Sign button, whichever shows first — instead of a fixed 1 s pause.
+            def _attachments_page_ready(d):
+                for el in (d.find_elements(By.ID, "router_unsigndep_btn")
+                           + d.find_elements(By.XPATH, "//button[contains(text(), 'Add Attachment')]")):
+                    if el.is_displayed():
+                        return True
+                return False
+            try:
+                WebDriverWait(self.driver, 10, poll_frequency=0.1,
+                              ignored_exceptions=(StaleElementReferenceException,)
+                              ).until(_attachments_page_ready)
+            except TimeoutException:
+                pass   # the upload step below waits for Add Attachment again
+
+            # Step 4b: Click "Un-Sign Department" if present. The page is loaded now,
+            # so a short look is enough (on a live run the button showed 0.13 s
+            # after the page was ready); waiting 5 s for a missing button cost 5 s
+            # on every patient whose department isn't signed.
+            self.log(f"    Step 4b: Checking for \'Un-Sign Department\' button...")
+            try:
+                unsign_btn = WebDriverWait(self.driver, 0.4, poll_frequency=0.05).until(
+                    EC.element_to_be_clickable((By.ID, "router_unsigndep_btn"))
+                )
+                unsign_btn.click()
+                self.log(f"    Step 4b: \'Un-Sign Department\' found, clicking Yes on prompt...")
+                yes_btn = WebDriverWait(self.driver, 5).until(
+                    EC.element_to_be_clickable((By.ID, "unsign_yes_btn"))
+                )
+                yes_btn.click()
+                time.sleep(1)
+                self.log(f"    Step 4b: Un-Sign Department completed.")
+            except TimeoutException:
+                self.log(f"    Step 4b: \'Un-Sign Department\' not present, skipping.")
+
+            # Attachments that an earlier attempt already put on THIS case for THIS
+            # MRN are skipped, so a retry never creates duplicates in the chart.
+            prior = self._uploaded_parts.get(demo_file)
+            if prior and (prior["mrn"] != mrn or prior["date"] != target_date):
+                self.log(
+                    f"    ⚠ An earlier attempt already uploaded "
+                    f"{', '.join(sorted(prior['types']))} to MRN {prior['mrn']}, case {prior['date']}. "
+                    f"This attempt targets MRN {mrn}, case {target_date} — uploading all files here."
+                )
+                prior = None
+            if prior is None:
+                prior = {"mrn": mrn, "date": target_date, "types": set()}
+                self._uploaded_parts[demo_file] = prior
+
+            uploads = [
+                ("Steps 5-9",   demo_file,      "Facesheet + receipt"),
+                ("Steps 10-14", insurance_file, "ID + Insurance Cards"),
+                ("Steps 15-19", records_file,   "Medical Record"),
+            ]
+            # Duplicate guard: a row already showing this scan's file name AND type
+            # means it is on the case already (e.g. history was cleared and re-run).
+            existing_rows = self._attachment_rows_text()
+            for steps, path, att_type in uploads:
+                if att_type in prior["types"]:
+                    self.log(f"    {steps}: {att_type} was uploaded on an earlier attempt — skipping")
+                    continue
+                if any(self._row_names_file(row, path) and att_type.lower() in row.lower()
+                       for row in existing_rows):
+                    self.log(f"    {steps}: {os.path.basename(path)} is already attached to this "
+                             f"case as {att_type} — not uploading it again")
+                    prior["types"].add(att_type)
+                    continue
+                self.log(f"    {steps}: Uploading {att_type}...")
+                self.upload_single_attachment(path, att_type, wait)
+                prior["types"].add(att_type)
+
+            # Safety: dismiss the Add Attachment panel if still open so the
+            # search box is accessible for the next patient.
+            self._dismiss_attachment_modal()
+
+            # Optional: verify required files are present then sign department
+            if self.auto_close_case.get():
+                self.log(f"    Checking profile completeness before closing case...")
+                is_complete, found, missing = self.check_profile_complete(wait)
+
+                if found:
+                    self.log(f"    Files found: {', '.join(sorted(found))}")
+
+                if is_complete:
+                    self.log(f"    ✓ All required file types present — attempting to close case")
+                    if not self.sign_department(wait, mrn, target_date=target_date):
+                        reason = getattr(self, "_last_sign_incomplete", None)
+                        if reason:
+                            self._incomplete_profiles.append(
+                                (mrn, os.path.basename(demo_file), {reason})
+                            )
+                            self.log(
+                                f"    ⚠ Incomplete case — NOT closed for MRN {mrn}. "
+                                f"Missing: {reason}"
+                            )
+                        else:
+                            self._close_case_failures.append((mrn, os.path.basename(demo_file)))
+                else:
+                    self.log(
+                        f"    ⚠ Profile incomplete — NOT closing case for MRN {mrn}. "
+                        f"Missing: {', '.join(sorted(missing))}"
+                    )
+                    self._incomplete_profiles.append((mrn, os.path.basename(demo_file), missing))
+
+            return True
+
+        except TimeoutException as e:
+            self.log(f"    ERROR: Timeout while uploading for MRN {mrn}: {str(e).splitlines()[0]}")
+            self._note_failure(f"records upload MRN {mrn}")
+            return False
+        except Exception as e:
+            self.log(f"    ERROR: Upload failed for MRN {mrn}: {str(e)}")
+            self.log(f"    Stack trace: {traceback.format_exc()}")
+            self._note_failure(f"records upload MRN {mrn}")
+            return False
+
+    def process_batch(self):
+        """Main processing function"""
+        finished = False
+        _eta_stop = None
+        try:
+            if not self.batch_folder:
+                self._ui(messagebox.showerror, "Error", "Please select a batch folder first")
+                return
+            
+            if not self.driver:
+                self._ui(messagebox.showerror, "Error", "Please open the browser first")
+                return
+
+            # Get sorted list of PDF files
+            folder = self.batch_folder   # fixed for this run, even if Browse is used meanwhile
+            pdf_files = sorted([f for f in os.listdir(folder) if f.lower().endswith('.pdf')])
+            
+            if len(pdf_files) % 3 != 0:
+                if not self._ui_wait(messagebox.askyesno, "Warning", 
+                    f"Found {len(pdf_files)} files, which is not divisible by 3.\nContinue anyway?"):
+                    return
+            
+            # Test mode: only process first patient
+            if self.test_mode.get():
+                pdf_files = pdf_files[:3]
+                self.log("="*60)
+                self.log("TEST MODE: Processing only the first patient")
+                self.log("="*60)
+            
+            num_patients = len(pdf_files) // 3
+            self._ui(self.progress_bar.configure, maximum=num_patients, value=0)
+            
+            successful = 0
+            skipped_patients = []   # (patient_num, filename) — already processed
+            user_skipped = []       # (patient_num, filename, mrn) — skipped by user during retry
+            failed_upload_items = []  # (patient_num, mrn, demo_file, insurance_file, records_file, date_of_service)
+            mrn_failed_files = []   # (patient_num, filename)
+            self._close_case_failures = []   # (mrn, filename) — sign_department returned False
+            self._incomplete_profiles = []   # (mrn, filename, missing_set) — profile missing required files
+            failure_hints = {}               # demo_file -> why THIS patient failed (shown in its retry box)
+            self._uploaded_parts = {}
+            batch_start_time = time.time()
+            self._timing_begin()
+
+            # Per-second ETA countdown thread
+            _eta_stop = threading.Event()
+            threading.Thread(target=self._run_eta_countdown, args=(_eta_stop,), daemon=True).start()
+            avg_secs = float(self.est_secs_per_patient.get())  # updated from actual elapsed
+            total_elapsed = 0.0
+            patients_timed = 0
+
+            reached = 0
+            # Process in groups of 3
+            for i in range(0, len(pdf_files), 3):
+                if not self.processing:
+                    self.log("Processing stopped by user")
+                    break
+
+                patient_num = (i // 3) + 1
+                reached = patient_num
+                patients_left = num_patients - (patient_num - 1)
+                self._eta_countdown_secs = int(avg_secs * patients_left)
+                self._eta_prefix = f"Patient {patient_num}/{num_patients}"
+                self._ui(self.progress_bar.configure, value=patient_num)
+                self._ui(self._set_title_progress, f"{patient_num}/{num_patients}")
+                
+                demo_file = os.path.join(folder, pdf_files[i])
+                insurance_file = os.path.join(folder, pdf_files[i+1]) if i+1 < len(pdf_files) else None
+                records_file = os.path.join(folder, pdf_files[i+2]) if i+2 < len(pdf_files) else None
+                
+                if not all([demo_file, insurance_file, records_file]):
+                    self.log(f"WARNING: Incomplete file set for patient {patient_num}")
+                    continue
+
+                # Skip if already uploaded in a previous run
+                if demo_file in self._processed_files:
+                    self.log(f"  ↷ Patient {patient_num} already processed ({pdf_files[i]}) — skipping")
+                    skipped_patients.append((patient_num, pdf_files[i]))
+                    continue
+                if self.check_files_complete and demo_file in self._check_left_out:
+                    self.log(f"  ↷ Patient {patient_num} skipped in Check Files (SIS check) — leaving it out")
+                    user_skipped.append((patient_num, pdf_files[i], "skipped in Check Files"))
+                    continue
+
+                self.log(f"\n{'='*60}")
+                self.log(f"PATIENT {patient_num}/{num_patients}")
+                self.log(f"{'='*60}")
+                self.log(f"  Demographics: {pdf_files[i]}")
+                self.log(f"  Insurance: {pdf_files[i+1]}")
+                self.log(f"  Records: {pdf_files[i+2]}")
+                
+                # Extract MRN — use pre-scanned cache if Check Files was run
+                date_of_service = None
+                if self.check_files_complete and demo_file in self.mrn_cache:
+                    mrn = self.mrn_cache[demo_file]
+                    date_of_service = self.dos_cache.get(demo_file)
+                    self.log(f"  ✓ MRN from pre-scan cache: {mrn}")
+                    if date_of_service:
+                        self.log(f"  ✓ Date of Service from cache: {date_of_service}")
+                    else:
+                        self.log(f"  ⚠ Date of Service not in cache — will open the most recent case")
+                else:
+                    self.log(f"  Extracting MRN from demographics file...")
+                    mrn = self.extract_mrn_from_pdf(demo_file)
+                    date_of_service = self._extract_date_of_service()
+                    self._note_ocr_read(demo_file, mrn, date_of_service)
+                    if date_of_service:
+                        self.log(f"  ✓ Date of Service: {date_of_service}")
+                    else:
+                        self.log(f"  ⚠ Date of Service not found — will open the most recent case")
+
+                if not mrn:
+                    self.log(f"  ✗ ERROR: Could not extract MRN from demographics file")
+                    self.log(f"  TIP: Run 'Check Files' first to pre-scan and fix MRN issues")
+                    mrn_failed_files.append((patient_num, pdf_files[i]))
+                    continue
+
+                self.log(f"  ✓ MRN: {mrn}")
+                self._session_log(f"MRN: {mrn}  —  {pdf_files[i]}")
+
+                # Upload files
+                self.log(f"  Starting upload process...")
+                patient_start = time.time()
+                if self.upload_patient_files(mrn, demo_file, insurance_file, records_file, date_of_service=date_of_service):
+                    self.log(f"  ✓✓✓ Successfully uploaded all files for patient {patient_num}")
+                    self._mark_processed(demo_file)
+                    self._save_replay(demo_file, mrn, date_of_service)
+                    successful += 1
+                else:
+                    self.log(f"  ✗✗✗ Upload failed for patient {patient_num} — queued for retry")
+                    failed_upload_items.append((patient_num, mrn, demo_file, insurance_file, records_file, date_of_service))
+                    failure_hints[demo_file] = getattr(self, "_last_failure_hint", "") or ""
+
+                # Update running average from actual elapsed time
+                patient_elapsed = time.time() - patient_start
+                total_elapsed += patient_elapsed
+                patients_timed += 1
+                avg_secs = total_elapsed / patients_timed
+                self._ui(self.est_secs_per_patient.set, int(round(avg_secs)))
+
+                # Reset countdown for remaining patients
+                patients_left = num_patients - patient_num
+                self._eta_countdown_secs = int(avg_secs * patients_left)
+                self._eta_prefix = f"Patient {patient_num}/{num_patients} done"
+
+                # Pause between patients if configured
+                pause = self.pause_between.get()
+                if pause > 0 and i + 3 < len(pdf_files):  # Don't pause after last patient
+                    self.log(f"  Pausing for {pause} seconds before next patient...")
+                    for p_remaining in range(pause, 0, -1):
+                        if not self.processing:
+                            break
+                        self._eta_prefix = f"Next patient in {p_remaining}s"
+                        time.sleep(1)
+            
+            # ── Retry phase ──────────────────────────────────────────────────────
+            if failed_upload_items and self.processing:
+                self.log(f"\n{'='*60}")
+                self.log(f"RETRY PHASE: {len(failed_upload_items)} failed upload(s)")
+                self.log(f"{'='*60}")
+                self._ui(self._set_title_progress, "Retry – input needed")
+
+                self._dialog_polling_active = True
+                self._ui(self.root.after, 100, self._poll_mrn_requests)
+
+                still_failed = []
+                for i, (p_num, p_mrn, p_demo, p_ins, p_rec, p_dos) in enumerate(failed_upload_items):
+                    if not self.processing:
+                        still_failed.extend(failed_upload_items[i:])
+                        break
+
+                    fn = os.path.basename(p_demo)
+                    current_mrn = p_mrn
+                    attempt = 0
+
+                    while self.processing:
+                        attempt += 1
+                        self.log(f"\n  Retry (attempt {attempt}) — Patient {p_num}: {fn}")
+                        hint = f"Upload failed. Previous MRN used: {current_mrn}"
+                        extra = failure_hints.get(p_demo, "")
+                        if extra:
+                            hint = hint + "\n\n" + extra
+                        self._mrn_request_q.put((fn, p_demo, hint, current_mrn, "Retry Failed Upload"))
+                        response = self._mrn_response_q.get()
+
+                        if response == "__STOP__":
+                            self.log("  — Retry stopped by user")
+                            self.processing = False
+                            still_failed.extend(failed_upload_items[i:])
+                            self._dialog_polling_active = False
+                            failed_upload_items = still_failed
+                            break
+
+                        if response is None:
+                            self.log(f"  — Skipped (marked as processed)")
+                            self._mark_processed(p_demo)
+                            user_skipped.append((p_num, os.path.basename(p_demo), current_mrn))
+                            break
+
+                        current_mrn = response
+                        self.log(f"  Retrying with MRN: {current_mrn}...")
+                        if self.upload_patient_files(current_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
+                            self._mark_processed(p_demo)
+                            self._save_replay(p_demo, current_mrn, p_dos)
+                            self.log(f"  ✓ Retry successful for patient {p_num}")
+                            successful += 1
+                            break
+                        else:
+                            failure_hints[p_demo] = getattr(self, "_last_failure_hint", "") or ""
+                            self.log(f"  ✗ Still failed — prompting again...")
+                    else:
+                        # Main Stop pressed mid-retry: keep this patient in the failed list.
+                        still_failed.append((p_num, current_mrn, p_demo, p_ins, p_rec, p_dos))
+                        continue
+                    # propagate __STOP__ break out of the outer for loop
+                    if response == "__STOP__":
+                        break
+
+                self._dialog_polling_active = False
+                failed_upload_items = still_failed
+
+            # Stop the countdown thread and clear the display
+            _eta_stop.set()
+            self._eta_countdown_secs = 0
+            self._eta_prefix = ""
+
+            self._timing_report()
+
+            # Summary
+            elapsed = time.time() - batch_start_time
+            mins, secs = divmod(int(elapsed), 60)
+            time_str = f"{mins}m {secs}s" if mins else f"{secs}s"
+            total_failed = len(failed_upload_items) + len(mrn_failed_files)
+
+            self.log(f"\n{'='*60}")
+            self.log(f"PROCESSING COMPLETE")
+            self.log(f"{'='*60}")
+            self.log(f"Time taken:             {time_str}")
+            self.log(f"Patients in folder:     {num_patients}")
+            self.log(f"Already processed:      {len(skipped_patients)} (skipped)")
+            self.log(f"Successful:             {successful}")
+            self.log(f"Failed:                 {total_failed}")
+            self.log(f"Skipped by user:        {len(user_skipped)}")
+            self.log(f"Close case failures:    {len(self._close_case_failures)}")
+            self.log(f"Incomplete profiles:    {len(self._incomplete_profiles)}")
+
+            if skipped_patients:
+                self.log(f"\nAlready processed (skipped):")
+                for p_num, fn in skipped_patients:
+                    self.log(f"  • Patient {p_num}: {fn}")
+
+            if user_skipped:
+                self.log(f"\nSkipped by user during retry:")
+                for p_num, fn, mrn in user_skipped:
+                    self.log(f"  • Patient {p_num}: {fn}  (MRN used: {mrn})")
+
+            if failed_upload_items:
+                self.log(f"\nFailed uploads (after retries):")
+                for p_num, p_mrn, p_demo, p_ins, p_rec, p_dos in failed_upload_items:
+                    self.log(f"  • Patient {p_num}: {os.path.basename(p_demo)}  (MRN: {p_mrn})")
+
+            if mrn_failed_files:
+                self.log(f"\nCould not extract MRN:")
+                for p_num, fn in mrn_failed_files:
+                    self.log(f"  • Patient {p_num}: {fn}")
+
+            if self._close_case_failures:
+                self.log(f"\nClose case did not succeed:")
+                for mrn, fn in self._close_case_failures:
+                    self.log(f"  • {fn}  (MRN: {mrn} )")
+
+            if self._incomplete_profiles:
+                self.log(f"\nIncomplete profiles (case NOT closed):")
+                for mrn, fn, missing in self._incomplete_profiles:
+                    self.log(f"  • {fn}  (MRN: {mrn} )  —  Missing: {', '.join(sorted(missing))}")
+
+            self.log(f"{'='*60}")
+
+            # Write failed/skipped lists to session log
+            any_issues = user_skipped or failed_upload_items or mrn_failed_files or self._close_case_failures or self._incomplete_profiles
+            if any_issues:
+                self._session_log("--- END OF RUN SUMMARY ---")
+            for p_num, fn, mrn in user_skipped:
+                self._session_log(f"SKIPPED (user, retry): Patient {p_num} {fn}  MRN={mrn}")
+            for p_num, fn in mrn_failed_files:
+                self._session_log(f"FAILED (no MRN): Patient {p_num} {fn}")
+            for p_num, p_mrn, p_demo, p_ins, p_rec, p_dos in failed_upload_items:
+                self._session_log(f"FAILED (upload): Patient {p_num} {os.path.basename(p_demo)}  MRN={p_mrn}")
+            for mrn, fn in self._close_case_failures:
+                self._session_log(f"CLOSE CASE FAILED: {fn}  MRN={mrn}")
+            for mrn, fn, missing in self._incomplete_profiles:
+                self._session_log(f"INCOMPLETE PROFILE: {fn}  MRN={mrn}  Missing={', '.join(sorted(missing))}")
+
+            if self.test_mode.get():
+                self.log("\nTEST MODE completed successfully!")
+                self.log("If everything worked, disable Test Mode to process all patients.")
+
+            stopped = not self.processing
+            rows = []
+            for p_num, p_mrn, p_demo, p_ins, p_rec, p_dos in failed_upload_items:
+                rows.append(("Upload failed", os.path.basename(p_demo),
+                             f"Patient {p_num} · MRN {p_mrn}", failure_hints.get(p_demo, ""), p_demo))
+            for p_num, fn in mrn_failed_files:
+                rows.append(("No MRN", fn, f"Patient {p_num}", "Could not read the MRN",
+                             os.path.join(folder, fn)))
+            for p_num, fn, mrn in user_skipped:
+                rows.append(("Skipped by you", fn, f"Patient {p_num} · MRN {mrn}",
+                             "Marked processed during retry", os.path.join(folder, fn)))
+            for mrn, fn in self._close_case_failures:
+                rows.append(("Case not closed", fn, f"MRN {mrn}", "Close case did not succeed",
+                             os.path.join(folder, fn)))
+            for mrn, fn, missing in self._incomplete_profiles:
+                rows.append(("Incomplete profile", fn, f"MRN {mrn}",
+                             "Missing: " + ", ".join(sorted(missing)), os.path.join(folder, fn)))
+            counts = [("Successful", successful),
+                      ("Failed", total_failed),
+                      ("Skipped by you", len(user_skipped)),
+                      ("Case not closed", len(self._close_case_failures)),
+                      ("Incomplete profiles", len(self._incomplete_profiles)),
+                      ("Already processed earlier", len(skipped_patients)),
+                      ("Not reached (stopped)", num_patients - reached)]
+            note = "Test mode: only the first patient was processed." if self.test_mode.get() else ""
+            finished = True
+            self._ui(self.progress_var.set, "Stopped" if stopped else "Complete")
+            self._ui(self._show_run_results, "Records", time_str, counts, rows, stopped, note,
+                     not_reached=num_patients - reached, unit="patient")
+            
+        except Exception as e:
+            self.log(f"CRITICAL ERROR: {str(e)}")
+            self.log(f"Stack trace:\n{traceback.format_exc()}")
+            self._ui(messagebox.showerror, "Error", f"Critical error:\n{str(e)}")
+        finally:
+            if _eta_stop:
+                _eta_stop.set()
+            self.processing = False
+            self._ui(self._set_processing_state, False)
+            if not finished:
+                self._ui(self._set_title_progress, None)

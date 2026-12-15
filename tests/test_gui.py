@@ -13,6 +13,8 @@ shutil.rmtree(work, ignore_errors=True)
 os.makedirs(work)
 script = os.path.join(work, "medical_records_uploader.py")
 shutil.copy(SCRIPT, script)
+shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "uploader"),
+                os.path.join(work, "uploader"), ignore=shutil.ignore_patterns("__pycache__"))
 batch = os.path.join(work, "Scan 1209")
 os.makedirs(batch)
 for i in range(1, 7):                      # 2 Records patients
@@ -20,8 +22,14 @@ for i in range(1, 7):                      # 2 Records patients
 
 spec = importlib.util.spec_from_file_location("uploader", script)
 mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+
+def set_everywhere(name, value):
+    """Replace a module-level name in the program and in every part of the uploader package."""
+    for mm in [mod] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
 U = mod.MedicalRecordsUploader
-mod.winsound = None
+set_everywhere("winsound", None)
 U.open_browser = lambda self: None
 U.close_existing_chrome = lambda self: None
 opened = []

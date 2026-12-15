@@ -1,0 +1,161 @@
+"""Upload history (processed_files.json) and remembered settings (window size, options)."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+
+
+class SettingsMixin:
+
+    # ------------------------------------------------------------------ #
+    #  Processed-files history                                            #
+    # ------------------------------------------------------------------ #
+
+    def _load_processed_files(self):
+        """Load the set of already-processed full file paths from disk.
+
+        A missing file is a normal first run. A file that exists but cannot be
+        read is NOT treated as empty silently: it is copied aside for recovery
+        and self._processed_load_error is set so the user is warned at startup."""
+        self._processed_entries = []
+        self._processed_load_error = None
+        if not os.path.exists(self._processed_path):
+            return set()
+        try:
+            with open(self._processed_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if not isinstance(data, list):
+                raise ValueError("expected a list of entries")
+        except Exception as e:
+            backup = self._processed_path + time.strftime(".unreadable-%Y%m%d_%H%M%S")
+            try:
+                import shutil
+                shutil.copy2(self._processed_path, backup)
+                where = f"A copy of the unreadable file was saved as:\n{backup}"
+            except Exception:
+                where = "The unreadable file could not be copied."
+            self._processed_load_error = (
+                f"The processed-files history could not be read ({e}).\n\n"
+                f"Files uploaded in earlier runs will NOT be skipped, so processing the "
+                f"same folder again would upload them a second time.\n\n{where}"
+            )
+            return set()
+        # Support both old entries (filename only) and new entries (filepath)
+        self._processed_entries = [e for e in data if isinstance(e, dict)]
+        paths = set()
+        for entry in self._processed_entries:
+            if "filepath" in entry:
+                paths.add(entry["filepath"])
+            elif "filename" in entry:
+                paths.add(entry["filename"])
+        return paths
+
+    def _write_processed_atomic(self):
+        """Write the history to a temp file, then swap it in. A crash or power
+        loss mid-write leaves the previous complete file in place."""
+        tmp = self._processed_path + ".tmp"
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(self._processed_entries, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self._processed_path)
+
+    def _mark_processed(self, filepath):
+        """Record a full file path as successfully processed and persist to disk."""
+        self._processed_files.add(filepath)
+        existing = {e.get("filepath", e.get("filename", "")) for e in self._processed_entries}
+        if filepath in existing:
+            return
+        self._processed_entries.append({
+            "filepath":  filepath,
+            "filename":  os.path.basename(filepath),
+            "timestamp": time.strftime('%Y-%m-%d %H:%M:%S'),
+            "mode":      self.mode.get()
+        })
+        try:
+            self._write_processed_atomic()
+        except Exception as e:
+            self.log(f"⚠ Could not save processed-files history: {e}")
+
+    def clear_processed_history(self):
+        """Wipe the processed-files history (called from the GUI button)."""
+        self._processed_files = set()
+        self._processed_entries = []
+        try:
+            if os.path.exists(self._processed_path):
+                os.remove(self._processed_path)
+        except Exception:
+            pass
+        self.log("Processed files history cleared — all files will be re-processed.")
+
+    def _load_settings(self):
+        """Read window_config.json (window size + remembered options)."""
+        try:
+            with open(self._config_path, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+            return cfg if isinstance(cfg, dict) else {}
+        except Exception:
+            return {}
+
+    def _restore_window_geometry(self):
+        """Apply saved window size/position, or fall back to the default."""
+        default = "950x750"
+        try:
+            self.root.geometry(self._settings.get("geometry", default))
+        except Exception:
+            self.root.geometry(default)
+
+    def _apply_saved_settings(self):
+        """Restore the options used last time. Test Mode is deliberately not
+        remembered: it should be switched on on purpose each time."""
+        s = self._settings
+        try:
+            if s.get("url"):
+                self.url_entry.delete(0, tk.END)
+                self.url_entry.insert(0, s["url"])
+            if s.get("tesseract_path"):
+                self.tesseract_entry.delete(0, tk.END)
+                self.tesseract_entry.insert(0, s["tesseract_path"])
+            if s.get("mode") in ("Records", "Pathology"):
+                self.mode.set(s["mode"])
+            if self.mode.get() == "Records" and "auto_close_case" in s:
+                self.auto_close_case.set(bool(s["auto_close_case"]))
+            if isinstance(s.get("pause_between"), int):
+                pause = s["pause_between"]
+                # The old default was 1 s; the script now waits for SIS itself.
+                # Move the untouched old default to 0 once; any other value is kept.
+                if pause == 1 and not s.get("pause_default_v2"):
+                    pause = 0
+                self.pause_between.set(max(0, min(30, pause)))
+            folder = s.get("batch_folder")
+            if folder and os.path.isdir(folder):
+                self._select_batch_folder(folder, announce=False)
+        except Exception as e:
+            self.log(f"Note: could not restore saved settings: {e}")
+        # Show the Settings section if the user had it open, or if Tesseract
+        # can't be found (so the wrong path is visible right away).
+        if s.get("show_settings") or not os.path.isfile(self.tesseract_entry.get()):
+            self._toggle_settings(show=True)
+
+    def _save_settings(self):
+        """Persist window size/position and the current options."""
+        try:
+            pause = int(self.pause_between.get())
+        except Exception:
+            pause = self._settings.get("pause_between", 0)
+        try:
+            self._settings.update({
+                "geometry":        self.root.winfo_geometry(),
+                "mode":            self.mode.get(),
+                "auto_close_case": bool(self.auto_close_case.get()),
+                "pause_between":   pause,
+                "batch_folder":    self.batch_folder or self._settings.get("batch_folder", ""),
+                "url":             self.url_entry.get().strip(),
+                "tesseract_path":  self.tesseract_entry.get().strip(),
+                "show_settings":   bool(self._settings_visible),
+                "pause_default_v2": True,
+            })
+            tmp = self._config_path + ".tmp"
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(self._settings, f, indent=2)
+            os.replace(tmp, self._config_path)
+        except Exception:
+            pass

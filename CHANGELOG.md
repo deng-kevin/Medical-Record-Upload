@@ -85,6 +85,11 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **The code is split into parts.** The program was one 6,500-line file; it is now 12 files in
+  `app/uploader/`, one per area (window, OCR reading, Check Files, SIS search, cases, attachments,
+  each mode's run, ...). It is still one program: the same file starts it, every launcher and the
+  shortcut work unchanged, and it runs in one window. The code itself was moved, not rewritten:
+  every function was checked to be identical, and 26 real scans re-read the same as before.
 - **One data folder.** Everything the program writes while it runs (logs and failure screenshots,
   upload history, settings, session notes, OCR debug and the OCR replay set) is now in `app/data/`.
   All of it may contain patient information, so it's in one place to back up, wipe or check. The

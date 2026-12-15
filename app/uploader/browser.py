@@ -1,0 +1,387 @@
+"""Chrome and the SIS page: opening Chrome, pop-ups and WalkMe, patient search and selection."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+
+
+class BrowserMixin:
+
+    def open_browser(self):
+        try:
+            self.log("Opening Chrome browser...")
+            options = webdriver.ChromeOptions()
+            options.add_experimental_option("detach", True)
+            options.add_experimental_option("excludeSwitches", ["enable-automation"])
+            options.add_experimental_option("useAutomationExtension", False)
+            options.add_argument("--start-maximized")
+            options.add_argument("--disable-blink-features=AutomationControlled")
+            options.add_argument(f"--user-data-dir={CHROME_PROFILE_DIR}")
+            options.add_argument("--profile-directory=Default")
+            # Keep SIS running at full speed when this Chrome window is minimized
+            # or behind other windows. Without these, Chrome slows a background
+            # page's timers and drawing, and search results showed up too late.
+            options.add_argument("--disable-background-timer-throttling")
+            options.add_argument("--disable-backgrounding-occluded-windows")
+            options.add_argument("--disable-renderer-backgrounding")
+            
+            self.driver = webdriver.Chrome(options=options)
+            self.driver.get(self.url_entry.get())
+            self.log("Please log in to SIS Complete, Switch to Nursing Mode")
+            # Give time to sign in before pointing at the next step.
+            self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin uploads"))
+        except Exception as e:
+            self.log(f"ERROR: Failed to open browser: {str(e)}")
+            messagebox.showerror("Error", f"Failed to open browser:\n{str(e)}")
+    
+    def close_browser(self):
+        if self.driver:
+            self.driver.quit()
+            self.driver = None
+            self.log("Browser closed")
+
+    def _open_pdf_in_chrome(self, file_path):
+        """Open a PDF in Chrome using the same user-data-dir as the Selenium session."""
+        chrome_candidates = [
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ]
+        chrome_exe = next((p for p in chrome_candidates if os.path.exists(p)), None)
+        if not chrome_exe:
+            messagebox.showerror("Open File", "Could not locate Chrome. Is it installed?")
+            return
+        try:
+            subprocess.Popen(
+                [
+                    chrome_exe,
+                    f"--user-data-dir={CHROME_PROFILE_DIR}",
+                    "--profile-directory=Default",
+                    file_path,
+                ],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        except Exception as e:
+            messagebox.showerror("Open File", f"Could not open file:\n{e}")
+
+    _WALKME_JS = r"""
+        var shown = function (e) {
+            if (!e) return false;
+            var st = window.getComputedStyle(e);
+            return st.display !== 'none' && st.visibility !== 'hidden' && e.getClientRects().length > 0;
+        };
+        var overlay = document.getElementById('walkme-overlay-all');
+        var popups = Array.prototype.filter.call(document.querySelectorAll(
+            '[id^="walkme-popup"], [id^="walkme-balloon"], [class*="walkme-custom-balloon"], '
+            + '[class*="walkme-popup"]'), shown);
+        if (!shown(overlay) && !popups.length) return '';
+        var closers = document.querySelectorAll(
+            '[class*="walkme"][class*="close"], [class*="walkme-x-button"], '
+            + '[class*="walkme"] [class*="close"], .wm-close-button, [class*="walkme"] [aria-label="Close"]');
+        for (var i = 0; i < closers.length; i++) {
+            if (shown(closers[i])) { closers[i].click(); return 'closed'; }
+        }
+        if (overlay) overlay.style.display = 'none';
+        popups.forEach(function (p) { p.style.display = 'none'; });
+        return 'hidden';
+    """
+
+    def _close_walkme(self):
+        """SIS shows WalkMe announcements over a dimmed full-screen layer
+        (#walkme-overlay-all) that swallows every click. Close it with its own X,
+        or hide the layer when it has none. Returns what was done, or ''."""
+        try:
+            done = self.driver.execute_script(self._WALKME_JS) or ""
+            if done == "closed":
+                time.sleep(0.4)
+                again = self.driver.execute_script(self._WALKME_JS) or ""
+                if again:
+                    done = "closed and hidden"
+            return done
+        except Exception:
+            return ""
+
+    def _dismiss_blockers(self):
+        """Close an error popup, a WalkMe announcement, or a leftover attachment
+        dialog. Never signs or overrides."""
+        if not self.driver:
+            return
+        closed = []
+        walkme = self._close_walkme()
+        if walkme:
+            closed.append(f"SIS announcement (WalkMe, {walkme})")
+        try:
+            for ok in self.driver.find_elements(
+                By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']"
+            ):
+                if ok.is_displayed():
+                    self.driver.execute_script(
+                        "angular.element(arguments[0]).triggerHandler('click');", ok
+                    )
+                    closed.append("error popup")
+                    time.sleep(0.3)
+                    break
+        except Exception:
+            pass
+        try:
+            for cancel in self.driver.find_elements(By.ID, "add_attachment_cancel"):
+                if cancel.is_displayed():
+                    self.driver.execute_script("arguments[0].click();", cancel)
+                    closed.append("attachment window")
+                    time.sleep(0.3)
+                    break
+        except Exception:
+            pass
+        if closed:
+            self.log(f"    Cleared leftover UI: {', '.join(closed)}")
+
+    def _describe_screen(self):
+        parts = []
+        try:
+            for msg in self.driver.find_elements(
+                By.CSS_SELECTOR, "[data-test-id='error_notification_message']"
+            ):
+                if msg.is_displayed() and msg.text.strip():
+                    parts.append("SIS says: " + msg.text.strip()[:200])
+                    break
+        except Exception:
+            pass
+        try:
+            if self.driver.find_elements(By.CSS_SELECTOR, ".modal.in"):
+                parts.append("a dialog is still open")
+            boxes = self.driver.find_elements(By.CSS_SELECTOR, "input[role='searchbox']")
+            if boxes:
+                parts.append("search box = '%s'" % ((boxes[0].get_attribute("value") or "")[:40]))
+        except Exception:
+            pass
+        return "; ".join(parts) if parts else "page state could not be read"
+
+    def _note_failure(self, step):
+        desc = self._describe_screen()
+        self.log(f"    Screen: {desc}")
+        prior = getattr(self, "_last_failure_hint", "") or ""
+        combined = f"Step {step}. {desc}"
+        if prior and prior not in combined:
+            combined = prior + "\n" + combined
+        self._last_failure_hint = combined
+        self._dismiss_blockers()
+        try:
+            self._dismiss_attachment_modal()
+        except Exception:
+            pass
+
+    def _find_search_box(self, wait):
+        # "Clickable" passes even under a WalkMe overlay, then the real click is
+        # intercepted. Clear it first (one quick script call when nothing is there).
+        if self._close_walkme():
+            self.log("    Closed an SIS announcement (WalkMe) that covered the page")
+        try:
+            return wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
+        except TimeoutException:
+            self.log("    Search box was not ready — closing dialogs and trying once more")
+            self._dismiss_blockers()
+            try:
+                self._dismiss_attachment_modal()
+            except Exception:
+                pass
+            return wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
+
+    def _visible_search_rows(self):
+        rows = []
+        for result in self.driver.find_elements(
+                By.CSS_SELECTOR, "[data-test-id='patient-search-bar-result']"):
+            try:
+                if result.is_displayed():
+                    rows.append(result)
+            except StaleElementReferenceException:
+                continue
+        return rows
+
+    def _wait_search_rows(self, timeout):
+        """Visible search rows once the list has stopped changing, or [] after timeout."""
+        deadline = time.time() + timeout
+        visible, last_count, steady_since = [], -1, None
+        while time.time() < deadline:
+            visible = self._visible_search_rows()
+            if visible:
+                if len(visible) != last_count:
+                    last_count, steady_since = len(visible), time.time()
+                elif time.time() - steady_since >= 0.3:
+                    break
+            else:
+                last_count, steady_since = -1, None
+            time.sleep(0.1)
+        return self._visible_search_rows() if visible else visible
+
+    def _path_search_by_last_name(self, wait, search_string):
+        """Fallback when 'Last, First MM/DD/YYYY' finds nobody (usually an OCR slip
+        in the first name, e.g. 'Cyde' for 'Clyde'). Searches the last name only
+        and clicks a row ONLY if its DOB matches exactly, its first name is a close
+        spelling match, and it is the only such row. Returns True if clicked."""
+        import difflib
+        m = re.match(r"^\s*([^,]+?)\s*,\s*(.+?)\s+(\d{2}/\d{2}/\d{4})\s*$", search_string or "")
+        if not m:
+            return False          # a chart ID / MRN search — nothing to fall back to
+        last, first, dob = m.group(1).strip(), m.group(2).strip(), m.group(3)
+        if len(re.sub(r"[^A-Za-z]", "", last)) < 2:
+            return False
+        norm = lambda t: re.sub(r"[^a-z]", "", t.lower())
+        self.log(f"    Step 2: No patient for the full name — searching last name '{last}' "
+                 f"and matching DOB {dob}...")
+        queries = [last]
+        initial = re.sub(r"[^A-Za-z]", "", first)[:1]
+        if initial:
+            # A common surname fills SIS's list (40 rows seen) before the right
+            # patient shows; "Last, F" narrows it. Used only when the list is full.
+            queries.append(f"{last}, {initial.upper()}")
+        hits = []
+        for qi, query in enumerate(queries):
+            search_box = self._find_search_box(wait)
+            search_box.click()
+            search_box.send_keys(Keys.CONTROL + 'a')
+            search_box.send_keys(Keys.DELETE)
+            search_box.send_keys(query)
+            rows = self._wait_search_rows(20)
+            self.log(f"    Step 2: Search '{query}' showed {len(rows)} row(s)")
+            hits = self._rows_matching_patient(rows, last, first, dob)
+            if not hits and rows and len(rows) < 30:
+                # The list can still be redrawing after typing (a short list from a
+                # partly typed query). Read it once more before giving up.
+                time.sleep(0.8)
+                again = self._wait_search_rows(3)
+                hits = self._rows_matching_patient(again, last, first, dob)
+                if len(again) != len(rows):
+                    self.log(f"    Step 2: List changed to {len(again)} row(s) on a second look")
+                rows = again or rows
+                if not hits:
+                    self.log("    Step 2: Rows seen: " + " | ".join(
+                        self._row_text(r)[:60] for r in rows[:5]))
+            if hits or qi + 1 >= len(queries) or len(rows) < 30:
+                break
+            self.log(f"    Step 2: List looks full — narrowing with the first initial...")
+        if len(hits) == 1:
+            self.log(f"    ✓ Found one row with last name '{last}', DOB {dob} and a close "
+                     f"first-name match ({hits[0][1]:.0%}) — selecting it")
+            self._fallback_row_text = self._row_text(hits[0][0])
+            self.driver.execute_script("arguments[0].click();", hits[0][0])
+            return True
+        if hits:
+            self.log(f"    ✗ {len(hits)} rows match last name + DOB — not guessing")
+        else:
+            self.log(f"    ✗ No row with last name '{last}', DOB {dob} and a similar first name")
+        return False
+
+    @staticmethod
+    def _row_text(row):
+        try:
+            return re.sub(r"\s+", " ", row.text or "").strip()
+        except Exception:
+            return ""
+
+    def _rows_matching_patient(self, rows, last, first, dob):
+        """Rows whose last name equals `last`, DOB equals `dob`, and first name is a
+        close spelling match for `first`. Returns [(row, similarity)]."""
+        import difflib
+        norm = lambda t: re.sub(r"[^a-z]", "", t.lower())
+        hits = []
+        for row in rows:
+            try:
+                text = re.sub(r"\s+", " ", row.text or "").strip()
+            except StaleElementReferenceException:
+                continue
+            if dob not in text:
+                continue
+            rm = re.match(r"^\s*([^,]+?)\s*,\s*([^\d]+?)\s+\d", text)
+            if not rm or norm(rm.group(1)) != norm(last):
+                continue
+            row_first, ocr_first = norm(rm.group(2)), norm(first)
+            ratio = difflib.SequenceMatcher(None, ocr_first, row_first).ratio()
+            if ratio >= 0.75 or (ocr_first and ocr_first in row_first):
+                hits.append((row, ratio))
+        return hits
+
+    def _click_search_result(self, wait, must_contain):
+        """Click the patient row that matches. One row is clicked. Several rows require a unique match."""
+        # Wait for VISIBLE result rows, and for the list to stop changing. Hidden
+        # rows left from an earlier search used to end this wait at once, so the
+        # check ran before the new results drew and failed ("no visible patient").
+        # SIS name searches have taken over 9 s on a busy day; results are used
+        # the moment they appear, so a longer limit only matters when nobody matches.
+        visible = self._wait_search_rows(20)
+        if not visible:
+            self._last_failure_hint = "The search dropdown opened but had no visible patient."
+            self.log("    ✗ Search dropdown opened but no visible patient row")
+            return False
+        texts = []
+        for result in visible:
+            try:
+                texts.append(re.sub(r"\s+", " ", result.text or "").strip())
+            except StaleElementReferenceException:
+                texts.append("")
+        self.log(
+            f"    Search returned {len(visible)} row(s): "
+            + " | ".join(text[:60] for text in texts[:5])
+        )
+        if len(visible) == 1:
+            self.driver.execute_script("arguments[0].click();", visible[0])
+            return True
+        needle = re.sub(r"\s+", " ", must_contain or "").strip().lower()
+        digits = re.sub(r"\D", "", must_contain or "")
+        name_part = re.sub(r"\d{1,2}/\d{1,2}/\d{2,4}", "", needle).strip(" ,")
+        parts = [part for part in re.split(r"[\s,]+", name_part) if len(part) > 2]
+        hits = []
+        for el, text in zip(visible, texts):
+            low = text.lower()
+            digits_in_row = re.sub(r"\D", "", text)
+            if digits and len(digits) >= 4 and digits in digits_in_row:
+                hits.append(el)
+            elif needle and needle in low:
+                hits.append(el)
+            elif parts and all(part in low for part in parts):
+                hits.append(el)
+        if len(hits) == 1:
+            self.log("    ✓ Picked the only search row that matches this patient")
+            self.driver.execute_script("arguments[0].click();", hits[0])
+            return True
+        preview = " | ".join(text[:60] for text in texts[:6])
+        self._last_failure_hint = f"Several patients came up for '{must_contain}'. Rows: {preview}"
+        self.log("    ✗ More than one patient matched — not clicking the first row")
+        return False
+
+    def _chart_conflicts_with_mrn(self, mrn):
+        """True only when the open chart is labeled with a different MRN."""
+        try:
+            text = self.driver.find_element(By.TAG_NAME, "body").text or ""
+        except Exception:
+            return False
+        labeled = []
+        for found in re.findall(r"\bMRN\b\s*[:#]?\s*(\d{4,7})", text, flags=re.IGNORECASE):
+            if found not in labeled:
+                labeled.append(found)
+        if not labeled or mrn in labeled:
+            return False
+        self._last_failure_hint = f"Open chart is MRN {labeled[0]}, not {mrn}."
+        self.log(
+            f"    ✗ This chart shows MRN {labeled[0]}, not {mrn}. "
+            "Stopping so nothing is uploaded to the wrong patient."
+        )
+        return True
+
+    def _scroll_into_panel(self, element):
+        """Scroll the inner case panel, not only the window, until element is in view."""
+        self.driver.execute_script(
+            """
+            var el = arguments[0];
+            var node = el.parentElement;
+            while (node && node !== document.body) {
+                var style = window.getComputedStyle(node);
+                var canScroll = /(auto|scroll)/.test(style.overflow + style.overflowY)
+                    || node.scrollHeight > node.clientHeight + 8;
+                if (canScroll && node.scrollHeight > node.clientHeight + 4) {
+                    var top = el.getBoundingClientRect().top - node.getBoundingClientRect().top;
+                    node.scrollTop += top - (node.clientHeight / 2) + (el.offsetHeight / 2);
+                }
+                node = node.parentElement;
+            }
+            el.scrollIntoView({block: 'center', inline: 'nearest'});
+            """,
+            element,
+        )

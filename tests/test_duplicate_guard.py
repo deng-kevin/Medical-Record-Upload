@@ -5,6 +5,12 @@ SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 sys.stdout.reconfigure(encoding="utf-8")
 spec = importlib.util.spec_from_file_location("u", SCRIPT)
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+
+def set_everywhere(name, value):
+    """Replace a module-level name in the program and in every part of the uploader package."""
+    for mm in [m] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
 U = m.MedicalRecordsUploader
 
 class Row:
@@ -41,7 +47,7 @@ def run(rows):
     u._find_panel_by_date = lambda d, closest_fallback=False: El()
     u._note_failure = lambda step: None
     m.time.sleep = lambda s: None
-    m.WebDriverWait = lambda d, t, **kw: types.SimpleNamespace(until=lambda c: El())
+    set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda c: El()))
     uploaded = []
     u.upload_single_attachment = lambda path, t, w: uploaded.append(t)
     ok = u.upload_patient_files("70001", r"C:\scan\12092026_002.pdf", r"C:\scan\12092026_003.pdf",

@@ -5,6 +5,12 @@ SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 sys.stdout.reconfigure(encoding="utf-8")
 spec = importlib.util.spec_from_file_location("u", SCRIPT)
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+
+def set_everywhere(name, value):
+    """Replace a module-level name in the program and in every part of the uploader package."""
+    for mm in [m] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
 U = m.MedicalRecordsUploader
 m.time.sleep = lambda s: None
 
@@ -53,7 +59,7 @@ def make(mode, charts, answers=()):
     u._log_open_panel_dates = lambda: list(u.driver.charts.get(u.driver.opened, []))
     u._most_recent_case_panel = lambda: ((object(), "x") if u.driver.charts.get(u.driver.opened) else (None, None))
     u._pick_case_without_date = lambda fp: object() if u.driver.charts.get(u.driver.opened) else None
-    m.WebDriverWait = lambda d, t, **kw: types.SimpleNamespace(until=lambda c: True)
+    set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda c: True))
     return u
 
 def files(u, mode, entries):

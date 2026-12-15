@@ -7,6 +7,12 @@ sys.stdout.reconfigure(encoding="utf-8")
 spec = importlib.util.spec_from_file_location("uploader", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
+
+def set_everywhere(name, value):
+    """Replace a module-level name in the program and in every part of the uploader package."""
+    for mm in [mod] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
 U = mod.MedicalRecordsUploader
 
 
@@ -85,7 +91,7 @@ check("records new-MRN warning names the old MRN", any("MRN 11111" in m for m in
 
 # ---- Pathology: Reviewed fails after upload, retry only clicks Reviewed ----
 u = make()
-mod.WebDriverWait = lambda d, t, **kw: types.SimpleNamespace(until=lambda cond: El())
+set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda cond: El()))
 uploads = []
 real_send = El.send_keys
 El.send_keys = lambda self, *a: uploads.append(a) if a and str(a[0]).endswith(".pdf") else None

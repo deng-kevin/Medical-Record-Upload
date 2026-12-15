@@ -11,6 +11,7 @@
 !launch.vbs
 !app/medical_records_uploader.py
 !app/*.py
+!app/uploader/*.py
 !app/launch.bat
 !Setup/setup.bat
 !Setup/make_shortcut.bat
@@ -20,4 +21,4 @@
 # Never, even if added above (app/data holds patient information):
 app/data/
 app/logs/
-app/__pycache__/
+__pycache__/

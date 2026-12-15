@@ -1,0 +1,602 @@
+"""Case panels: finding the case by date (or without one), phase times, signing / closing."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+
+
+class CasesMixin:
+
+    # ------------------------------------------------------------------ #
+    #  Profile completeness check + Sign Department (close case)          #
+    # ------------------------------------------------------------------ #
+
+    REQUIRED_ATTACHMENT_TYPES = {
+        "Facesheet + receipt",
+        "ID + Insurance Cards",
+        "Medical Record",
+        "Signed Op Note",
+    }
+
+    def check_profile_complete(self, wait):
+        """Read all attachment type labels currently shown in the Attachments
+        panel and return (is_complete, found_types, missing_types).
+
+        Selector rationale: each row in the attachments table has a
+        <td class="attached-value file-type"> cell whose inner span
+        (class="ng-binding ng-isolate-scope") holds the plain-text type name,
+        as confirmed by the rendered DOM."""
+        try:
+            found = self._visible_attachment_types()
+            missing = self.REQUIRED_ATTACHMENT_TYPES - found
+            is_complete = len(missing) == 0
+            return is_complete, found, missing
+        except Exception as e:
+            self.log(f"      ✗ Could not read attachment types: {e}")
+            return False, set(), self.REQUIRED_ATTACHMENT_TYPES.copy()
+
+    def _find_panel_by_date(self, target_date, closest_fallback=False):
+        """Find the case-details accordion panel whose Date label matches
+        target_date (MM/DD/YYYY). Expands the Past cases section first if it
+        is collapsed. Returns the matching WebElement, or None.
+
+        When closest_fallback=True and no exact match is found, returns the panel
+        whose date is closest to target_date (used by Pathology mode)."""
+        try:
+            # Expand the Past section if it exists and is collapsed
+            try:
+                past_toggle = self.driver.find_element(
+                    By.CSS_SELECTOR, "h4.past-future-title"
+                )
+                icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
+                if "glyphicon-plus" in (icon.get_attribute("class") or ""):
+                    self.driver.execute_script("arguments[0].click();", past_toggle)
+                    time.sleep(0.5)
+            except Exception:
+                pass  # No Past section or already expanded
+
+            panels = self.driver.find_elements(
+                By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"
+            )
+            panels_with_dates = []
+            for panel in panels:
+                try:
+                    date_spans = panel.find_elements(
+                        By.CSS_SELECTOR, ".row.date-info span.ng-binding"
+                    )
+                    if date_spans:
+                        date_str = date_spans[0].text.strip()
+                        if date_str == target_date:
+                            return panel
+                        panels_with_dates.append((panel, date_str))
+                except Exception:
+                    continue
+
+            # No exact match — use closest date if requested
+            if closest_fallback and panels_with_dates:
+                from datetime import datetime
+                try:
+                    target_dt = datetime.strptime(target_date, "%m/%d/%Y")
+                    closest_panel, closest_date = min(
+                        panels_with_dates,
+                        key=lambda x: abs(
+                            (datetime.strptime(x[1], "%m/%d/%Y") - target_dt).days
+                        )
+                    )
+                    gap = abs((datetime.strptime(closest_date, "%m/%d/%Y") - target_dt).days)
+                    if gap > 7:
+                        self.log(
+                            f"    ✗ Closest case is {closest_date}, {gap} days from {target_date} — not using it"
+                        )
+                        return None
+                    self.log(
+                        f"    ⚠ No exact match for {target_date} — using closest panel: {closest_date} ({gap}d)"
+                    )
+                    return closest_panel
+                except Exception:
+                    pass  # Unparseable date strings — fall through to None
+
+            return None
+        except Exception as e:
+            self.log(f"    ⚠ _find_panel_by_date error: {e}")
+            return None
+
+    def _most_recent_case_panel(self):
+        """Newest case on screen. Used only when the facesheet has no printed date."""
+        try:
+            try:
+                past_toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
+                icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
+                if "glyphicon-plus" in (icon.get_attribute("class") or ""):
+                    self.driver.execute_script("arguments[0].click();", past_toggle)
+                    time.sleep(0.5)
+            except Exception:
+                pass
+            newest = None
+            newest_dt = None
+            newest_text = None
+            from datetime import datetime
+            for panel in self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"):
+                try:
+                    if any(
+                        b.text.strip().lower() == "canceled"
+                        for b in panel.find_elements(By.CSS_SELECTOR, ".canceled-badge")
+                    ):
+                        continue
+                    spans = panel.find_elements(By.CSS_SELECTOR, ".row.date-info span.ng-binding")
+                    if not spans:
+                        continue
+                    text = spans[0].text.strip()
+                    dt = datetime.strptime(text, "%m/%d/%Y")
+                except Exception:
+                    continue
+                if newest_dt is None or dt > newest_dt:
+                    newest, newest_dt, newest_text = panel, dt, text
+            return newest, newest_text
+        except Exception as e:
+            self.log(f"    ⚠ _most_recent_case_panel error: {e}")
+            return None, None
+
+    def _check_all_phase_times(self):
+        """Return True if all 6 time slots (Start+End for Pre-Operative, Operative,
+        and Recovery) are filled in on the case summary page.
+        Empty slots have the 'not-started' CSS class and no visible text."""
+        try:
+            cells = self.driver.find_elements(
+                By.CSS_SELECTOR, "table.module-times td.time-data"
+            )
+            if len(cells) < 6:
+                return False
+            for cell in cells:
+                classes = cell.get_attribute("class") or ""
+                if "not-started" in classes or not cell.text.strip():
+                    return False
+            return True
+        except Exception:
+            return False
+
+    def _sign_modal_text(self):
+        """Text of the sign-error dialog that contains the Override button."""
+        try:
+            return self.driver.execute_script("""
+                var btn = document.querySelector("[data-test-id='sign-modal-override-btn']");
+                if (!btn) return '';
+                var node = btn;
+                var best = '';
+                while (node) {
+                    var t = (node.innerText || '').trim();
+                    if (/specimen|mandatory|department/i.test(t) && t.length < 900) {
+                        best = t;
+                        break;
+                    }
+                    node = node.parentElement;
+                }
+                if (!best) {
+                    var modal = btn.closest('.modal');
+                    best = modal ? (modal.innerText || '') : '';
+                }
+                return (best || '').slice(0, 800);
+            """) or ""
+        except Exception:
+            return ""
+
+    def _click_sign_popup_ok(self):
+        """Click OK on the missing-mandatory-fields popup. Never clicks Override."""
+        try:
+            ok_btn = WebDriverWait(self.driver, 4).until(
+                EC.element_to_be_clickable(
+                    (By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']")
+                )
+            )
+            self.driver.execute_script(
+                "angular.element(arguments[0]).triggerHandler('click');", ok_btn
+            )
+            time.sleep(0.6)
+            return
+        except TimeoutException:
+            pass
+        self.driver.execute_script("""
+            var btn = document.querySelector("[data-test-id='sign-modal-override-btn']");
+            var root = btn ? (btn.closest('.modal') || document.body) : document.body;
+            var nodes = root.querySelectorAll('button, a.btn, [role="button"]');
+            for (var i = 0; i < nodes.length; i++) {
+                var label = (nodes[i].innerText || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                if (label === 'ok') {
+                    angular.element(nodes[i]).triggerHandler('click');
+                    return;
+                }
+            }
+        """)
+        time.sleep(0.6)
+
+    def _click_sign_confirmation_no(self):
+        """The Yes/No confirmation can stay open under the error popup. Click No."""
+        try:
+            no_btn = WebDriverWait(self.driver, 4).until(
+                EC.element_to_be_clickable((By.ID, "unsign_no_btn"))
+            )
+            self.driver.execute_script(
+                "angular.element(arguments[0]).triggerHandler('click');", no_btn
+            )
+            time.sleep(0.4)
+            self.log("    — Yes/No confirmation dismissed (No clicked).")
+        except TimeoutException:
+            pass
+
+    def _present_within(self, locator, seconds):
+        """True if an element matching locator is in the page within `seconds`."""
+        try:
+            WebDriverWait(self.driver, seconds, poll_frequency=0.1).until(
+                EC.presence_of_element_located(locator))
+            return True
+        except TimeoutException:
+            return False
+
+    def _case_shows_signed(self, case_root, target_date):
+        """True when this case's block on the page reads 'Case Signed' (the header
+        turns from orange 'Case Not Signed' to green 'Case Signed' after Yes).
+        Re-finds the block by date if SIS re-drew the page."""
+        def _signed(el):
+            text = (el.text or "").lower()
+            return "case signed" in text and "not signed" not in text
+        if case_root is not None:
+            try:
+                return _signed(case_root)
+            except StaleElementReferenceException:
+                pass
+            except Exception:
+                return False
+        if not target_date:
+            return False
+        try:
+            panel = self._find_panel_by_date(target_date)
+            if not panel:
+                return False
+            root = self.driver.execute_script("return arguments[0].closest('case-details')", panel) or panel
+            return _signed(root)
+        except Exception:
+            return False
+
+    def sign_department(self, wait, mrn, target_date=None):
+        """Close the case by following the correct 3-step SIS flow:
+          1. Click the Facesheet home button to navigate to the case summary view.
+          2. Click the sign/pencil icon (date-matched panel when target_date is set).
+          3. Click Yes to confirm.
+          4. If SIS shows an error modal:
+               - "Cannot sign / another user editing" → click OK, return False
+               - The message lists Specimen Results → click OK (do not Override), return False
+               - All 3 phases have Start+End times → click Override (force-sign) → True
+               - Phase times incomplete → click OK, click No on confirmation → False
+
+        target_date: MM/DD/YYYY string (Date of Service from OCR) — used to find the correct
+                     case panel when multiple cases exist for the same patient.
+        Returns True if the case was signed successfully (with or without override).
+        Returns False if any required button was not found or the case could not be signed.
+        Sets self._last_sign_incomplete when the case stays open because a
+        department (such as Specimen Results) is still unsigned.
+        """
+        self._last_sign_incomplete = None
+        try:
+            # Step 1: Click the Facesheet home button to get to the case summary
+            self.log(f"    Close case: clicking Facesheet home button...")
+            home_btn = WebDriverWait(self.driver, 8).until(
+                EC.element_to_be_clickable((By.ID, "facesheet-home-button"))
+            )
+            self.driver.execute_script("arguments[0].click();", home_btn)
+            time.sleep(1.5)
+
+            # Check whether all 3 phases have Start+End times (determines override eligibility)
+            has_all_times = self._check_all_phase_times()
+            if has_all_times:
+                self.log(f"    ✓ All 3 phases have Start/End times — will override if validation error appears")
+            else:
+                self.log(f"    — Phase times incomplete — will not override validation errors")
+
+            # Locate the correct sign icon, scoped to the date-matched panel when possible
+            sign_icon_el = None
+            case_root = None   # this case's block on the page, used to see "Case Signed"
+            if target_date:
+                sign_panel = self._find_panel_by_date(target_date)
+                if sign_panel:
+                    self.log(f"    Close case: found panel for date {target_date}")
+                    # Expand the panel accordion if collapsed — older cases are minimized by default
+                    panel_body = sign_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
+                    is_collapsed = (
+                        bool(sign_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
+                        or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+                    )
+                    if is_collapsed:
+                        self.log(f"    Close case: Expanding collapsed case panel...")
+                        toggle = sign_panel.find_element(By.CSS_SELECTOR, "a.accordion-toggle")
+                        self.driver.execute_script("arguments[0].click();", toggle)
+                        time.sleep(1)
+                    # The sign icon lives in the case-details parent component,
+                    # NOT inside the accordion panel — walk up to case-details first.
+                    case_details_el = self.driver.execute_script(
+                        "return arguments[0].closest('case-details')", sign_panel
+                    )
+                    search_root = case_details_el if case_details_el else sign_panel
+                    case_root = search_root
+                    icons = search_root.find_elements(By.ID, "cdetails_unsign_icon")
+                    if icons:
+                        sign_icon_el = icons[0]
+                        self.log(f"    Close case: sign icon located in case-details element")
+                else:
+                    self.log(f"    Close case: ⚠ No panel for date {target_date} — using first sign icon")
+
+            # Step 2: Click the sign pencil icon to open the confirmation popup
+            self.log(f"    Close case: clicking Sign Case icon...")
+            if sign_icon_el is None:
+                sign_icon_el = WebDriverWait(self.driver, 8).until(
+                    EC.element_to_be_clickable((By.ID, "cdetails_unsign_icon"))
+                )
+            self.driver.execute_script(
+                "angular.element(arguments[0]).triggerHandler('click');", sign_icon_el
+            )
+
+            # Check for "cannot sign — another user is editing" error modal.
+            # It appears instead of the Yes/No popup, so wait for WHICHEVER shows
+            # first (up to the same 4 s as before) rather than always waiting 4 s.
+            err_sel = (By.CSS_SELECTOR, "[data-test-id='error_notification_message']")
+            def _error_or_yes(d):
+                if d.find_elements(*err_sel):
+                    return "error"
+                for el in d.find_elements(By.ID, "unsign_yes_btn"):
+                    if el.is_displayed() and el.is_enabled():
+                        return "yes"
+                return False
+            try:
+                first = WebDriverWait(self.driver, 4, poll_frequency=0.1,
+                                      ignored_exceptions=(StaleElementReferenceException,)
+                                      ).until(_error_or_yes)
+            except TimeoutException:
+                first = None
+            # Give a late error notification one short last look before going on.
+            if first != "error" and self._present_within(err_sel, 0.3):
+                first = "error"
+            try:
+                if first != "error":
+                    raise TimeoutException("no cannot-sign error")
+                err_el = self.driver.find_element(*err_sel)
+                err_text = err_el.text.strip()
+                self.log(f"    ⚠ Sign blocked by SIS: {err_text}")
+                ok_btn = WebDriverWait(self.driver, 5).until(
+                    EC.element_to_be_clickable(
+                        (By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']")
+                    )
+                )
+                self.driver.execute_script(
+                    "angular.element(arguments[0]).triggerHandler('click');", ok_btn
+                )
+                time.sleep(0.5)
+                return False
+            except TimeoutException:
+                pass  # No "cannot sign" modal — proceed to Yes click
+
+            # Step 3: Click Yes to confirm signing
+            self.log(f"    Close case: clicking Yes...")
+            yes_btn = WebDriverWait(self.driver, 8).until(
+                EC.element_to_be_clickable((By.ID, "unsign_yes_btn"))
+            )
+            yes_btn.click()
+
+            # Step 4: Check if SIS raised an error modal (missing/unfinished items).
+            # The Override button (data-test-id="sign-modal-override-btn") is the
+            # most reliable indicator — it only renders when the error modal is present.
+            # Instead of always waiting 5.5 s for an error that usually never comes,
+            # stop as soon as EITHER the error appears OR this case's block on the
+            # page reads "Case Signed". If neither shows within the same 5.5 s as
+            # before, the old rule applies (no error = closed).
+            override_sel = (By.CSS_SELECTOR, "[data-test-id='sign-modal-override-btn']")
+            def _error_or_signed(d):
+                if d.find_elements(*override_sel):
+                    return "error"
+                if self._case_shows_signed(case_root, target_date):
+                    return "signed"
+                return False
+            try:
+                outcome = WebDriverWait(self.driver, 5.5, poll_frequency=0.2,
+                                        ignored_exceptions=(StaleElementReferenceException,)
+                                        ).until(_error_or_signed)
+            except TimeoutException:
+                outcome = None
+            if outcome == "signed" and self._present_within(override_sel, 0.3):
+                outcome = "error"   # an error that arrived at the same moment wins
+            try:
+                if outcome != "error":
+                    if outcome == "signed":
+                        self.log(f"    Close case: page shows 'Case Signed'")
+                    raise TimeoutException("no sign error modal")
+                modal_text = self._sign_modal_text()
+                if modal_text:
+                    self.log(f"    ⚠ Sign popup: {modal_text[:180].replace(chr(10), ' ')}")
+                else:
+                    self.log(
+                        f"    ⚠ SIS raised a validation error for MRN {mrn} "
+                        f"(missing or unfinished items)."
+                    )
+
+                # Unsigned Specimen Results. OK closes the popup. Do not Override.
+                if re.search(r"specimen\s+results", modal_text, re.IGNORECASE):
+                    self._last_sign_incomplete = "Specimen Results"
+                    self.log(
+                        "    — Specimen Results still unsigned. Clicking OK. "
+                        "Logged as an incomplete case. The case will not be signed."
+                    )
+                    self._click_sign_popup_ok()
+                    self._click_sign_confirmation_no()
+                    return False
+
+                if has_all_times:
+                    # All phase times are present — use Override to force-sign the case
+                    self.log(f"    — All phase times filled: clicking Override to sign case...")
+                    override_btn = WebDriverWait(self.driver, 5).until(
+                        EC.element_to_be_clickable(
+                            (By.CSS_SELECTOR, "[data-test-id='sign-modal-override-btn']")
+                        )
+                    )
+                    self.driver.execute_script(
+                        "angular.element(arguments[0]).triggerHandler('click');", override_btn
+                    )
+                    time.sleep(1.5)
+                    self.log(f"    ✓ Case signed via override for MRN {mrn}")
+                    return True
+
+                # Phase times incomplete — dismiss the error modal and give up
+                self.log(f"    — Phase times incomplete: dismissing error modal (not overriding).")
+                self._click_sign_popup_ok()
+                self._click_sign_confirmation_no()
+                self.log(f"    — Case NOT closed for MRN {mrn}: validation errors + incomplete phase times.")
+                return False
+
+            except TimeoutException:
+                # No error modal — case signed successfully
+                self.log(f"    ✓ Case closed successfully for MRN {mrn}")
+                return True
+
+        except TimeoutException as e:
+            self.log(
+                f"    ⚠ Close case timed out for MRN {mrn} — "
+                f"a required button was not found or not clickable. "
+                f"Detail: {str(e).splitlines()[0]}"
+            )
+            return False
+        except Exception as e:
+            self.log(f"    ✗ Close case error for MRN {mrn}: {e}")
+            return False
+
+    def _log_open_panel_dates(self):
+        dates = []
+        try:
+            panels = self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")
+            for panel in panels:
+                spans = panel.find_elements(By.CSS_SELECTOR, ".row.date-info span.ng-binding")
+                if spans and spans[0].text.strip():
+                    dates.append(spans[0].text.strip())
+        except Exception:
+            pass
+        if dates:
+            self.log("    Cases on screen: " + ", ".join(dates))
+        else:
+            self.log("    No dated case panels were readable on screen")
+        return dates
+
+    def _case_panels_with_dates(self):
+        """Every case panel on the patient page: panel, date, canceled, activity score."""
+        try:
+            past_toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
+            icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
+            if "glyphicon-plus" in (icon.get_attribute("class") or ""):
+                self.driver.execute_script("arguments[0].click();", past_toggle)
+                time.sleep(0.5)
+        except Exception:
+            pass   # no Past section, or already open
+        cases = []
+        for panel in self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"):
+            try:
+                spans = panel.find_elements(By.CSS_SELECTOR, ".row.date-info span.ng-binding")
+                text = spans[0].text.strip() if spans else ""
+                canceled = any(b.text.strip().lower() == "canceled"
+                               for b in panel.find_elements(By.CSS_SELECTOR, ".canceled-badge"))
+                score = (len(panel.find_elements(By.CSS_SELECTOR, "th.phase-of-care.completed"))
+                         + len(panel.find_elements(By.CSS_SELECTOR, "td.time-data:not(.not-started)")))
+            except StaleElementReferenceException:
+                continue
+            cases.append({"panel": panel, "text": text, "date": self._parse_mdy(text),
+                          "canceled": canceled, "score": score})
+        return cases
+
+    def _pick_case_without_date(self, file_path):
+        """No readable collected date: choose the case from the chart itself.
+        Cases that did not happen (canceled, in the future, nothing recorded) are
+        out. The report's Reported / Sign-out date only rules out cases AFTER it
+        (a report can't come before its procedure). The most recent remaining case
+        is used, and the file is flagged in the results window for a check."""
+        from datetime import date as _date
+        cases = self._case_panels_with_dates()
+        today = _date.today()
+        usable = [c for c in cases if not c["canceled"] and c["date"] and c["date"] <= today]
+        happened = [c for c in usable if c["score"] > 0] or usable
+        report = self._parse_mdy(self.report_date_cache.get(file_path))
+        pool = happened
+        if report:
+            before = [c for c in happened if c["date"] <= report]
+            if before:
+                pool = before
+            else:
+                self.log(f"    Step 3: No case on or before the report date "
+                         f"{report:%m/%d/%Y} — ignoring that limit")
+        search = getattr(self, "_current_search_string", "")
+        if not pool:
+            panel = self._pick_best_case_panel()
+            self.log("    Step 3: No dated case found — using the most active case panel")
+            self._no_date_picks[file_path] = ("(undated)", max(0, len(cases) - 1), search)
+            return panel
+        pool.sort(key=lambda c: c["date"], reverse=True)
+        pick = pool[0]
+        others = len(pool) - 1
+        why = ["no readable collected date", "most recent case that took place"]
+        if report:
+            why.append(f"not after the report date {report:%m/%d/%Y}")
+        self.log(f"    Step 3: Using the {pick['text']} case ({'; '.join(why)})"
+                 + (f" — {others} other case(s) also possible" if others else ""))
+        self._no_date_picks[file_path] = (pick["text"], others, search)
+        return pick["panel"]
+
+    def _pick_best_case_panel(self):
+        """When a patient has multiple appointment panels on screen, return the
+        best one to interact with.
+
+        Selection rules (in order):
+          1. Skip any panel whose badge reads 'Canceled'.
+          2. Among the remainder, score each panel by the number of
+             phase-of-care columns that have class 'completed' (actual
+             Start / End times have been recorded there).
+          3. Return the highest-scoring panel.
+          4. Fall back to the first panel if every panel was cancelled or
+             if only one panel exists.
+        """
+        try:
+            panels = self.driver.find_elements(
+                By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"
+            )
+            if not panels:
+                return None
+
+            best_panel = None
+            best_score = -1
+
+            for panel in panels:
+                # Detect cancelled badge
+                try:
+                    badges = panel.find_elements(By.CSS_SELECTOR, ".canceled-badge")
+                    if any(b.text.strip().lower() == "canceled" for b in badges):
+                        self.log(f"      (case panel: Canceled — skipping)")
+                        continue
+                except Exception:
+                    pass
+
+                # Score: completed phase columns + time-data cells that aren't not-started
+                try:
+                    completed_phases = len(panel.find_elements(
+                        By.CSS_SELECTOR, "th.phase-of-care.completed"
+                    ))
+                    completed_times = len(panel.find_elements(
+                        By.CSS_SELECTOR, "td.time-data:not(.not-started)"
+                    ))
+                    score = completed_phases + completed_times
+                except Exception:
+                    score = 0
+
+                self.log(f"      (case panel: score={score} — active)")
+                if score > best_score:
+                    best_score = score
+                    best_panel = panel
+
+            if best_panel is None:
+                self.log(f"      ⚠ All case panels are cancelled or unscored — using first panel")
+                best_panel = panels[0]
+
+            return best_panel
+
+        except Exception as e:
+            self.log(f"      ⚠ _pick_best_case_panel error: {e}")
+            return None

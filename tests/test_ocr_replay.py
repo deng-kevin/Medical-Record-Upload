@@ -70,6 +70,12 @@ m.pdf2image.convert_from_path = lambda *a, **k: (_ for _ in ()).throw(AssertionE
 sys.argv = [sys.argv[0], SCRIPT, os.path.join(tmp, "ocr_replay")]
 spec2 = importlib.util.spec_from_file_location("replay_ocr", os.path.join(here, "replay_ocr.py"))
 r = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(r)
+
+def set_everywhere(name, value):
+    """Replace a module-level name in the program and in every part of the uploader package."""
+    for mm in [r.m] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
 r.m.MedicalRecordsUploader._tesseract_read = U._tesseract_read
 r.m.pdf2image.convert_from_path = m.pdf2image.convert_from_path
 buf = io.StringIO()
@@ -78,11 +84,11 @@ check("replay with unchanged code -> same, exit 0 (no Tesseract, no PDF)", code 
 
 # 3. A reader change that breaks the result is caught
 orig = r.m._chart_id_from_lines
-r.m._chart_id_from_lines = lambda lines: ("55599", [])
+set_everywhere("_chart_id_from_lines", lambda lines: ("55599", []))
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): code = r.main()
 check("a change that alters a working result -> 'broke', exit 1", code == 1 and "broke" in buf.getvalue())
-r.m._chart_id_from_lines = orig
+set_everywhere("_chart_id_from_lines", orig)
 
 # 4. The code asks for OCR that was never recorded (e.g. a new crop) -> 'partial', not judged
 rf = glob.glob(os.path.join(tmp, "ocr_replay", "*.json"))[0]

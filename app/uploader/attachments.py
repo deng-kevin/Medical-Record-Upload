@@ -1,0 +1,293 @@
+"""Attachments: uploading a file, the attachment list, Specimen Results and Reviewed."""
+from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
+from .reading import *  # noqa: F401,F403  (the OCR text readers)
+
+
+class AttachmentsMixin:
+
+    def _attachment_rows_text(self, settle=0.4, timeout=2.0):
+        """Text of each row in the case's attachment list, once the list stops
+        changing (or after `timeout`). [] if the list can't be read."""
+        xpath = "//td[contains(@class,'file-type')]/ancestor::tr[1]"
+        deadline = time.time() + timeout
+        last, since, rows = -1, time.time(), []
+        while True:
+            try:
+                rows = [re.sub(r"\s+", " ", el.text or "").strip()
+                        for el in self.driver.find_elements(By.XPATH, xpath)]
+            except StaleElementReferenceException:
+                rows = []
+            except Exception:
+                return []
+            if len(rows) != last:
+                last, since = len(rows), time.time()
+            elif time.time() - since >= settle or time.time() >= deadline:
+                return rows
+            if time.time() >= deadline:
+                return rows
+            time.sleep(0.1)
+
+    @staticmethod
+    def _row_names_file(row_text, file_path):
+        """True when an attachment row shows this scan's file name (e.g. 12092026_002)."""
+        stem = os.path.splitext(os.path.basename(file_path))[0]
+        if len(stem) < 6:
+            return False
+        return re.search(r"(?<![\w])" + re.escape(stem) + r"(?![\w])", row_text or "",
+                         re.IGNORECASE) is not None
+
+    def _visible_attachment_types(self):
+        found = set()
+        try:
+            spans = self.driver.find_elements(
+                By.CSS_SELECTOR,
+                "td.attached-value.file-type span.ng-binding.ng-isolate-scope",
+            )
+            for span in spans:
+                try:
+                    if span.is_displayed() and span.text.strip():
+                        found.add(span.text.strip())
+                except StaleElementReferenceException:
+                    continue
+        except Exception:
+            pass
+        return found
+
+    def _wait_attachment_type(self, attachment_type, timeout=8):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if attachment_type in self._visible_attachment_types():
+                return True
+            time.sleep(0.15)
+        return False
+
+    def _type_box_shows(self, attachment_type, timeout):
+        """True once the open Add Attachment dialog's Type box reads attachment_type."""
+        want = attachment_type.strip().lower()
+        deadline = time.time() + timeout
+        while True:
+            try:
+                for el in self.driver.find_elements(
+                        By.CSS_SELECTOR, ".modal.in [data-test-id='ss_dropdown_div_']"):
+                    if want in (el.text or "").strip().lower():
+                        return True
+            except StaleElementReferenceException:
+                pass
+            except Exception:
+                return False
+            if time.time() >= deadline:
+                return False
+            time.sleep(0.05)
+
+    def _scroll_specimen_lists(self):
+        """Scroll every tall inner panel to the bottom, where new reports appear."""
+        try:
+            self.driver.execute_script(
+                """
+                var nodes = document.querySelectorAll('div, section');
+                for (var i = 0; i < nodes.length; i++) {
+                    var n = nodes[i];
+                    if (n.scrollHeight > n.clientHeight + 40 && n.clientHeight > 120) {
+                        var r = n.getBoundingClientRect();
+                        if (r.width > 240 && r.left > 80) n.scrollTop = n.scrollHeight;
+                    }
+                }
+                """
+            )
+        except Exception:
+            pass
+
+    def _specimen_list_names_file(self, file_path):
+        """True when the open Specimen Results list shows this report's file name."""
+        self._scroll_specimen_lists()
+        stem = os.path.splitext(os.path.basename(file_path))[0]
+        if len(stem) < 6:
+            return False
+        try:
+            text = self.driver.execute_script(
+                "var b = document.getElementById('sr_add_attachment_btn');"
+                "var box = b && (b.closest('.panel, .modal-content, section') || b.parentElement);"
+                "while (box && box.innerText.length < 200 && box.parentElement) box = box.parentElement;"
+                "return box ? box.innerText : '';") or ""
+        except Exception:
+            return False
+        return self._row_names_file(text, file_path)
+
+    def _reviewed_button_count(self):
+        try:
+            return len(self.driver.find_elements(
+                By.CSS_SELECTOR, "button[ng-click='specResCtrl.onReviewed(attachment,true)']"))
+        except Exception:
+            return 0
+
+    def _click_reviewed_for_file(self, file_path, allow_last_guess=True):
+        """Scroll the specimen list and click Reviewed on the report just uploaded.
+
+        allow_last_guess=False (retry without a new upload): only click a button
+        whose row names this file, or the only button on the page.
+        On failure self._reviewed_miss is "none" (no button at all) or
+        "ambiguous" (buttons exist, none clearly belongs to this file)."""
+        self._reviewed_miss = None
+        base = os.path.basename(file_path)
+        stem = os.path.splitext(base)[0]
+        # The new row is under the bottle list. Scroll every tall inner panel
+        # to the bottom so those Reviewed buttons exist in view.
+        self._scroll_specimen_lists()
+        time.sleep(0.15)
+        buttons = []
+        for _try in range(3):
+            buttons = []
+            for btn in self.driver.find_elements(
+                By.CSS_SELECTOR, "button[ng-click='specResCtrl.onReviewed(attachment,true)']"
+            ):
+                try:
+                    buttons.append(btn)
+                except StaleElementReferenceException:
+                    continue
+            if buttons:
+                break
+            time.sleep(0.8)
+        if not buttons:
+            self.log("    ✗ No Reviewed button after scrolling — upload failed")
+            self._reviewed_miss = "none"
+            return False
+        matched = []
+        for btn in buttons:
+            try:
+                holder_text = self.driver.execute_script(
+                    """
+                    var el = arguments[0].closest('tr, li, .attachment-row, .row') || arguments[0].parentElement;
+                    return el ? (el.innerText || '') : '';
+                    """,
+                    btn,
+                ) or ""
+            except Exception:
+                holder_text = ""
+            low = holder_text.lower()
+            if stem.lower() in low or base.lower() in low:
+                matched.append(btn)
+        if len(matched) == 1:
+            target = matched[0]
+            self.log("    Step 7: Reviewed button is on the row for this file")
+        elif len(buttons) == 1:
+            target = buttons[0]
+            self.log("    Step 7: Only one Reviewed button — using it")
+        elif not allow_last_guess:
+            self.log(
+                f"    ✗ {len(buttons)} Reviewed buttons and none names this file — not guessing"
+            )
+            self._reviewed_miss = "ambiguous"
+            return False
+        else:
+            target = buttons[-1]
+            self.log(
+                f"    Step 7: {len(buttons)} Reviewed buttons, filename not on a row — "
+                "using the last one (the new upload)"
+            )
+        self._scroll_into_panel(target)
+        time.sleep(0.1)
+        self.driver.execute_script(
+            "angular.element(arguments[0]).triggerHandler('click');", target
+        )
+        time.sleep(0.5)   # kept: lets SIS save Reviewed before the next search
+        return True
+
+    def upload_single_attachment(self, file_path, attachment_type, wait):
+        """Upload a single attachment with specified type"""
+        try:
+            # Step: Click "Add Attachment" button
+            self.log(f"      → Clicking 'Add Attachment'...")
+            add_attachment_btn = wait.until(EC.element_to_be_clickable((By.XPATH, "//button[contains(text(), 'Add Attachment')]")))
+            add_attachment_btn.click()
+
+            # Step: Click "Select Type" button. The wait below already holds until the
+            # dialog's Type box is clickable; the short pause only lets the open
+            # animation finish (this used to be a fixed 2 s).
+            self.log(f"      → Clicking 'Select Type'...")
+            select_type_btn = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, ".modal.in [data-test-id='ss_dropdown_div_']")))
+            time.sleep(0.15)
+            self.driver.execute_script("arguments[0].click();", select_type_btn)
+
+            # Step: Click the specific attachment type button.
+            # Scope to .modal.in so we never accidentally hit the background filter dropdown.
+            # Use Angular's own triggerHandler('click') — the most reliable way to fire
+            # ng-click in AngularJS; plain DOM clicks and ActionChains are often swallowed.
+            self.log(f"      → Selecting type '{attachment_type}'...")
+            type_xpath = (f"//div[contains(@class,'modal') and contains(@class,'in')]"
+                          f"//div[@data-test-id='{attachment_type}']")
+            # Wait until the option is actually showing (this used to be a fixed 1.5 s).
+            try:
+                WebDriverWait(self.driver, 5, poll_frequency=0.1).until(
+                    EC.visibility_of_element_located((By.XPATH, type_xpath)))
+            except TimeoutException:
+                self.log(f"      → (type list not visible after 5s — trying anyway)")
+            type_btn = wait.until(EC.presence_of_element_located((By.XPATH, type_xpath)))
+            self.driver.execute_script("arguments[0].scrollIntoView(true);", type_btn)
+            self.driver.execute_script("angular.element(arguments[0]).triggerHandler('click');", type_btn)
+            # Wait until the dialog's Type box shows the chosen type (this used to be
+            # fixed 0.3 s + 0.5 s pauses). If it never does, carry on as before.
+            if not self._type_box_shows(attachment_type, 1.0):
+                if not getattr(self, "_type_box_note_logged", False):
+                    self._type_box_note_logged = True
+                    self.log(f"      → (Type box did not show '{attachment_type}' — continuing)")
+
+            # Step: Upload the file
+            self.log(f"      → Uploading file...")
+            file_input = wait.until(EC.presence_of_element_located((By.ID, "uploadBtn")))
+            file_input.send_keys(file_path)
+
+            # Wait for the Done button to become clickable — SIS enables it only
+            # after the file has been accepted, making it a reliable upload-complete signal.
+            self.log(f"      → Waiting for upload to complete...")
+            done_btn = wait.until(EC.element_to_be_clickable((By.ID, "add_attachment_save")))
+            self.log(f"      → File accepted, Done button is active")
+
+            # Step: Click "Done" button
+            self.log(f"      → Clicking 'Done'...")
+            done_btn.click()
+
+            # Wait for the modal to fully close before starting the next upload.
+            # Without this, the next "Add Attachment" click can land on a still-open modal.
+            try:
+                wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR, ".modal.in")))
+            except TimeoutException:
+                self.log(f"      → (modal close timeout, waiting 2s extra)")
+                time.sleep(2)
+
+            if not self._wait_attachment_type(attachment_type):
+                seen = self._visible_attachment_types()
+                if seen:
+                    raise Exception(
+                        f"'{attachment_type}' did not appear in the attachment list. "
+                        f"List shows: {', '.join(sorted(seen))}"
+                    )
+                self.log(f"      ⚠ Could not re-read the attachment list to confirm {attachment_type}")
+
+            self.log(f"      ✓ Successfully uploaded {attachment_type}")
+
+        except Exception as e:
+            self.log(f"      ✗ Failed to upload {attachment_type}: {str(e)}")
+            raise
+
+    def _dismiss_attachment_modal(self):
+        """Click Cancel on the Add Attachment modal if it is still open.
+        This ensures the search box is never hidden when moving to the next patient."""
+        for attempt in range(3):
+            try:
+                # Instant check when nothing is showing (the normal case after an
+                # upload, whose Done step already waited for the dialog to close).
+                if not any(el.is_displayed()
+                           for el in self.driver.find_elements(By.ID, "add_attachment_cancel")):
+                    return
+                cancel_btn = WebDriverWait(self.driver, 0.5, poll_frequency=0.1).until(
+                    EC.element_to_be_clickable((By.ID, "add_attachment_cancel"))
+                )
+                cancel_btn.click()
+                self.log(f"    → Add Attachment panel dismissed (Cancel clicked)")
+                return
+            except TimeoutException:
+                return  # Modal already closed — nothing to do
+            except StaleElementReferenceException:
+                # Angular re-rendered between find and click — re-find and retry
+                time.sleep(0.5)
+                continue
