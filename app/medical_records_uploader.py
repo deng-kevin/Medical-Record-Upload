@@ -3980,11 +3980,52 @@ If all of the above are checked and it still fails, read on.
                 return False
             time.sleep(0.05)
 
+    _WALKME_JS = r"""
+        var shown = function (e) {
+            if (!e) return false;
+            var st = window.getComputedStyle(e);
+            return st.display !== 'none' && st.visibility !== 'hidden' && e.getClientRects().length > 0;
+        };
+        var overlay = document.getElementById('walkme-overlay-all');
+        var popups = Array.prototype.filter.call(document.querySelectorAll(
+            '[id^="walkme-popup"], [id^="walkme-balloon"], [class*="walkme-custom-balloon"], '
+            + '[class*="walkme-popup"]'), shown);
+        if (!shown(overlay) && !popups.length) return '';
+        var closers = document.querySelectorAll(
+            '[class*="walkme"][class*="close"], [class*="walkme-x-button"], '
+            + '[class*="walkme"] [class*="close"], .wm-close-button, [class*="walkme"] [aria-label="Close"]');
+        for (var i = 0; i < closers.length; i++) {
+            if (shown(closers[i])) { closers[i].click(); return 'closed'; }
+        }
+        if (overlay) overlay.style.display = 'none';
+        popups.forEach(function (p) { p.style.display = 'none'; });
+        return 'hidden';
+    """
+
+    def _close_walkme(self):
+        """SIS shows WalkMe announcements over a dimmed full-screen layer
+        (#walkme-overlay-all) that swallows every click. Close it with its own X,
+        or hide the layer when it has none. Returns what was done, or ''."""
+        try:
+            done = self.driver.execute_script(self._WALKME_JS) or ""
+            if done == "closed":
+                time.sleep(0.4)
+                again = self.driver.execute_script(self._WALKME_JS) or ""
+                if again:
+                    done = "closed and hidden"
+            return done
+        except Exception:
+            return ""
+
     def _dismiss_blockers(self):
-        """Close an error popup or a leftover attachment dialog. Never signs or overrides."""
+        """Close an error popup, a WalkMe announcement, or a leftover attachment
+        dialog. Never signs or overrides."""
         if not self.driver:
             return
         closed = []
+        walkme = self._close_walkme()
+        if walkme:
+            closed.append(f"SIS announcement (WalkMe, {walkme})")
         try:
             for ok in self.driver.find_elements(
                 By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']"
@@ -4046,6 +4087,10 @@ If all of the above are checked and it still fails, read on.
             pass
 
     def _find_search_box(self, wait):
+        # "Clickable" passes even under a WalkMe overlay, then the real click is
+        # intercepted. Clear it first (one quick script call when nothing is there).
+        if self._close_walkme():
+            self.log("    Closed an SIS announcement (WalkMe) that covered the page")
         try:
             return wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
         except TimeoutException:
