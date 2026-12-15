@@ -17,6 +17,11 @@ Each item names the commit it came in, so any one change can be looked up or und
 
 ### When the app starts
 
+- **Shorter startup message.** The log now shows only the title and "Click 'Browse' to select your
+  batch folder containing the scanned PDF files". The tip lines, "HOW TO USE THIS PROGRAM" and the
+  numbered steps are gone. Five seconds after "Please log in to SIS Complete, Switch to Nursing
+  Mode", the log adds "Click 'Start Processing' to begin uploads", once there has been time to sign
+  in.
 - **Old failure screenshots are deleted.** Screenshots in `app/logs` older than 30 days
   are removed at startup, because they show patient charts. (`60af459`)
 - **No pause between patients by default.** It's now 0 seconds, since the app already waits for

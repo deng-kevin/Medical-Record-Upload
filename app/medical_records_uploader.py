@@ -1766,18 +1766,8 @@ class MedicalRecordsUploader:
         """Display startup instructions in the log"""
         self.log("  MEDICAL RECORDS UPLOAD AUTOMATION")
         self.log("=" * 55)
-        self.log("  TIP: Use Troubleshooting Guide if errors occur")
-        self.log("          OR Enable 'Test Mode' for a test run")
-        self.log("=" * 55)
-        self.log("  HOW TO USE THIS PROGRAM:")
-        self.log("-" * 55)
-        self.log("  STEP 1: Click 'Browse' to select your batch folder")
-        self.log("          containing the scanned PDF files")
-        self.log("")
-        self.log("  STEP 2: Chrome is launching automatically —")
-        self.log("          sign in to SIS and switch to Nursing")
-        self.log("")
-        self.log("  STEP 3: Click 'Start Processing' to begin uploads")
+        self.log("  Click 'Browse' to select your batch folder")
+        self.log("  containing the scanned PDF files")
         self.log("-" * 55)
         
     def setup_gui(self):
@@ -2581,6 +2571,8 @@ If all of the above are checked and it still fails, read on.
             self.driver = webdriver.Chrome(options=options)
             self.driver.get(self.url_entry.get())
             self.log("Please log in to SIS Complete, Switch to Nursing Mode")
+            # Give time to sign in before pointing at the next step.
+            self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin uploads"))
         except Exception as e:
             self.log(f"ERROR: Failed to open browser: {str(e)}")
             messagebox.showerror("Error", f"Failed to open browser:\n{str(e)}")
