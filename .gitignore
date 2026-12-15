@@ -13,6 +13,8 @@
 !app/launch.bat
 !app/launch in same folder.bat
 !Setup/setup.bat
+!Setup/make_shortcut.bat
+!Setup/make_shortcut.ps1
 !tests/
 !tests/*.py
 # Never, even if added above:

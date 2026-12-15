@@ -24,14 +24,20 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
      folder on the PATH
 2. Run `Setup/setup.bat`. It installs the Python packages: selenium, pytesseract, Pillow and
    pdf2image.
-3. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
+3. Double-click `Setup/make_shortcut.bat`. It creates the **Medical Records Uploader** shortcut
+   in the project folder, pointing at the Python that has those packages. To pin it, right-click
+   it, then **Show more options > Pin to taskbar** (or Pin to Start). Run it again after Python is
+   reinstalled or updated to a new version.
+4. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
    with the `SeleniumProfile` profile. Sign in to SIS Complete there and finish MFA. The sign-in
    is remembered for later runs.
 
 ## Using it
 
-1. **Start the program:** double-click `launch.vbs`. The program window opens, and Chrome opens
-   on SIS.
+1. **Start the program:** double-click the **Medical Records Uploader** shortcut (or its taskbar
+   pin). The program window opens, and Chrome opens on SIS. `launch.vbs` still works as a backup.
+   If the program can't start, a message box says why, and the details are saved to
+   `app/logs/startup_error.txt`.
 2. **In Chrome:** sign in to SIS if asked, and switch to Nursing.
 3. **In the program:**
    - Choose **Records** or **Pathology**.
@@ -87,11 +93,13 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 
 | Path | What it is | In git? |
 |---|---|---|
-| `launch.vbs` | Starts the program with no console window | yes |
+| `Medical Records Uploader.lnk` | The shortcut that starts the program (made by `Setup/make_shortcut.bat`) | **no** (paths are for this computer) |
+| `launch.vbs` | Backup way to start the program (VBScript is being phased out of Windows) | yes |
 | `app/medical_records_uploader.py` | The whole program | yes |
 | `Setup/setup.bat` | Installs the Python packages | yes |
+| `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
-| `app/logs/` | One log per run (last 3 kept), failure screenshots (30 days) | **no** |
+| `app/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
 | `app/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
 | `app/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
 | `app/processed_files.json` | Which files were already uploaded | **no** |
@@ -112,4 +120,4 @@ made-up names and numbers only, even though the GitHub repository is private.
   every saved report with the current code, using the recorded OCR text (no scans or Tesseract
   needed), and lists each one as fixed, broke, changed or partial. Any "broke" fails the test run.
 - **History:** one commit per change, described in [CHANGELOG.md](CHANGELOG.md).
-- The older `app/launch.bat` and `app/launch in same folder.bat` are out of date; use `launch.vbs`.
+- The older `app/launch.bat` and `app/launch in same folder.bat` are out of date; use the shortcut.

@@ -5,6 +5,16 @@ Each item names the commit it came in, so any one change can be looked up or und
 
 ## 2026-12-15
 
+### Starting the program
+
+- **New shortcut: "Medical Records Uploader".** `Setup/make_shortcut.bat` creates it in the
+  project folder, and you can pin it to the taskbar or Start. It starts the exact Python that has
+  the program's packages, so a Python update or a second Python can't quietly switch it. It also
+  doesn't depend on VBScript, which Windows is phasing out. `launch.vbs` still works as a backup.
+- **A failed start is never silent.** If the program can't start (for example a missing package),
+  a message box says why and how to fix it, and the details are saved to
+  `app/logs/startup_error.txt`. Before, nothing appeared at all.
+
 ### When the app starts
 
 - **Old failure screenshots are deleted.** Screenshots in `app/logs` older than 30 days
