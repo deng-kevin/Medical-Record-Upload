@@ -14,5 +14,16 @@ for name in sorted(os.listdir(here)):
     if bad:
         failed.append(name)
         print("\n".join("      " + l for l in text.splitlines() if "FAIL" in l or "Error" in l)[:2000])
+# Replay of saved real reports (app/ocr_replay, local only). Prints only the
+# summary here; run tests/replay_ocr.py for the file-by-file list.
+replay_dir = os.path.join(here, "..", "app", "ocr_replay")
+if os.path.isdir(replay_dir) and any(f.endswith(".json") for f in os.listdir(replay_dir)):
+    out = subprocess.run([sys.executable, "-I", os.path.join(here, "replay_ocr.py")], capture_output=True,
+                         text=True, encoding="utf-8", errors="replace", timeout=900)
+    summary = (out.stdout.strip().splitlines() or ["(no output)"])[-1]
+    print(f"{'FAIL' if out.returncode else 'ok  '}  replay_ocr.py  {summary}")
+    if out.returncode:
+        failed.append("replay_ocr.py")
+        print("      a saved report now reads differently from what worked: run tests/replay_ocr.py")
 print("\nALL TESTS PASS" if not failed else f"\n{len(failed)} test file(s) failed: {', '.join(failed)}")
 sys.exit(1 if failed else 0)

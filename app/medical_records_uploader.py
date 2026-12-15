@@ -1444,6 +1444,11 @@ class MedicalRecordsUploader:
         self.report_date_cache = {}
         # Files whose case was chosen without a readable date: path -> (case date, others, search)
         self._no_date_picks = {}
+        # OCR replay: every Tesseract result for a file (no images), saved with
+        # what finally worked, so past reports can be re-read after a change.
+        self._ocr_tape = None
+        self._ocr_tapes = {}
+        self._ocr_reads = {}
         self.check_files_complete = False
         self._last_ocr_text = ""
         self._last_ocr_text_raw = ""
@@ -2553,6 +2558,7 @@ If all of the above are checked and it still fails, read on.
         self._structured_dos = None
         self._dos_ranked = []
         self._ocr_pdf_path = pdf_path
+        self._ocr_begin(pdf_path)
         try:
             lines = self._read_pdf_lines(pdf_path, max_pages=1)
             if not lines:
@@ -2579,6 +2585,98 @@ If all of the above are checked and it still fails, read on.
             return None
 
     def _tesseract_lines(self, image, psm=6):
+        """One Tesseract pass → lines of words. Recorded for the OCR replay set;
+        during a replay the recorded result is returned instead."""
+        replay = getattr(self, "_ocr_replay", None)
+        if replay is not None:
+            key = [psm, list(image.size)]
+            for rec in replay["ocr"]:
+                if not rec.get("_used") and [rec["psm"], rec["size"]] == key:
+                    rec["_used"] = True
+                    return json.loads(json.dumps(rec["lines"]))
+            replay["misses"] += 1
+            return []
+        lines = self._tesseract_read(image, psm)
+        tape = getattr(self, "_ocr_tape", None)
+        if tape is not None:
+            tape["ocr"].append({"psm": psm, "size": list(image.size), "lines": lines})
+        return lines
+
+    def _pdf_pages(self, pdf_path, **kw):
+        """pdf2image pages. Recorded (sizes only) for the OCR replay set; a replay
+        gets blank pages of the same sizes, so every crop comes out the same."""
+        replay = getattr(self, "_ocr_replay", None)
+        if replay is not None:
+            from PIL import Image
+            for rec in replay["pages"]:
+                if not rec.get("_used") and rec["kw"] == kw:
+                    rec["_used"] = True
+                    return [Image.new("RGB", tuple(size), "white") for size in rec["sizes"]]
+            replay["misses"] += 1
+            return []
+        images = pdf2image.convert_from_path(pdf_path, **kw)
+        tape = getattr(self, "_ocr_tape", None)
+        if tape is not None:
+            tape["pages"].append({"kw": kw, "sizes": [list(i.size) for i in images]})
+        return images
+
+    def _ocr_begin(self, pdf_path):
+        """Start recording the OCR of one file (not during a replay)."""
+        if getattr(self, "_ocr_replay", None) is not None:
+            return
+        self._ocr_tape = {"pages": [], "ocr": []}
+        if not hasattr(self, "_ocr_tapes"):
+            self._ocr_tapes, self._ocr_reads = {}, {}
+        self._ocr_tapes[pdf_path] = self._ocr_tape
+
+    def _note_ocr_read(self, pdf_path, result, date):
+        """What the OCR read for this file, before any correction."""
+        if not hasattr(self, "_ocr_reads"):
+            self._ocr_reads = {}
+        self._ocr_reads[pdf_path] = {"result": result, "date": date}
+
+    def _replay_dir(self):
+        return os.path.join(self._script_dir, "ocr_replay")
+
+    def _save_replay(self, pdf_path, worked, worked_date):
+        """After a successful upload: keep this file's recorded OCR with what the
+        OCR read and what actually found the patient. Local only (git-ignored),
+        newest 500 kept. Never raises."""
+        try:
+            tape = getattr(self, "_ocr_tapes", {}).get(pdf_path)
+            if not tape or not tape.get("ocr"):
+                return
+            import hashlib
+            folder = self._replay_dir()
+            os.makedirs(folder, exist_ok=True)
+            st = os.stat(pdf_path) if os.path.exists(pdf_path) else None
+            ident = f"{os.path.basename(pdf_path)}|{st.st_size if st else ''}|{int(st.st_mtime) if st else ''}"
+            name = hashlib.sha1(ident.encode("utf-8")).hexdigest()[:16] + ".json"
+            read = getattr(self, "_ocr_reads", {}).get(pdf_path, {})
+            record = {
+                "version": 1,
+                "mode": self.mode.get(),
+                "file": os.path.basename(pdf_path),
+                "saved": time.strftime("%Y-%m-%d %H:%M"),
+                "read": read.get("result"),
+                "read_date": read.get("date"),
+                "worked": worked,
+                "worked_date": worked_date,
+                "corrected": bool(worked) and (read.get("result") or "") != worked,
+                "tape": tape,
+            }
+            tmp = os.path.join(folder, name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(record, fh)
+            os.replace(tmp, os.path.join(folder, name))
+            saved = sorted((os.path.getmtime(os.path.join(folder, f)), f)
+                           for f in os.listdir(folder) if f.endswith(".json"))
+            for _, old in saved[:-500]:
+                os.remove(os.path.join(folder, old))
+        except Exception:
+            pass
+
+    def _tesseract_read(self, image, psm=6):
         """One Tesseract pass → lines of words, top-to-bottom, left-to-right."""
         data = pytesseract.image_to_data(
             image,
@@ -2626,6 +2724,8 @@ If all of the above are checked and it still fails, read on.
     def _erase_table_rules(self, image):
         """Whiten long rules so the text inside a boxed header can be read."""
         gray = image.convert("L")
+        if getattr(self, "_ocr_replay", None) is not None:
+            return gray            # replay pages are blank; the size is all that matters
         w, h = gray.size
         small = gray.resize((max(1, w // 3), max(1, h // 3)))
         sw, sh = small.size
@@ -2682,9 +2782,7 @@ If all of the above are checked and it still fails, read on.
         """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback."""
         from PIL import ImageOps, ImageEnhance, ImageFilter
         pytesseract.pytesseract.tesseract_cmd = self.tesseract_entry.get()
-        images = pdf2image.convert_from_path(
-            pdf_path, first_page=1, last_page=max_pages, dpi=300
-        )
+        images = self._pdf_pages(pdf_path, first_page=1, last_page=max_pages, dpi=300)
         if not images:
             self._last_ocr_text = ""
             self._last_ocr_text_raw = ""
@@ -2930,6 +3028,8 @@ If all of the above are checked and it still fails, read on.
                     filename, result if found else None,
                     self.date_collected_cache.get(full_path) or self.dos_cache.get(full_path),
                 )
+                self._note_ocr_read(full_path, result if found else None,
+                                    self.date_collected_cache.get(full_path) or self.dos_cache.get(full_path))
 
                 if found:
                     self.mrn_cache[full_path] = result
@@ -4784,6 +4884,7 @@ If all of the above are checked and it still fails, read on.
         self._structured_chart_id = None
         self._structured_report_date = None
         self._ocr_pdf_path = pdf_path
+        self._ocr_begin(pdf_path)
         try:
             lines = self._read_pdf_lines(pdf_path, max_pages=2)
             if not lines:
@@ -4955,7 +5056,7 @@ If all of the above are checked and it still fails, read on.
         from PIL import ImageOps, ImageEnhance, ImageFilter
         from datetime import date as _date
         try:
-            images = pdf2image.convert_from_path(pdf_path, first_page=1, last_page=1, dpi=400)
+            images = self._pdf_pages(pdf_path, first_page=1, last_page=1, dpi=400)
         except Exception:
             return None
         if not images:
@@ -5443,6 +5544,7 @@ If all of the above are checked and it still fails, read on.
                     if getattr(self, "_structured_report_date", None):
                         self.report_date_cache[file_path] = self._structured_report_date
                     self._record_ocr_debug(filename, search_string, date_collected)
+                    self._note_ocr_read(file_path, search_string, date_collected)
                     self._write_ocr_debug()
 
                     if search_string:
@@ -5475,6 +5577,7 @@ If all of the above are checked and it still fails, read on.
                 file_start = time.time()
                 if self.process_path_patient(file_path, search_string, wait, date_collected=date_collected):
                     self._mark_processed(file_path)
+                    self._save_replay(file_path, search_string, date_collected)
                     successful += 1
                 else:
                     failed_path_items.append((file_path, filename, search_string, date_collected))
@@ -5548,6 +5651,7 @@ If all of the above are checked and it still fails, read on.
                         self.log(f"  Retrying with: {current_ss}...")
                         if self.process_path_patient(fp, current_ss, wait, date_collected=dc):
                             self._mark_processed(fp)
+                            self._save_replay(fp, current_ss, dc)
                             self.log(f"  ✓ Retry successful")
                             successful += 1
                             break
@@ -5771,6 +5875,7 @@ If all of the above are checked and it still fails, read on.
                     self.log(f"  Extracting MRN from demographics file...")
                     mrn = self.extract_mrn_from_pdf(demo_file)
                     date_of_service = self._extract_date_of_service()
+                    self._note_ocr_read(demo_file, mrn, date_of_service)
                     if date_of_service:
                         self.log(f"  ✓ Date of Service: {date_of_service}")
                     else:
@@ -5791,6 +5896,7 @@ If all of the above are checked and it still fails, read on.
                 if self.upload_patient_files(mrn, demo_file, insurance_file, records_file, date_of_service=date_of_service):
                     self.log(f"  ✓✓✓ Successfully uploaded all files for patient {patient_num}")
                     self._mark_processed(demo_file)
+                    self._save_replay(demo_file, mrn, date_of_service)
                     successful += 1
                 else:
                     self.log(f"  ✗✗✗ Upload failed for patient {patient_num} — queued for retry")
@@ -5867,6 +5973,7 @@ If all of the above are checked and it still fails, read on.
                         self.log(f"  Retrying with MRN: {current_mrn}...")
                         if self.upload_patient_files(current_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
                             self._mark_processed(p_demo)
+                            self._save_replay(p_demo, current_mrn, p_dos)
                             self.log(f"  ✓ Retry successful for patient {p_num}")
                             successful += 1
                             break
