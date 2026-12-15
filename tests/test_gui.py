@@ -1,0 +1,256 @@
+"""GUI checks for items 1-8. Args: <path to uploader.py>
+Runs a COPY of the script from a scratch folder so the real logs/history/config
+are untouched. Browser, uploads and OCR are faked; no beeps."""
+import os, importlib.util, sys, os, shutil, json, threading, time, tempfile
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+
+here = os.path.dirname(os.path.abspath(__file__))
+import tempfile
+work = os.path.join(tempfile.gettempdir(), "uploader_guitest")
+shutil.rmtree(work, ignore_errors=True)
+os.makedirs(work)
+script = os.path.join(work, "medical_records_uploader.py")
+shutil.copy(SCRIPT, script)
+batch = os.path.join(work, "Scan 1209")
+os.makedirs(batch)
+for i in range(1, 7):                      # 2 Records patients
+    open(os.path.join(batch, f"scan_{i:02d}.pdf"), "wb").write(b"%PDF-1.4 fake")
+
+spec = importlib.util.spec_from_file_location("uploader", script)
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+U = mod.MedicalRecordsUploader
+mod.winsound = None
+U.open_browser = lambda self: None
+U.close_existing_chrome = lambda self: None
+opened = []
+U._open_pdf_in_chrome = lambda self, p: opened.append(p)
+warned = []
+mod.messagebox.showwarning = lambda *a, **k: warned.append(a)
+attention = []
+real_attention = U._get_attention
+def spy_attention(self, win=None, sound=True):
+    attention.append(win)
+    real_attention(self, win, sound)
+U._get_attention = spy_attention
+
+import tkinter as tk
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+def pump(root, secs):
+    # Real mainloop (as in the app), so worker threads can reach Tk.
+    root.after(int(secs * 1000), root.quit)
+    root.mainloop()
+
+def new_app():
+    root = tk.Tk(); root.withdraw()
+    app = U(root)
+    pump(root, 0.3)
+    return root, app
+
+# ---------- #7 settings section + #5 remembered settings ----------
+root, app = new_app()
+check("#7 settings folded away by default", not app._config_frame.winfo_ismapped() and not app._settings_visible)
+app._toggle_settings(); pump(root, 0.1)
+check("#7 toggle shows settings", app._settings_visible and "Hide" in app.settings_toggle_btn.cget("text"))
+app._toggle_settings(); pump(root, 0.1)
+check("#7 toggle hides again", not app._settings_visible)
+
+app.mode.set("Records"); app.auto_close_case.set(True); app.pause_between.set(5)
+app.test_mode.set(True)
+app._select_batch_folder(batch)
+app._save_settings()
+cfg = json.load(open(app._config_path, encoding="utf-8"))
+check("#5 settings file has mode/auto-close/pause/folder",
+      cfg["mode"] == "Records" and cfg["auto_close_case"] is True and cfg["pause_between"] == 5
+      and cfg["batch_folder"] == batch)
+check("#5 test mode is NOT remembered", "test_mode" not in cfg)
+root.destroy()
+
+root, app = new_app()
+check("#5 restored: auto-close, pause, folder",
+      app.auto_close_case.get() is True and app.pause_between.get() == 5 and app.batch_folder == batch)
+check("#5 restored folder shows file count", "6 (2 patients" in app.files_label.cget("text"))
+check("#5 test mode starts off", app.test_mode.get() is False)
+app.mode.set("Pathology"); app._save_settings(); root.destroy()
+root, app = new_app()
+check("#5 Pathology mode restored", app.mode.get() == "Pathology")
+app.mode.set("Records")
+
+# ---------- #2 log from a worker thread, #4 colours ----------
+start_lines = int(app.log_text.index('end-1c').split('.')[0])
+touched_tk_from_worker = []
+def worker():
+    for i in range(300):
+        app.log(f"line {i}")
+    app.log("  ✗ ERROR: something failed")
+    app.log("  ⚠ a warning")
+    app.log("  ✓ MRN: 12345")
+    app.log("  ↷ Patient 1 already processed")
+t = threading.Thread(target=worker); t.start(); t.join()
+check("#2 worker log lines are queued, not drawn from the worker", app._log_q.qsize() == 304)
+pump(root, 0.4)
+text = app.log_text.get("1.0", "end")
+check("#2 all 300 worker lines shown, in order",
+      all(f"line {i}\n" in text for i in range(300)) and text.index("line 9\n") < text.index("line 10\n") < text.index("line 299\n"))
+def tag_of(sub):
+    idx = app.log_text.search(sub, "1.0", "end")
+    return app.log_text.tag_names(idx)
+check("#4 ✗/ERROR line is red", "err" in tag_of("something failed"))
+check("#4 ⚠ line is orange", "warn" in tag_of("a warning"))
+check("#4 ✓ line is green", "ok" in tag_of("MRN: 12345"))
+check("#4 ↷ line is grey", "skip" in tag_of("already processed"))
+check("#4 plain line has no colour", tag_of("line 5\n") == ())
+
+# ---------- #3 smart scrolling ----------
+root.deiconify(); root.geometry("950x750"); pump(root, 0.3)
+app.log_text.see("end"); pump(root, 0.1)
+app.log_text.yview_moveto(0.0); pump(root, 0.1)
+threading.Thread(target=lambda: [app.log(f"more {i}") for i in range(50)]).start()
+pump(root, 0.4)
+check("#3 scrolled up: new lines don't yank view down", app.log_text.yview()[0] == 0.0)
+app.log_text.see("end"); pump(root, 0.1)
+threading.Thread(target=lambda: [app.log(f"tail {i}") for i in range(50)]).start()
+pump(root, 0.4)
+check("#3 at bottom: view follows new lines", app.log_text.yview()[1] >= 0.999)
+
+# ---------- _ui_wait ----------
+res = []
+threading.Thread(target=lambda: res.append(app._ui_wait(lambda a, b: (threading.current_thread() is threading.main_thread(), a + b), 2, 3))).start()
+pump(root, 0.3)
+check("_ui_wait runs on main thread and returns value", res == [(True, 5)])
+
+# ---------- #1 Stop + Check Files lock, via a real run ----------
+app.driver = object()
+app.pause_between.set(0); app.auto_close_case.set(False)
+app.extract_mrn_from_pdf = lambda path: "12345"
+app._extract_date_of_service = lambda: None
+calls = []
+def fake_upload(mrn, demo, ins, rec, date_of_service=None):
+    calls.append(demo); time.sleep(1.0)
+    app._last_failure_hint = "SIS did not show the attachment"
+    return len(calls) == 1          # patient 1 ok, patient 2 fails
+app.upload_patient_files = fake_upload
+app._ask_mrn_manually = lambda *a, **k: None   # retry dialog -> Skip
+
+app.start_processing(); pump(root, 0.3)
+check("#1 run started: Start disabled, Stop enabled",
+      str(app.start_btn["state"]) == "disabled" and str(app.stop_btn["state"]) == "normal")
+print("TITLE:", root.title()); check("#6 title shows progress", root.title().startswith("1/2"))
+app.start_processing()     # double-click Start while running
+pump(root, 0.1)
+check("#1 second Start while running is ignored", len(calls) == 1)
+pump(root, 2.6)           # let it finish both patients + retry (skip)
+check("#1 run finished: Start enabled again", str(app.start_btn["state"]) == "normal")
+
+# Results window (#8) from that run
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+print("LOGTAIL:", app.log_text.get("end-40l", "end")); check("#8 results window opened", len(wins) == 1 and "Records run finished" in wins[0].title())
+res_win = wins[0]
+trees = [w for w in res_win.winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if len(res_win.winfo_children()) > 1 else []
+rows = [trees[0].item(i, "values") for i in trees[0].get_children()] if trees else []
+check("#8 lists the patient skipped in retry", len(rows) == 1 and rows[0][0] == "Skipped by you" and rows[0][1] == "scan_04.pdf")
+check("#6 finished: title says 1 needs attention", "Finished – 1 need attention" in root.title())
+check("#6 results window got attention", res_win in attention)
+trees[0].selection_set(trees[0].get_children()[0])
+for b in res_win.winfo_children()[-1].winfo_children():
+    if b.cget("text") == "Open PDF": b.invoke()
+check("#8 Open PDF opens that scan", opened == [os.path.join(batch, "scan_04.pdf")])
+res_win.destroy()
+
+# Stop mid-run
+app.clear_processed_history()
+calls.clear()
+app.upload_patient_files = lambda *a, **k: (calls.append(1), time.sleep(1.0), True)[-1]
+app.start_processing(); pump(root, 0.3)
+app.stop_processing(); pump(root, 0.1)
+check("#1 after Stop: Start still disabled while patient finishes",
+      str(app.start_btn["state"]) == "disabled" and app.stop_btn.cget("text") == "Stopping…")
+pump(root, 1.5)
+check("#1 Start unlocks once the run has really ended", str(app.start_btn["state"]) == "normal")
+check("#1 stopped after the current patient", len(calls) == 1)
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+check("#8 stopped run shows 'stopped' + nothing-to-check view", len(wins) == 1 and "stopped" in wins[0].title())
+def all_text(w):
+    out = []
+    for c in w.winfo_children():
+        try: out.append(str(c.cget("text")))
+        except Exception: pass
+        out.extend(all_text(c))
+    return out
+texts = " | ".join(all_text(wins[0])) if wins else ""
+check("review: stopped run reports the patient not reached", "1 patient was reached" in texts or "Not reached (stopped): 1" in texts)
+check("review: stopped run never claims 'Nothing needs attention'", "Nothing needs attention" not in texts)
+check("review: title says not reached, no ✓", root.title().startswith("Stopped – 1 not reached") and "✓" not in root.title())
+for w in wins: w.destroy()
+
+# Review: a crashing input dialog must not leave the worker waiting forever
+app.clear_processed_history()
+calls.clear()
+app.upload_patient_files = lambda *a, **k: (calls.append(1), False)[-1]     # every upload fails -> retry
+def broken_dialog(*a, **k): raise RuntimeError("simulated dialog crash")
+app._ask_mrn_manually = broken_dialog
+app.start_processing(); pump(root, 1.5)
+check("review: dialog crash -> run ends and Start unlocks", str(app.start_btn["state"]) == "normal")
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+check("review: that run is reported as stopped", len(wins) == 1 and "stopped" in wins[0].title())
+for w in wins: w.destroy()
+
+# Review: Stop pressed in a retry box counts as stopped
+app.clear_processed_history()
+app._ask_mrn_manually = lambda *a, **k: "__STOP__"
+app.start_processing(); pump(root, 1.0)
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+check("review: Stop in retry box -> 'stopped'", len(wins) == 1 and "stopped" in wins[0].title()
+      and str(app.start_btn["state"]) == "normal")
+for w in wins: w.destroy()
+app.upload_patient_files = lambda *a, **k: True
+
+app._set_checking_state(True)
+check("Check Files scanning: Start locked", str(app.start_btn["state"]) == "disabled")
+app._set_checking_state(False)
+check("Check Files done: Start unlocked", str(app.start_btn["state"]) == "normal")
+
+# ---------- #6 input dialog gets attention only when a run asks ----------
+attention.clear()
+U2 = mod.MedicalRecordsUploader
+del app._ask_mrn_manually                      # back to the real dialog
+def close_soon():
+    for w in root.winfo_children():
+        if isinstance(w, tk.Toplevel): w.destroy()
+root.after(400, close_soon)
+app._mrn_request_q.put(("scan_01.pdf", None, "hint", "", None))
+app._dialog_polling_active = False
+app._poll_mrn_requests()
+check("#6 run-requested input dialog gets attention", len(attention) == 1)
+root.after(400, close_soon)
+app._ask_mrn_manually("x.pdf", "hint")
+check("#6 Input Test dialog (user-opened) doesn't beep/flash", len(attention) == 1)
+
+# ---------- Pathology run end-to-end ----------
+app.clear_processed_history()
+app.mode.set("Pathology"); pump(root, 0.1)
+app._pathology_search_from_pdf = lambda path: "Doe, John 01/01/1980"
+app._extract_date_collected = lambda: None
+app._record_ocr_debug = lambda *a, **k: None
+app._write_ocr_debug = lambda *a, **k: None
+pcalls = []
+def fake_path(fp, ss, wait, date_collected=None):
+    pcalls.append(fp); app._last_failure_hint = "Reviewed could not be clicked"
+    return not fp.endswith("scan_03.pdf")
+app.process_path_patient = fake_path
+app._ask_search_string_manually = lambda *a, **k: None   # retry -> Skip
+app.start_processing(); pump(root, 2.0)
+check("Pathology: all 6 files attempted + run ended", len(pcalls) == 6 and str(app.start_btn["state"]) == "normal")
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+check("Pathology: results window titled", len(wins) == 1 and wins[0].title() == "Pathology run finished")
+tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if wins else []
+vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []
+check("Pathology: skipped file listed", len(vals) == 1 and vals[0][1] == "scan_03.pdf")
+for w in wins: w.destroy()
+
+root.destroy()
+print("\nALL PASS" if ok else "\nSOME FAILED")

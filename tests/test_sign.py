@@ -1,0 +1,92 @@
+"""Fake-page checks for the faster close-case waits. Args: <uploader.py>"""
+import os, importlib.util, sys, time
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+from selenium.common.exceptions import NoSuchElementException
+
+class El:
+    def __init__(self, page, key, text=""):
+        self.page, self.key, self._text = page, key, text
+    @property
+    def text(self): return self.page.case_text() if self.key == "case" else self._text
+    def is_displayed(self): return True
+    def is_enabled(self): return True
+    def click(self): self.page.click(self.key)
+    def find_elements(self, by, val):
+        return [El(self.page, "icon")] if val == "cdetails_unsign_icon" else []
+    def get_attribute(self, n): return ""
+
+class Page:
+    """scenario: 'ok' | 'override' | 'cannot' | 'nosignedtext'"""
+    def __init__(self, scenario):
+        self.s, self.t_yes, self.signed_at = scenario, None, None
+        self.t_icon = None
+    def now(self): return time.time()
+    def present(self, key):
+        n = self.now()
+        if key == "home": return True
+        if key == "yes": return self.t_icon is not None and n > self.t_icon + 0.4 and self.s != "cannot" and self.t_yes is None
+        if key == "cannot": return self.s == "cannot" and self.t_icon is not None and n > self.t_icon + 0.3
+        if key == "override": return self.s == "override" and self.t_yes is not None and n > self.t_yes + 0.8
+        return False
+    def case_text(self):
+        if self.s == "ok" and self.t_yes is not None and self.now() > self.t_yes + 0.7:
+            return "Case Signed  Pelvic exam  11/18/2026"
+        return "Case Not Signed  Pelvic exam  11/18/2026"
+    def click(self, key):
+        if key == "yes": self.t_yes = self.now()
+    KEYS = {"facesheet-home-button": "home", "unsign_yes_btn": "yes",
+            "[data-test-id='error_notification_message']": "cannot",
+            "[data-test-id='sign-modal-override-btn']": "override", "[ng-click='ErrorNotificationCtrl.okClicked()']": "cannot"}
+    def find_elements(self, by, val):
+        k = self.KEYS.get(val)
+        return [El(self, k, "Another user is editing")] if k and self.present(k) else []
+    def find_element(self, by, val):
+        r = self.find_elements(by, val)
+        if not r: raise NoSuchElementException(val)
+        return r[0]
+    def execute_script(self, js, *a):
+        if "closest" in js: return El(self, "case")
+        if "triggerHandler" in js and a and getattr(a[0], "key", "") == "icon": self.t_icon = self.now()
+        if "triggerHandler" in js and a and getattr(a[0], "key", "") == "override": self.t_yes = None
+        return None
+
+def run(scenario):
+    u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+    u.logs = []; u.log = u.logs.append
+    u.driver = Page(scenario)
+    u._check_all_phase_times = lambda: False
+    u._find_panel_by_date = lambda d, closest_fallback=False: El(u.driver, "panel")
+    u._sign_modal_text = lambda: "Missing items"
+    u._click_sign_popup_ok = lambda: None
+    u._click_sign_confirmation_no = lambda: None
+    m.time.sleep = lambda s: None if s >= 1.5 and False else orig_sleep(s)
+    t = time.time()
+    res = u.sign_department(None, "00000", target_date="11/18/2026")
+    return res, time.time() - t, u.logs
+
+orig_sleep = time.sleep
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+r, secs, logs = run("ok")
+print(f"  normal sign took {secs:.1f}s (home pause 1.5s included)")
+check("normal sign -> True", r is True)
+check("normal sign confirmed by 'Case Signed' on page", any("Case Signed" in l for l in logs))
+check("normal sign is fast (< 4s, was ~11s)", secs < 4)
+
+r, secs, logs = run("override")
+check("validation error -> not signed (phase times incomplete)", r is False and any("validation" in l.lower() or "Sign popup" in l for l in logs))
+
+r, secs, logs = run("cannot")
+check("'another user editing' -> False, caught right away", r is False and any("blocked" in l for l in logs) and secs < 3.5)
+
+r, secs, logs = run("nosignedtext")
+print(f"  no 'Case Signed' text: took {secs:.1f}s")
+check("page never says 'Case Signed' -> old rule (no error = closed)", r is True)
+check("...and no slower than before (~1.5 + 0.4 + 5.5 + margin)", secs < 9)
+print("\nALL PASS" if ok else "\nSOME FAILED")

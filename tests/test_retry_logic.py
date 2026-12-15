@@ -1,0 +1,132 @@
+"""Fake-browser checks for the retry fixes. Run: python test_retry_logic.py <path to medical_records_uploader.py>"""
+import os, importlib.util, sys, types
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+
+spec = importlib.util.spec_from_file_location("uploader", SCRIPT)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+U = mod.MedicalRecordsUploader
+
+
+class El:
+    text = ""
+    def click(self): pass
+    def send_keys(self, *a): pass
+    def is_displayed(self): return True
+    def is_enabled(self): return True
+    def get_attribute(self, name): return "panel-collapse collapse in"
+    def find_element(self, *a): return El()
+    def find_elements(self, *a): return []
+
+
+class Driver:
+    def find_element(self, *a): return El()
+    def find_elements(self, *a): return [El()]
+    def execute_script(self, *a): return None
+
+
+class Var:
+    def __init__(self, v): self.v = v
+    def get(self): return self.v
+
+
+def make():
+    u = U.__new__(U)
+    u.driver = Driver()
+    u.logs = []
+    u.log = lambda m: u.logs.append(m)
+    u._uploaded_parts, u._path_uploaded = {}, {}
+    u.auto_close_case = Var(False)
+    u._dismiss_blockers = lambda: None
+    u._dismiss_attachment_modal = lambda: None
+    u._find_search_box = lambda wait: El()
+    u._click_search_result = lambda wait, s: True
+    u._chart_conflicts_with_mrn = lambda mrn: False
+    u._find_panel_by_date = lambda d, closest_fallback=False: El()
+    u._note_failure = lambda step: None
+    u._scroll_into_panel = lambda el: None
+    mod.time.sleep = lambda s: None
+    return u
+
+ok = True
+def check(name, cond):
+    global ok
+    ok &= bool(cond)
+    print(("PASS " if cond else "FAIL ") + name)
+
+# ---- Records: medical record fails on attempt 1, retry same MRN ----
+u = make()
+calls, fail_once = [], {"Medical Record"}
+def fake_upload(path, t, wait):
+    calls.append(t)
+    if t in fail_once:
+        fail_once.discard(t)
+        raise Exception("simulated failure")
+u.upload_single_attachment = fake_upload
+r1 = u.upload_patient_files("70003", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+first = list(calls); calls.clear()
+r2 = u.upload_patient_files("70003", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+check("records attempt 1 fails", r1 is False)
+check("records attempt 1 tried all three", first == ["Facesheet + receipt", "ID + Insurance Cards", "Medical Record"])
+check("records retry uploads ONLY the missing Medical Record", calls == ["Medical Record"])
+check("records retry succeeds", r2 is True)
+
+# ---- Records: retry with a DIFFERENT MRN uploads everything ----
+calls.clear(); fail_once.add("Medical Record")
+u._uploaded_parts = {}
+u.upload_patient_files("11111", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+calls.clear()
+u.upload_patient_files("22222", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+check("records retry with new MRN uploads all three", len(calls) == 3)
+check("records new-MRN warning names the old MRN", any("MRN 11111" in m for m in u.logs))
+
+# ---- Pathology: Reviewed fails after upload, retry only clicks Reviewed ----
+u = make()
+mod.WebDriverWait = lambda d, t, **kw: types.SimpleNamespace(until=lambda cond: El())
+uploads = []
+real_send = El.send_keys
+El.send_keys = lambda self, *a: uploads.append(a) if a and str(a[0]).endswith(".pdf") else None
+results = iter([False, True])   # Reviewed: fails first, works on retry
+modes = []
+def fake_reviewed(fp, allow_last_guess=True):
+    modes.append(allow_last_guess)
+    res = next(results)
+    u._reviewed_miss = None if res else "none"
+    return res
+u._click_reviewed_for_file = fake_reviewed
+w = mod.WebDriverWait(None, 15)
+p1 = u.process_path_patient("C:/x/path1.pdf", "Doe, Jane 01/01/1970", w, date_collected="05/15/2026")
+hint_after_first = u._last_failure_hint
+n_after_first = len(uploads)
+p2 = u.process_path_patient("C:/x/path1.pdf", "Doe, Jane 01/01/1970", w, date_collected="05/15/2026")
+check("pathology attempt 1 fails at Reviewed", p1 is False)
+check("pathology attempt 1 uploaded once", n_after_first == 1)
+check("pathology retry did NOT upload again", len(uploads) == 1)
+check("pathology retry used strict Reviewed (no last-button guess)", modes == [True, False])
+check("pathology retry succeeds", p2 is True)
+check("failure hint explains Retry = Reviewed only", "Reviewed only" in hint_after_first)
+
+# ---- Pathology: ambiguous on retry -> no upload, no guess ----
+uploads.clear()
+u._path_uploaded = {"C:/x/path2.pdf": {"search": "Roe, Ann 02/02/1980"}}
+def amb(fp, allow_last_guess=True):
+    u._reviewed_miss = "ambiguous"; return False
+u._click_reviewed_for_file = amb
+p3 = u.process_path_patient("C:/x/path2.pdf", "Roe, Ann 02/02/1980", w)
+check("ambiguous retry fails without uploading", p3 is False and not uploads)
+check("ambiguous retry hint says mark by hand + Skip", "click Skip" in u._last_failure_hint)
+
+# ---- Pathology: no Reviewed button at all on retry -> upload again ----
+uploads.clear()
+u._path_uploaded = {"C:/x/path3.pdf": {"search": "Poe, Ed 03/03/1990"}}
+seq = iter([False, True])
+def none_then_ok(fp, allow_last_guess=True):
+    r = next(seq); u._reviewed_miss = None if r else "none"; return r
+u._click_reviewed_for_file = none_then_ok
+p4 = u.process_path_patient("C:/x/path3.pdf", "Poe, Ed 03/03/1990", w)
+check("earlier upload never landed -> uploads again and succeeds", p4 is True and len(uploads) == 1)
+
+El.send_keys = real_send
+print("\nALL PASS" if ok else "\nSOME FAILED")
