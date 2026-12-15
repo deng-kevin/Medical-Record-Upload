@@ -1,0 +1,6 @@
+# Line endings. Git stores every text file with LF (Unix) line endings and
+# fixes them when a file is staged, whatever editor or tool saved it.
+# Windows batch files are checked out with CRLF, which cmd.exe expects.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

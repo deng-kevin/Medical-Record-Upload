@@ -85,6 +85,10 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **Consistent line endings.** A new `.gitattributes` makes Git store every text file with Unix (LF)
+  line endings, whatever tool saved it, and check out `.bat` files with the Windows (CRLF) endings
+  they need. Before, some edits saved files with Windows endings, which made GitHub show the whole
+  file as changed. Nothing in the program changed.
 - **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
   the README had called them out of date.
 - **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
