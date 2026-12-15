@@ -130,5 +130,5 @@ made-up names and numbers only, even though the GitHub repository is private.
   every saved report with the current code, using the recorded OCR text (no scans or Tesseract
   needed), and lists each one as fixed, broke, changed or partial. Any "broke" fails the test run.
 - **History:** one commit per change, described in [CHANGELOG.md](CHANGELOG.md).
-- `app/launch.bat` and `app/launch in same folder.bat` also start the program (they are identical),
-  but through the Windows `pythonw` alias. The shortcut is preferred.
+- `app/launch.bat` also starts the program, but through the Windows `pythonw` alias. The shortcut is
+  preferred.

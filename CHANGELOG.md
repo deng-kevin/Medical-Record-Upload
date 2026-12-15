@@ -85,6 +85,10 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**. (`276e74d`)
 
 ### Behind the scenes
 
+- **Cleanup.** Removed `app/backups/` (5 old copies of the script from before version history; they
+  still contained real patient names that had been scrubbed from git), the empty file
+  `Open launch.vbs to start`, and `app/launch in same folder.bat` (an identical copy of
+  `app/launch.bat`).
 - **Consistent line endings.** A new `.gitattributes` makes Git store every text file with Unix (LF)
   line endings, whatever tool saved it, and check out `.bat` files with the Windows (CRLF) endings
   they need. Before, some edits saved files with Windows endings, which made GitHub show the whole

@@ -8,11 +8,9 @@
 !CHANGELOG.md
 !README.md
 !launch.vbs
-!Open launch.vbs to start
 !app/medical_records_uploader.py
 !app/*.py
 !app/launch.bat
-!app/launch in same folder.bat
 !Setup/setup.bat
 !Setup/make_shortcut.bat
 !Setup/make_shortcut.ps1
