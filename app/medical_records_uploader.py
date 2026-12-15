@@ -1426,7 +1426,7 @@ class MedicalRecordsUploader:
         self.mode.trace_add("write", lambda *_: (self._update_files_label(), self._update_mode_ui()))
         self.test_mode = tk.BooleanVar(value=False)
         self.auto_close_case = tk.BooleanVar(value=False)
-        self.pause_between = tk.IntVar(value=1)
+        self.pause_between = tk.IntVar(value=0)
         self.est_secs_per_patient = tk.IntVar(value=30)
 
         # Processed-files history — persists across sessions so already-uploaded
@@ -1481,6 +1481,20 @@ class MedicalRecordsUploader:
         ])
         while len(existing_logs) >= 3:
             os.remove(existing_logs.pop(0))
+        # Failure screenshots show patient charts: delete any older than 30 days.
+        old_shots = 0
+        cutoff = time.time() - 30 * 86400
+        for name in os.listdir(self._logs_dir):
+            if name.startswith("fail_") and name.lower().endswith(".png"):
+                path = os.path.join(self._logs_dir, name)
+                try:
+                    if os.path.getmtime(path) < cutoff:
+                        os.remove(path)
+                        old_shots += 1
+                except OSError:
+                    pass
+        self._startup_cleanup_note = (
+            f"Deleted {old_shots} failure screenshot(s) older than 30 days." if old_shots else "")
 
         # Keep the file handle open for the session — much faster than
         # opening/closing on every log message
@@ -1494,6 +1508,8 @@ class MedicalRecordsUploader:
             messagebox.showwarning("Processed History Unreadable", self._processed_load_error)
         self.close_existing_chrome()
         self.show_startup_instructions()
+        if getattr(self, "_startup_cleanup_note", ""):
+            self.log(self._startup_cleanup_note)
         self._apply_saved_settings()
         # Auto-launch Chrome 800 ms after the GUI is visible
         self.root.after(800, self.open_browser)
@@ -1643,7 +1659,12 @@ class MedicalRecordsUploader:
             if self.mode.get() == "Records" and "auto_close_case" in s:
                 self.auto_close_case.set(bool(s["auto_close_case"]))
             if isinstance(s.get("pause_between"), int):
-                self.pause_between.set(max(0, min(30, s["pause_between"])))
+                pause = s["pause_between"]
+                # The old default was 1 s; the script now waits for SIS itself.
+                # Move the untouched old default to 0 once; any other value is kept.
+                if pause == 1 and not s.get("pause_default_v2"):
+                    pause = 0
+                self.pause_between.set(max(0, min(30, pause)))
             folder = s.get("batch_folder")
             if folder and os.path.isdir(folder):
                 self._select_batch_folder(folder, announce=False)
@@ -1659,7 +1680,7 @@ class MedicalRecordsUploader:
         try:
             pause = int(self.pause_between.get())
         except Exception:
-            pause = self._settings.get("pause_between", 1)
+            pause = self._settings.get("pause_between", 0)
         try:
             self._settings.update({
                 "geometry":        self.root.winfo_geometry(),
@@ -1670,6 +1691,7 @@ class MedicalRecordsUploader:
                 "url":             self.url_entry.get().strip(),
                 "tesseract_path":  self.tesseract_entry.get().strip(),
                 "show_settings":   bool(self._settings_visible),
+                "pause_default_v2": True,
             })
             tmp = self._config_path + ".tmp"
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -4228,6 +4250,10 @@ If all of the above are checked and it still fails, read on.
             # Step 3: Select the patient profile from dropdown
             self.log(f"    Step 3: Selecting patient profile...")
             if not self._click_search_result(wait, mrn):
+                if "no visible patient" in (getattr(self, "_last_failure_hint", "") or ""):
+                    self._last_failure_hint = (
+                        f"SIS found NO patient with MRN {mrn}. Retrying the same number will "
+                        f"fail again — check the MRN on the scan and type the correct one.")
                 raise Exception(f"Could not uniquely select a patient for MRN {mrn}")
 
             # Wait for the Attachments button to appear — confirms patient page loaded
@@ -4798,6 +4824,11 @@ If all of the above are checked and it still fails, read on.
                 # Only when NOBODY came up. Several rows is a different problem.
                 if not ("no visible patient" in hint
                         and self._path_search_by_last_name(wait, search_string)):
+                    if "no visible patient" in hint:
+                        hint = (f"SIS found NO patient for '{search_string}' (it also tried the "
+                                f"last name + DOB). Retrying the same text will fail again — "
+                                f"fix the spelling of the name or DOB, or type the Patient ID / "
+                                f"chart number instead.")
                     self._last_failure_hint = hint
                     raise Exception(f"Could not uniquely select a patient for '{search_string}'")
 
