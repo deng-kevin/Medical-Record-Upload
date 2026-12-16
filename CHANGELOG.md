@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Changelog: three other settings were tried, not four
+## Close Unclosed Cases says it lists every open case, from every run
 2026-12-16
+
+- The list of unclosed cases was already kept apart from the upload history: Clear History
+  never emptied it, and every run added to it instead of replacing it. Nothing on screen said
+  so, which made it look like the current run's list.
+- Now:
+  - the Clear History question says the unclosed cases are not forgotten and Close Unclosed
+    Cases still lists all of them;
+  - the checklist says it holds every case any run or session left open, and that Clear History
+    doesn't remove them;
+  - the checklist lists them oldest first.
+- New checks: Clear History keeps every listed case, and a run after it adds to the list.
+- Cases left open before the list existed (before v2026.12.16.7) were never recorded, so they
+  can't be listed. The upload history only has file names and times.
+
+## Changelog: three other settings were tried, not four
+2026-12-16 · `446f338`
 
 - **Fixed (changelog only):** the entry below said four other second-read settings were tried.
   There were three: "plain gray" and "Tesseract's column layout" were one setting.

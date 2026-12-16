@@ -534,7 +534,7 @@ class CasesMixin:
         if not self._browser_alive():
             self._browser_closed_at_start()
             return
-        chosen = self._pick_unclosed(items)
+        chosen = self._pick_unclosed(sorted(items, key=lambda e: e.get("when", "")))
         if not chosen:
             return
         self.processing = True
@@ -549,8 +549,10 @@ class CasesMixin:
         dlg.transient(self.root)
         dlg.grab_set()
         ttk.Label(dlg, justify=tk.LEFT, wraplength=560, text=(
-            "These cases were left open by a run. Untick any case that should stay open, "
-            "for example one with no op note in SIS's physician section either.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
+            "Every case a run has left open, from any run or session, oldest first. Clear "
+            "History doesn't remove them; a case leaves this list once it is closed. Untick "
+            "any case that should stay open, for example one with no op note in SIS's "
+            "physician section either.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
         frame = ttk.Frame(dlg)
         frame.pack(fill=tk.BOTH, expand=True, padx=12)
         # One checkbox per case, in a scrolling area (a long list stays usable).

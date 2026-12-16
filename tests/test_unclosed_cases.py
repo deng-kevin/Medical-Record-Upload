@@ -87,6 +87,21 @@ items = records_patient(signed=True, mrn="70003")
 check("a later run closes it: it leaves the list", "70003" not in [e["mrn"] for e in items])
 check("the list is saved in app/data (survives a restart)", os.path.isfile(path))
 
+# Clear History forgets uploaded files, never the unclosed cases; later runs add to the list.
+h = make()
+h._processed_path = os.path.join(data, "processed_files.json")
+h._processed_files = {"x.pdf"}; h._processed_entries = [{"filepath": "x.pdf"}]
+open(h._processed_path, "w", encoding="utf-8").write("[]")
+before = [(e["mrn"], e["date"]) for e in h._load_unclosed()]
+check("(setup) the list has cases from earlier runs", len(before) >= 1)
+h.clear_processed_history()
+check("Clear History: the unclosed cases are all still listed",
+      [(e["mrn"], e["date"]) for e in h._load_unclosed()] == before and not h._processed_files)
+h._note_unclosed("74001", "12/01/2099", "after_clear_001.pdf", "no op note attachment")
+check("a run after Clear History adds to the list, the older cases stay",
+      [(e["mrn"], e["date"]) for e in h._load_unclosed()] == before + [("74001", "12/01/2099")])
+h._forget_unclosed("74001", "12/01/2099")
+
 # A damaged list file is kept aside (not silently overwritten)
 bad_dir = tempfile.mkdtemp(prefix="unclosed_bad_")
 b = U.__new__(U); b._data_dir = bad_dir; b.logs = []; b.log = b.logs.append; b._ui = lambda *a, **k: None

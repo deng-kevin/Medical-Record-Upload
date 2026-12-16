@@ -118,7 +118,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   should stay open, then **Close ticked cases**. Each case is opened by MRN and closed with the
   same rules as a run: Override only when all phase times are filled, and a case with unsigned
   Specimen Results stays open. Closed cases leave the list, and so does a case a later run
-  closes. The list is kept in `app/data/unclosed_cases.json`, so it survives a restart. Stop
+  closes. The list holds every case any run or session left open, oldest first, and grows run
+  after run. It is kept in `app/data/unclosed_cases.json`, apart from the upload history, so it
+  survives a restart and **Clear History doesn't touch it**. Stop
   works as in a run. When a run leaves cases open, its results window offers the same button.
 
 ### Settings (⚙ Settings)
@@ -156,7 +158,8 @@ space from the log. Close it with **Close**, the X, or Escape:
   scan.
 - **Clear History…** (beside Open Browser): forgets which files were already uploaded, so they
   would be uploaded again. It asks first and says how many files it would forget. The duplicate
-  guard still skips files that are already attached to the case. It waits until a run or Check
+  guard still skips files that are already attached to the case. It doesn't touch the list of
+  unclosed cases: Close Unclosed Cases still lists all of them. It waits until a run or Check
   Files has finished. The old history is kept as `app/data/processed_files.json.cleared-<date>`
   (the 3 newest copies): to undo a clear, close the program and rename that copy back to
   `processed_files.json`.
