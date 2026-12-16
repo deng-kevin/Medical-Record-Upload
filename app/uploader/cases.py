@@ -16,6 +16,136 @@ class CasesMixin:
         "Signed Op Note",
     }
 
+    def _open_case_attachments(self, matched_panel):
+        """Open this case panel's Attachments page (expanding the panel first when it is
+        collapsed) and wait until it shows. Used by a run and by Close Unclosed Cases."""
+        panel_body = matched_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
+        is_collapsed = (
+            bool(matched_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
+            or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+        )
+        if is_collapsed:
+            self.log(f"    Step 4: Expanding collapsed case panel...")
+            toggle = matched_panel.find_element(By.CSS_SELECTOR, "a.accordion-toggle")
+            self.driver.execute_script("arguments[0].click();", toggle)
+            # Wait until this panel's Attachments button is showing (was a fixed 1 s).
+            att_xpath = ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
+            def _panel_open(_d):
+                return any(el.is_displayed()
+                           for el in matched_panel.find_elements(By.XPATH, att_xpath))
+            try:
+                WebDriverWait(self.driver, 3, poll_frequency=0.1,
+                              ignored_exceptions=(StaleElementReferenceException,)
+                              ).until(_panel_open)
+                time.sleep(0.2)   # let the open animation finish
+            except TimeoutException:
+                time.sleep(0.5)
+        attachments_btn = matched_panel.find_element(
+            By.XPATH, ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
+        )
+        self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", attachments_btn)
+        self.driver.execute_script("arguments[0].click();", attachments_btn)
+
+        # Wait for the Attachments page itself (its Add Attachment button) or the
+        # Un-Sign button, whichever shows first — instead of a fixed 1 s pause.
+        def _attachments_page_ready(d):
+            for el in (d.find_elements(By.ID, "router_unsigndep_btn")
+                       + d.find_elements(By.XPATH, "//button[contains(text(), 'Add Attachment')]")):
+                if el.is_displayed():
+                    return True
+            return False
+        try:
+            WebDriverWait(self.driver, 10, poll_frequency=0.1,
+                          ignored_exceptions=(StaleElementReferenceException,)
+                          ).until(_attachments_page_ready)
+        except TimeoutException:
+            pass   # the upload step below waits for Add Attachment again
+
+    # ------------------------------------------------------------------ #
+    #  The op note in SIS's physician section (Physician → Op Notes)      #
+    # ------------------------------------------------------------------ #
+    # SIS keeps an op note typed or dictated into SIS under the case's
+    # Physician department, form "Op Notes", not in the attachment list. Each
+    # note there has signedBy set once it is signed ("Signed By:" on screen).
+    # The department's own check marks and form states don't follow it (a
+    # signed note was seen with the form's state empty), so the notes are read.
+
+    _PHYSICIAN_OP_NOTES_LINK_JS = r"""
+        var shown = function (e) { return !!(e && e.getClientRects().length); };
+        var panels = document.querySelectorAll('[ng-repeat="panel in taskPanelCtrl.panelList"]');
+        var best = null;
+        for (var i = 0; i < panels.length; i++) {
+          var t = panels[i].querySelector('.moduleTitle');
+          if (!t || t.textContent.replace(/\s+/g, ' ').trim().toLowerCase() !== 'physician') continue;
+          var link = null, links = panels[i].querySelectorAll('a[id^="tpp_formname_"]');
+          for (var k = 0; k < links.length; k++) {
+            var n = links[k].querySelector('.form-name');
+            if (n && n.textContent.replace(/\s+/g, ' ').trim().toLowerCase() === 'op notes') link = links[k];
+          }
+          if (!link) continue;
+          var toggle = panels[i].querySelector('.outside_title') || panels[i].querySelector('a.accordion-toggle');
+          var c = {link: link, toggle: toggle, linkShown: shown(link), panelShown: shown(panels[i])};
+          if (!best || (c.panelShown && !best.panelShown) || (c.linkShown && !best.linkShown)) best = c;
+        }
+        return best;
+    """
+
+    _OP_NOTES_READ_JS = r"""
+        var el = document.querySelector('op-notes');
+        if (!el || !window.angular) return null;
+        var a = angular.element(el), sc = (a.isolateScope && a.isolateScope()) || (a.scope && a.scope());
+        var c = sc && sc.opNotesCtrl;
+        if (!c || !Array.isArray(c.opNoteslistForCase)) return null;
+        var signed = 0;
+        c.opNoteslistForCase.forEach(function (n) { if (n && n.signedBy) signed++; });
+        return {count: c.opNoteslistForCase.length, signed: signed};
+    """
+
+    def _physician_op_note_signed(self):
+        """On a case's own pages (its Attachments, for example): open Physician → Op
+        Notes and tell whether a signed op note is there. True: at least one note is
+        signed. False: the list was read and no note in it is signed (or it is empty).
+        None: it couldn't be told (no Physician section, the list never loaded) —
+        a case is never closed on None."""
+        try:
+            found = self.driver.execute_script(self._PHYSICIAN_OP_NOTES_LINK_JS)
+            if not found or not found.get("link"):
+                self.log("    Op note in SIS: no Physician → Op Notes on this case's page")
+                return None
+            link = found["link"]
+            if not found.get("linkShown") and found.get("toggle"):
+                self.driver.execute_script("arguments[0].click();", found["toggle"])
+                self._wait_until(lambda: link.is_displayed(), 3.0, settle=0.2)
+            self.driver.execute_script("arguments[0].click();", link)
+            # The list loads after the form opens: wait until it has been read the
+            # same way for 0.6 s (at most 8 s).
+            last, since, deadline = None, time.time(), time.time() + 8
+            while time.time() < deadline:
+                try:
+                    got = self.driver.execute_script(self._OP_NOTES_READ_JS)
+                except Exception:
+                    got = None
+                key = None if got is None else (got.get("count"), got.get("signed"))
+                if key != last:
+                    last, since = key, time.time()
+                elif key is not None and time.time() - since >= 0.6:
+                    break
+                time.sleep(0.1)
+            if last is None:
+                self.log("    Op note in SIS: Physician → Op Notes did not load — can't tell")
+                return None
+            count, signed = last
+            if signed:
+                self.log(f"    ✓ Op note in SIS: {signed} signed op note(s) in Physician → Op Notes")
+                return True
+            self.log("    Op note in SIS: Physician → Op Notes is empty" if not count else
+                     f"    Op note in SIS: {count} op note(s) in Physician → Op Notes, none signed yet")
+            return False
+        except Exception as e:
+            self.log(f"    Op note in SIS: could not read Physician → Op Notes "
+                     f"({str(e).splitlines()[0] if str(e) else e}) — can't tell")
+            return None
+
     def check_profile_complete(self, wait):
         """Read all attachment type labels currently shown in the Attachments
         panel and return (is_complete, found_types, missing_types).
@@ -317,9 +447,11 @@ class CasesMixin:
             home_btn = WebDriverWait(self.driver, 8).until(
                 EC.element_to_be_clickable((By.ID, "facesheet-home-button"))
             )
-            # The Attachments page's Add Attachment button, to see it go.
+            # The page being left (Attachments' Add Attachment button, or the Op Notes
+            # form after the op note check), to see it go.
             leaving = [el for el in self.driver.find_elements(
-                By.XPATH, "//button[contains(text(), 'Add Attachment')]") if el.is_displayed()]
+                By.XPATH, "//button[contains(text(), 'Add Attachment')]")
+                + self.driver.find_elements(By.TAG_NAME, "op-notes") if el.is_displayed()]
             self.driver.execute_script("arguments[0].click();", home_btn)
             waited = self._wait_case_summary(leaving[0] if leaving else None)
             self.log(f"    Close case: case summary ready ({waited:.1f}s)")
@@ -550,9 +682,10 @@ class CasesMixin:
         dlg.grab_set()
         ttk.Label(dlg, justify=tk.LEFT, wraplength=560, text=(
             "Every case a run has left open, from any run or session, oldest first. Clear "
-            "History doesn't remove them; a case leaves this list once it is closed. Untick "
-            "any case that should stay open, for example one with no op note in SIS's "
-            "physician section either.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
+            "History doesn't remove them; a case leaves this list once it is closed. A case "
+            "left open for its op note is closed only if SIS now has a signed op note (an "
+            "attachment, or under Physician → Op Notes); otherwise it stays here. Untick any "
+            "case that should stay open anyway.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
         frame = ttk.Frame(dlg)
         frame.pack(fill=tk.BOTH, expand=True, padx=12)
         # One checkbox per case, in a scrolling area (a long list stays usable).
@@ -619,7 +752,8 @@ class CasesMixin:
                     break
                 self.log(f"\n[{i}/{len(chosen)}] MRN {e['mrn']}  ·  case {e['date']}  ·  "
                          f"{e.get('file', '')}  ({e.get('reason', '')})")
-                if self._close_one_case(e["mrn"], e["date"]):
+                if self._close_one_case(e["mrn"], e["date"],
+                                        check_op_note="op note" in (e.get("reason") or "")):
                     closed += 1
                     self._forget_unclosed(e["mrn"], e["date"])
                 else:
@@ -667,9 +801,13 @@ class CasesMixin:
                 if self._stop_if_browser_gone():
                     break
 
-    def _close_one_case(self, mrn, date):
+    def _close_one_case(self, mrn, date, check_op_note=False):
         """Open the patient by MRN and close the case dated `date`, with the same
-        rules as a run (Override only when all phase times are filled). True when closed."""
+        rules as a run (Override only when all phase times are filled). True when closed.
+
+        check_op_note (a case left open for its op note): first open the case and look
+        for a Signed Op Note attachment, then for a signed op note in Physician → Op
+        Notes. With neither, the case is left open (it stays in the list)."""
         try:
             wait = WebDriverWait(self.driver, 15)
             self._last_failure_hint = ""
@@ -686,6 +824,8 @@ class CasesMixin:
                 (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
             if self._chart_conflicts_with_mrn(mrn):
                 return False
+            if check_op_note and not self._op_note_ready(date):
+                return False
             if self.sign_department(wait, mrn, target_date=date):
                 return True
             reason = getattr(self, "_last_sign_incomplete", None)
@@ -695,6 +835,24 @@ class CasesMixin:
         except Exception as e:
             self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {str(e).splitlines()[0] if str(e) else e}")
             return False
+
+    def _op_note_ready(self, date):
+        """Close Unclosed Cases, for a case left open for its op note: True when the
+        case dated `date` now has a Signed Op Note attachment or a signed op note in
+        Physician → Op Notes. Logs why not otherwise."""
+        panel = self._find_panel_by_date(date)
+        if not panel:
+            self._log_open_panel_dates()
+            self.log(f"    ✗ No case dated {date} on this patient — not closed")
+            return False
+        self._open_case_attachments(panel)
+        if "Signed Op Note" in self._visible_attachment_types():
+            self.log("    ✓ A Signed Op Note is attached now")
+            return True
+        if self._physician_op_note_signed():
+            return True
+        self.log("    ✗ No signed op note yet (attachment or Physician → Op Notes) — left open")
+        return False
 
     def _log_open_panel_dates(self):
         dates = []

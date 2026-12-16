@@ -4,8 +4,46 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## New scans since Check Files are counted in full, in patients
+## A signed op note in SIS's Physician section counts: those cases close by themselves
 2026-12-16
+
+- **Before:** a case closed only when a Signed Op Note was **attached**. A run left 16 of 16
+  cases open today: none had that attachment. Their op notes were typed or dictated into SIS
+  under the case's **Physician → Op Notes** instead, and you had to check each one before using
+  Close Unclosed Cases.
+- **Now, during a run:** when the only missing file is the Signed Op Note, the program opens
+  Physician → Op Notes and reads the case's op notes. If at least one is signed, the case is
+  closed as usual and the log says "Other required files present and the op note is signed in
+  SIS". If the list is empty or no note in it is signed, the case stays open and goes to Close
+  Unclosed Cases as "no signed op note yet".
+- **Close Unclosed Cases** checks each case left open for its op note again first: a Signed Op
+  Note attachment, or a signed note in Physician → Op Notes. A case with neither isn't closed
+  and stays in the list, so a note signed later is picked up the next time. Cases left open by
+  an error are closed as before. The checklist's text says so.
+- **How "signed" is told:** worked out from three real cases, read through the program's own
+  Chrome, with only the page's structure and masked labels read (no patient details):
+  - Each note in SIS's op-note list has a `signedBy` field. SIS shows "Signed By:" exactly when
+    it is set. The program counts a note as signed only then.
+  - The Physician department's check marks and form states don't follow the op note. A signed
+    note was seen with the Op Notes form's state empty, and also with it marked done, so they
+    aren't used.
+  - SIS keeps a hidden second copy of the department list; the program uses the shown one.
+- **Never closed on a guess:** with no Physician section, or a list that doesn't load within 8 s,
+  the case stays open as before ("no op note attachment").
+- The steps that open a case's Attachments page are now shared by the run and Close Unclosed
+  Cases. Closing from the Op Notes page waits for that page to go, as it does from Attachments.
+- **Tests:** the made-up SIS page now has the department list and an Op Notes form, and the
+  end-to-end test covers:
+  - a signed note (closed);
+  - an unsigned note (left open);
+  - an empty list (left open);
+  - a note signed later (Close Unclosed Cases closes it);
+  - no Physician section (left open);
+  - never using the hidden copy of the list.
+  Both page scripts were also checked against real SIS, read-only.
+
+## New scans since Check Files are counted in full, in patients
+2026-12-16 · `f48644c`
 
 - **Found in the log of a real Records run.** While new scans arrived after Check Files, the
   log said every minute "New scans in the folder since Check Files (2 new file(s))", then 3,

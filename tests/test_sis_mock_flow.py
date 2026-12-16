@@ -30,9 +30,10 @@ def scan(name):
     open(p, "wb").write(b"%PDF-1.4\n%made-up test file\n")
     return p
 
-def case(date, times=True, error=None, signed=False, rows=None, canceled=False):
-    return {"date": date, "times": times, "error": error, "signed": signed, "canceled": canceled,
-            "rows": rows if rows is not None else [{"type": "Signed Op Note", "file": "op_note"}]}
+def case(date, times=True, error=None, signed=False, rows=None, canceled=False, **more):
+    return dict({"date": date, "times": times, "error": error, "signed": signed, "canceled": canceled,
+                 "rows": rows if rows is not None else [{"type": "Signed Op Note", "file": "op_note"}]},
+                **more)
 
 def load(d, patients):
     url = "file:///" + os.path.join(HERE, "sis_mock.html").replace("\\", "/") + "#" + \
@@ -125,7 +126,8 @@ try:
     check("…and the case is on the Close Unclosed Cases list",
           [(e["mrn"], e["date"]) for e in u._load_unclosed()] == [("70004", "11/20/2099")])
 
-    # 5. No Signed Op Note attached: uploaded, not closed, listed for Close Unclosed Cases.
+    # 5. No Signed Op Note attached and Physician → Op Notes empty: uploaded, not
+    #    closed, listed for Close Unclosed Cases.
     load(d, [{"name": "TESTER, EVA", "mrn": "70005", "dob": "09/10/1975",
               "cases": [case("11/21/2099", rows=[])]}])
     u = make()
@@ -134,15 +136,66 @@ try:
     ev = events(d)
     check("no op note attachment: uploaded, case not closed, sign never clicked",
           r is True and not any(e.startswith("sign-click") for e in ev))
-    check("…listed as 'no op note attachment'",
-          ("70005", "no op note attachment") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
+    check("…Physician → Op Notes was looked at (the shown list, never SIS's hidden copy)",
+          "opnotes 11/21/2099" in ev and "WRONG-copy-click" not in ev)
+    check("…listed as 'no signed op note yet'",
+          ("70005", "no signed op note yet") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
 
     # 6. Close Unclosed Cases on that patient once the op note is in SIS: it closes.
     d.execute_script("current.cases[0].rows.push({type: 'Signed Op Note', file: 'op'});")
     u = make()
-    check("Close Unclosed Cases closes it (opened by MRN, case by date)", u._close_one_case("70005", "11/21/2099"))
+    check("Close Unclosed Cases closes it once a Signed Op Note is attached (opened by MRN, case by date)",
+          u._close_one_case("70005", "11/21/2099", check_op_note=True))
     u._forget_unclosed("70005", "11/21/2099")
     check("…and it leaves the list", "70005" not in [e["mrn"] for e in u._load_unclosed()])
+
+    # 6b. The op note is in SIS itself (Physician → Op Notes), signed, and no op note
+    #     attachment: the run closes the case. Physician starts collapsed and is opened.
+    load(d, [{"name": "TESTER, OLA", "mrn": "70012", "dob": "02/03/1971",
+              "cases": [case("11/22/2099", rows=[], opnotes=[{"signed": True}])]}])
+    u = make()
+    r = u.upload_patient_files("70012", scan("20991122_001.pdf"), scan("20991122_002.pdf"),
+                               scan("20991122_003.pdf"), date_of_service="11/22/2099")
+    ev = events(d)
+    check("signed op note in Physician → Op Notes: the case is closed",
+          r is True and "opnotes 11/22/2099" in ev and "signed 11/22/2099" in ev
+          and "WRONG-copy-click" not in ev)
+    check("…not on the unclosed list, and the log says why it closed",
+          "70012" not in [e["mrn"] for e in u._load_unclosed()]
+          and any("op note is signed in SIS" in l for l in u.logs))
+
+    # 6c. An op note there that isn't signed: not closed.
+    load(d, [{"name": "TESTER, PIA", "mrn": "70013", "dob": "02/03/1972",
+              "cases": [case("11/23/2099", rows=[], opnotes=[{"signed": False}], physOpen=True)]}])
+    u = make()
+    r = u.upload_patient_files("70013", scan("20991123_001.pdf"), scan("20991123_002.pdf"),
+                               scan("20991123_003.pdf"), date_of_service="11/23/2099")
+    ev = events(d)
+    check("an unsigned op note in Physician → Op Notes: not closed, sign never clicked",
+          r is True and "opnotes 11/23/2099" in ev and not any(e.startswith("sign-click") for e in ev)
+          and ("70013", "no signed op note yet") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
+
+    # 6d. Close Unclosed Cases on it: still unsigned → left open; signed later → closed.
+    u = make()
+    check("Close Unclosed Cases: op note still unsigned → left open, sign never clicked",
+          u._close_one_case("70013", "11/23/2099", check_op_note=True) is False
+          and not any(e.startswith("sign-click") for e in events(d)))
+    d.execute_script("current.cases[0].opnotes[0].signed = true;")
+    u = make()
+    check("…signed in SIS since: Close Unclosed Cases closes it",
+          u._close_one_case("70013", "11/23/2099", check_op_note=True)
+          and "signed 11/23/2099" in events(d))
+
+    # 6e. A case page with no Physician section: can't tell → never closed.
+    load(d, [{"name": "TESTER, QUY", "mrn": "70014", "dob": "02/03/1973",
+              "cases": [case("11/24/2099", rows=[], noPhysician=True)]}])
+    u = make()
+    r = u.upload_patient_files("70014", scan("20991124_001.pdf"), scan("20991124_002.pdf"),
+                               scan("20991124_003.pdf"), date_of_service="11/24/2099")
+    ev = events(d)
+    check("no Physician section: not closed, kept as 'no op note attachment'",
+          r is True and not any(e.startswith("sign-click") for e in ev)
+          and ("70014", "no op note attachment") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
 
     # 7. A name search that fits two patients: nobody is opened.
     load(d, [{"name": "SMITH, JOHN", "mrn": "70006", "dob": "01/01/1960", "cases": [case("11/22/2099")]},

@@ -138,18 +138,24 @@ u._ui = lambda f, *a, **k: boxes.append(a)
 u._log_banner = lambda text: u.logs.append(text)
 u._stop_if_browser_gone = lambda: False
 u._set_processing_state = lambda active: None
-u._close_one_case = lambda mrn, date: mrn == "70001"
+asked_op_note = {}
+def close_one(mrn, date, check_op_note=False):
+    asked_op_note[mrn] = check_op_note
+    return mrn == "70001"
+u._close_one_case = close_one
 u._close_cases_worker(u._load_unclosed())
 left = [e["mrn"] for e in make()._load_unclosed()]
 check("closed case leaves the list, the one that failed stays", left == ["70005"])
 check("summary says what happened", any("Closed 1 of 2" in str(b) for b in boxes) and u.processing is False)
+check("a case left open for its op note is checked for one first; one that failed with an error isn't",
+      asked_op_note == {"70001": True, "70005": False})
 u = make(); u.processing = True
 u._ui = lambda f, *a, **k: None
 u._log_banner = lambda text: None
 u._stop_if_browser_gone = lambda: False
 u._set_processing_state = lambda active: None
 tried = []
-def one(mrn, date):
+def one(mrn, date, check_op_note=False):
     tried.append(mrn); u.processing = False      # Stop clicked during the first case
     return False
 u._close_one_case = one

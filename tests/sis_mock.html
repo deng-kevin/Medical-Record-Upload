@@ -15,7 +15,10 @@
 <div id="patient"></div>
 <script>
 // AngularJS stand-in: angular.element(el).triggerHandler('click') clicks it.
-window.angular = { element: function (el) { return { triggerHandler: function () { el.click(); } }; } };
+// angular.element(el).isolateScope() gives the made-up model set on el.__scope.
+window.angular = { element: function (el) { return {
+  triggerHandler: function () { el.click(); },
+  isolateScope: function () { return el.__scope; }, scope: function () { return el.__scope; } }; } };
 var cfg = JSON.parse(decodeURIComponent(location.hash.slice(1) || "{}"));
 var patients = cfg.patients || [];
 var LAG = cfg.lag || 250;                 // ms SIS takes to answer
@@ -85,14 +88,60 @@ function rowsHtml(c) {
   }).join("");
 }
 
+// The case's department list beside its pages, as in SIS: Documents → Attachments and
+// Physician → Orders / Op Notes / H & P. Physician starts collapsed unless physOpen.
+// SIS also has a hidden copy of the list; its links must never be the ones used.
+function deptPanel(name, forms, open, copy) {
+  return '<div class="panel panel-default" ng-repeat="panel in taskPanelCtrl.panelList">'
+    + '<div class="panel-heading"><h4 class="panel-title"><a class="accordion-toggle">'
+    + '<div class="outside_title" ng-click="taskPanelCtrl.getForms(panel,true,$event)" onclick="toggleDept(this)">'
+    + '<div class="moduleTitle"><div class="ng-binding">' + name + '</div></div></div></a></h4></div>'
+    + '<div class="panel-collapse collapse' + (open ? ' in' : '') + '" style="display:' + (open ? 'block' : 'none')
+    + '"><ul class="forms">' + forms.map(function (f, k) {
+        return '<li ng-repeat="form in panel.forms"><a id="tpp_formname_' + k + '_link" onclick="'
+          + (copy ? "events.push('WRONG-copy-click')" : f[1]) + '"><span class="form-name">' + f[0] + '</span></a></li>';
+      }).join("") + '</ul></div></div>';
+}
+function sidebarHtml(ci, copy) {
+  var c = current.cases[ci];
+  var html = deptPanel("DOCUMENTS", [["Attachments", "showAttachments(" + ci + ")"]], !c.physOpen, copy);
+  if (!c.noPhysician)
+    html += deptPanel("PHYSICIAN", [["Orders", "events.push('orders')"], ["Op Notes", "showOpNotes(" + ci + ")"],
+                                    ["H &amp; P", "events.push('hp')"]], !!c.physOpen, copy);
+  return '<div class="sidebar"' + (copy ? ' style="display:none"' : '') + '>' + html + '</div>';
+}
+function toggleDept(el) {
+  var body = el.closest(".panel").querySelector(".panel-collapse");
+  var open = body.style.display !== "none";
+  body.style.display = open ? "none" : "block";
+  body.className = "panel-collapse collapse" + (open ? "" : " in");
+}
+function caseView(ci, content) {
+  document.getElementById("view").innerHTML =
+    sidebarHtml(ci, true) + sidebarHtml(ci, false) + '<div id="content">' + content + '</div>';
+}
+
 function showAttachments(ci) {
   var c = current.cases[ci];
   events.push("attachments " + c.date);
   document.getElementById("view").innerHTML = "";
   setTimeout(function () {
-    document.getElementById("view").innerHTML =
-      '<button onclick="openModal(' + ci + ')">Add Attachment</button>'
-      + '<table id="att">' + rowsHtml(c) + '</table>';
+    caseView(ci, '<button onclick="openModal(' + ci + ')">Add Attachment</button>'
+      + '<table id="att">' + rowsHtml(c) + '</table>');
+  }, LAG);
+}
+
+// Physician → Op Notes: the case's op notes (opnotes: [{signed: true/false}]), each
+// signed one with signedBy set. The list arrives a moment after the form opens.
+function showOpNotes(ci) {
+  var c = current.cases[ci];
+  events.push("opnotes " + c.date);
+  caseView(ci, '<op-notes><button id="opn_addnew_btn">Add New Op Note</button></op-notes>');
+  var el = document.querySelector("op-notes");
+  el.__scope = { opNotesCtrl: {} };
+  setTimeout(function () {
+    el.__scope = { opNotesCtrl: { opNoteslistForCase: (c.opnotes || []).map(function (n, k) {
+      return { opNoteId: k + 1, signedBy: n.signed ? 7 : null }; }) } };
   }, LAG);
 }
 

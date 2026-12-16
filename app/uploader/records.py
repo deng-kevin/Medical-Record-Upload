@@ -68,47 +68,7 @@ class RecordsMixin:
                 self.log(
                     f"    Step 4: No printed Date of Service — opening the most recent case {target_date}"
                 )
-            panel_body = matched_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
-            is_collapsed = (
-                bool(matched_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
-                or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
-            )
-            if is_collapsed:
-                self.log(f"    Step 4: Expanding collapsed case panel...")
-                toggle = matched_panel.find_element(By.CSS_SELECTOR, "a.accordion-toggle")
-                self.driver.execute_script("arguments[0].click();", toggle)
-                # Wait until this panel's Attachments button is showing (was a fixed 1 s).
-                att_xpath = ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
-                def _panel_open(_d):
-                    return any(el.is_displayed()
-                               for el in matched_panel.find_elements(By.XPATH, att_xpath))
-                try:
-                    WebDriverWait(self.driver, 3, poll_frequency=0.1,
-                                  ignored_exceptions=(StaleElementReferenceException,)
-                                  ).until(_panel_open)
-                    time.sleep(0.2)   # let the open animation finish
-                except TimeoutException:
-                    time.sleep(0.5)
-            attachments_btn = matched_panel.find_element(
-                By.XPATH, ".//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']"
-            )
-            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", attachments_btn)
-            self.driver.execute_script("arguments[0].click();", attachments_btn)
-
-            # Wait for the Attachments page itself (its Add Attachment button) or the
-            # Un-Sign button, whichever shows first — instead of a fixed 1 s pause.
-            def _attachments_page_ready(d):
-                for el in (d.find_elements(By.ID, "router_unsigndep_btn")
-                           + d.find_elements(By.XPATH, "//button[contains(text(), 'Add Attachment')]")):
-                    if el.is_displayed():
-                        return True
-                return False
-            try:
-                WebDriverWait(self.driver, 10, poll_frequency=0.1,
-                              ignored_exceptions=(StaleElementReferenceException,)
-                              ).until(_attachments_page_ready)
-            except TimeoutException:
-                pass   # the upload step below waits for Add Attachment again
+            self._open_case_attachments(matched_panel)
 
             # Step 4b: Click "Un-Sign Department" if present. The page is loaded now,
             # so a short look is enough (on a live run the button showed 0.13 s
@@ -183,8 +143,18 @@ class RecordsMixin:
                 if found:
                     self.log(f"    Files found: {', '.join(sorted(found))}")
 
+                # Only the op note attachment missing: the op note may be in SIS itself,
+                # under Physician → Op Notes. A signed one there counts.
+                op_note = None
+                if not is_complete and set(missing) == {"Signed Op Note"}:
+                    op_note = self._physician_op_note_signed()
+                    if op_note:
+                        is_complete = True
+
                 if is_complete:
-                    self.log(f"    ✓ All required file types present — attempting to close case")
+                    self.log("    ✓ Other required files present and the op note is signed in SIS — "
+                             "attempting to close case" if op_note else
+                             "    ✓ All required file types present — attempting to close case")
                     if self.sign_department(wait, mrn, target_date=target_date):
                         self._forget_unclosed(mrn, target_date)
                     else:
@@ -210,9 +180,11 @@ class RecordsMixin:
                     )
                     self._incomplete_profiles.append((mrn, os.path.basename(demo_file), missing))
                     if set(missing) == {"Signed Op Note"}:
-                        # The op note may be in SIS's physician section, not an attachment:
-                        # Close Unclosed Cases can close it once that is checked.
-                        self._note_unclosed(mrn, target_date, demo_file, "no op note attachment")
+                        # Close Unclosed Cases checks again later (the op note may be
+                        # signed by then) and closes it if it is.
+                        self._note_unclosed(mrn, target_date, demo_file,
+                                            "no signed op note yet" if op_note is False
+                                            else "no op note attachment")
 
             return True
 

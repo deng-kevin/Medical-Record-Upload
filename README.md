@@ -113,12 +113,16 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 
 - **Mode:** Records or Pathology.
 - **Auto-close case after upload** (Records): signs the case once all required files are attached
-  (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note).
+  (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note). When the only
+  missing file is the Signed Op Note, the program opens the case's **Physician → Op Notes** in
+  SIS: if an op note there is signed ("Signed By:"), that counts and the case is closed. An empty
+  list or an unsigned note leaves the case open, and so does a page it can't read.
 - **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
-  closing failed with an error, or because the only missing file was the Signed Op Note (it may
-  be in SIS's physician section instead). It opens a checklist, all ticked. Untick any case that
-  should stay open, then **Close ticked cases**. Each case is opened by MRN and closed with the
-  same rules as a run: Override only when all phase times are filled, and a case with unsigned
+  closing failed with an error, or because no signed op note was found. It opens a checklist,
+  all ticked. Untick any case that should stay open, then **Close ticked cases**. A case left
+  open for its op note is checked again first (a Signed Op Note attachment, or a signed note in
+  Physician → Op Notes) and stays in the list if there is still none. Each case is opened by
+  MRN and closed with the same rules as a run: Override only when all phase times are filled, and a case with unsigned
   Specimen Results stays open. Closed cases leave the list, and so does a case a later run
   closes. The list holds every case any run or session left open, oldest first, and grows run
   after run. It is kept in `app/data/unclosed_cases.json`, apart from the upload history, so it
