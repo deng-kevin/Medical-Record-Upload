@@ -44,6 +44,10 @@ class OcrMixin:
     _structured_collected = _PerThread()
     _collected_ranked = _PerThread()
     _structured_report_date = _PerThread()
+    # The mode a reading thread works in, set by the thread itself, so it never
+    # asks the window (a Tk call from a reading thread waits for the window's
+    # thread, and after the window is closed it would wait forever).
+    _scan_mode = _PerThread()
 
     def extract_mrn_from_pdf(self, pdf_path):
         """Read the MRN that sits next to an MRN label. Returns None rather than a guess."""
@@ -411,10 +415,12 @@ class OcrMixin:
     def _story(self, pdf_path):
         stories = self.__dict__.setdefault("_ocr_stories", {})
         if pdf_path not in stories:
-            try:
-                mode = self.mode.get()
-            except Exception:
-                mode = ""
+            mode = self._scan_mode
+            if not mode:
+                try:
+                    mode = self.mode.get()
+                except Exception:
+                    mode = ""
             stories[pdf_path] = {"file": os.path.basename(pdf_path), "mode": mode,
                                  "read": None, "read_date": None, "current": None,
                                  "evidence": [], "steps": [], "final": None,

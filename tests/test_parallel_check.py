@@ -75,12 +75,20 @@ if os.environ.get("PARALLEL_CLOSE_CHILD"):
     for n in names:
         REPORTS[n] = (REPORTS[n][0], REPORTS[n][1], 1.0)
     u = make(workers=1)
+    # A real Tk variable, as in the program: a reading thread that asks it for
+    # the mode waits for the window's thread, and after closing it would wait
+    # forever (the program never ended). Fakes don't show that.
+    # The window's event loop runs, and the window is closed from inside it,
+    # as when the X is clicked.
+    import tkinter as tk
+    root = tk.Tk(); root.withdraw()
+    u.mode = tk.StringVar(root, "Pathology")
     u._save_settings = lambda: None
     u.driver = None
-    u.root = types.SimpleNamespace(destroy=lambda: None)
-    threading.Thread(target=u._do_check_files, daemon=True).start()
-    time.sleep(0.4)
-    u._on_close()
+    u.root = root
+    root.after(0, lambda: threading.Thread(target=u._do_check_files, daemon=True).start())
+    root.after(400, u._on_close)
+    root.mainloop()
     sys.exit(0)      # as after the window closes: the program should end now
 
 u = make()

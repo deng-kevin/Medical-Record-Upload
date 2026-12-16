@@ -4,8 +4,34 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The new day's folder opens by itself
+## Scans are read while you sign in, and closing never leaves the program running
 2026-12-16
+
+- **New: reading starts before you click.** Reading the scans is the slow part of Check Files
+  (about 100 s for 30 Pathology scans). Now, as soon as the program opens with a folder, or you
+  pick a folder or switch mode, it reads the scans in the background, three at a time, while you
+  sign in to SIS. When you click Start (or Check Files), the scans already read are taken as they
+  are, and only the rest are read. On the 30 scans in the current folder, all 30 background
+  readings were identical to a fresh read, and the OCR debug report and replay records kept them
+  all. The log says when it starts and how many it read.
+  - A reading is reused only for the same file (size and time unchanged), mode and Tesseract.
+    Scans already uploaded are skipped.
+  - When Check Files starts, the background reading takes no new scans. A scan it is reading at
+    that moment is finished and used, not read twice.
+  - No background reading during a run, or when Tesseract can't be found.
+- **Fixed: closing the window during Check Files could leave the program running, unseen,
+  forever.** A reading thread asked the window for the mode (Records or Pathology). After the
+  window closed, that question waited forever, and Python waits for reading threads before it
+  ends. Started with the shortcut (no console), the program then stayed in memory with no window.
+  Reading threads now get the mode handed to them and never ask the window.
+  - The close test now uses a real window and a real Tk variable. It fails on the old code (the
+    program never ended) and ends in 1.6 s now. The fake objects in the old test had hidden this.
+  - Closing during the background reading also drops its queue, so the program ends in about 2
+    seconds instead of after every remaining scan.
+- New test `test_preread.py`, including closing during the background reading.
+
+## The new day's folder opens by itself
+2026-12-16 · `229d757`
 
 - **New:** each day's scans arrive as a new folder beside the last one, so you had to click
   Browse and find it every day. Now, when the program opens and the last folder is **all

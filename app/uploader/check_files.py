@@ -14,6 +14,7 @@ class CheckFilesMixin:
         if not self._reading_tools_ready():
             self._start_after_check = False
             return
+        self._stop_preread()
         if self.mode.get() == "Records":
             count = len([f for f in os.listdir(self.batch_folder) if f.lower().endswith(".pdf")])
             if count % 3:
@@ -242,14 +243,23 @@ class CheckFilesMixin:
         return max(1, min(3, (os.cpu_count() or 2) - 1))
 
     def _scan_one(self, mode, full_path):
-        """Read one scan. Runs on a reading thread, beside others. Its log lines
-        are held and handed back, so the log shows each file in one piece.
-        Returns None when Check Files was stopped before this file began."""
+        """Read one scan, or take its reading from the background pre-read.
+        Runs on a reading thread, beside others. Returns None when Check Files
+        was stopped before this file began."""
+        if self._check_stop:
+            return None
+        got = self._take_preread(mode, full_path)
+        if got is not None:
+            return got
+        return self._read_scan(mode, full_path)
+
+    def _read_scan(self, mode, full_path):
+        """OCR one scan. Its log lines are held and handed back, so the log
+        shows each file in one piece."""
         hold = self._held_log()
         hold.lines = []
+        self._scan_mode = mode
         try:
-            if self._check_stop:
-                return None
             if mode == "Records":
                 result = self.extract_mrn_from_pdf(full_path)
                 # Date read right after the OCR, whether the MRN was found or not
@@ -265,6 +275,109 @@ class CheckFilesMixin:
                     "raw": self._last_ocr_text_raw, "lines": hold.lines}
         finally:
             hold.lines = None
+
+    # ------------------------------------------------------------------ #
+    #  Background pre-read: the scans are read while you sign in to SIS   #
+    # ------------------------------------------------------------------ #
+
+    def _scan_key(self, mode, path):
+        """A reading is reused only for the same file (size and time unchanged),
+        mode and Tesseract."""
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return (mode, path, st.st_size, int(st.st_mtime), self.__dict__.get("_tesseract_cmd"))
+
+    def _start_preread(self):
+        """Main thread: read the folder's scans in the background, as many at a
+        time as Check Files (one core stays free for the window and Chrome).
+        Check Files then takes these readings instead of reading again. Starting
+        again (another folder or mode) drops what the last one had not begun."""
+        self._preread_gen = self.__dict__.get("_preread_gen", 0) + 1
+        if (not self.batch_folder or self.__dict__.get("_run_active")
+                or self.__dict__.get("_checking")):
+            return
+        tess = self._find_tesseract()
+        if not tess:
+            return
+        self._tesseract_cmd = tess
+        mode, folder, gen = self.mode.get(), self.batch_folder, self._preread_gen
+        pdfs = self._pdfs_in(folder)
+        done = getattr(self, "_processed_files", None) or set()
+        todo = [os.path.join(folder, f) for f in (pdfs[::3] if mode == "Records" else pdfs)]
+        todo = [p for p in todo if p not in done
+                and self._scan_key(mode, p) not in self.__dict__.get("_preread", {})]
+        if not todo:
+            return
+        cache = self.__dict__.setdefault("_preread", {})
+        busy = self.__dict__.setdefault("_preread_busy", {})
+
+        def work(path):
+            if self._preread_gen != gen:
+                return 0
+            key = self._scan_key(mode, path)
+            event = busy[path] = threading.Event()
+            try:
+                if self._preread_gen != gen:
+                    return 0
+                got = self._read_scan(mode, path)
+                got["keep"] = {"story": self.__dict__.get("_ocr_stories", {}).get(path),
+                               "tape": self.__dict__.get("_ocr_tapes", {}).get(path),
+                               "read": self.__dict__.get("_ocr_reads", {}).get(path)}
+                cache[key] = got
+                return 1
+            except Exception:
+                return 0
+            finally:
+                event.set()
+                busy.pop(path, None)
+
+        def run():
+            from concurrent.futures import ThreadPoolExecutor
+            self.log(f"Reading the {len(todo)} scan(s) in the background while you sign in, "
+                     "so Check Files will be quicker.")
+            with ThreadPoolExecutor(max_workers=self._ocr_workers()) as pool:
+                read = sum(pool.map(work, todo))
+            if read and self._preread_gen == gen:
+                self.log(f"{read} scan(s) read in the background. Check Files will use them.")
+        threading.Thread(target=run, daemon=True).start()
+
+    def _schedule_preread(self, delay=1500):
+        """Start the pre-read shortly (after the folder or mode changed, or at
+        startup once Poppler is being set up). Several changes in a row start it once."""
+        pending = self.__dict__.get("_preread_after")
+        if pending is not None:
+            try:
+                self.root.after_cancel(pending)
+            except Exception:
+                pass
+        self._preread_gen = self.__dict__.get("_preread_gen", 0) + 1   # drop the old folder's work now
+        def go():
+            self._preread_after = None
+            self._start_preread()
+        self._preread_after = self.root.after(delay, go)
+
+    def _stop_preread(self):
+        """Check Files or a run begins: the pre-read takes no new files (a file
+        it is reading now is finished and used)."""
+        self._preread_gen = self.__dict__.get("_preread_gen", 0) + 1
+
+    def _take_preread(self, mode, path):
+        """The background reading of this scan, if there is one (waits for a
+        reading still in progress). It is used once."""
+        event = self.__dict__.get("_preread_busy", {}).get(path)
+        if event is not None:
+            event.wait(120)
+        got = self.__dict__.get("_preread", {}).pop(self._scan_key(mode, path), None)
+        if got is None:
+            return None
+        keep = got.pop("keep", {})
+        for store, value in (("_ocr_stories", keep.get("story")), ("_ocr_tapes", keep.get("tape")),
+                             ("_ocr_reads", keep.get("read"))):
+            if value is not None:
+                self.__dict__.setdefault(store, {})[path] = value
+        return got
 
     def _end_check_stopped(self):
         self.log("  — Check Files stopped by user")

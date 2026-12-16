@@ -666,6 +666,7 @@ class GuiMixin:
         else:
             self.log(f"Last batch folder reopened: {folder} ({len(pdf_files)} PDF files)")
         self._update_files_label()
+        self._schedule_preread()
     
     def _update_mode_ui(self):
         """Show the auto-close checkbox only in Records mode; hide it in Pathology.
@@ -674,6 +675,8 @@ class GuiMixin:
         if self.check_files_complete and checked and checked[0] != self.mode.get():
             self.check_files_complete = False
             self.check_status_label.config(text="Pre-scan: not run (mode changed)", foreground="gray")
+        if self.batch_folder:
+            self._schedule_preread()          # read this folder again for the new mode
         if self.mode.get() == "Pathology":
             self.auto_close_chk.pack_forget()
             self.auto_close_case.set(False)

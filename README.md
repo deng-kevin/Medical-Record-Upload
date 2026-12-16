@@ -68,7 +68,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 4. **Click Check Files** (or go straight to Start Processing, which runs Check Files first when
    it hasn't been run for this folder and mode). This does two things before anything is uploaded:
    - It reads every scan, three at a time, so this part takes less than half as long as
-     before. The log still lists the files one by one, in folder order. If a name, MRN or date
+     before. Most of this is already done by the time you click: as soon as the program opens
+     (or you pick a folder or mode), it reads the scans in the background while you sign in to
+     SIS, and Check Files uses those readings. The log still lists the files one by one, in folder order. If a name, MRN or date
      can't be read, it asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. If a patient can't be
      found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you

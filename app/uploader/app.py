@@ -187,6 +187,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         # Check Files' reading threads keep the program alive until they are
         # done: stop them so the scans still queued are not read after closing.
         self._check_stop = True
+        self._stop_preread()        # the same for the background pre-read
         self._save_settings()
         try:
             if getattr(self, '_hook_handle', None):
@@ -285,6 +286,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             return
         if not self._reading_tools_ready():
             return
+        self._stop_preread()
         self.processing = True
         self._stop_reason = ""
         if not self.check_files_complete:
