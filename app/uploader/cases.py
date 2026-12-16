@@ -358,6 +358,12 @@ class CasesMixin:
                              "not closing it (close it in SIS)")
                     return False
 
+            # Already closed (by hand in SIS, or by an earlier attempt): the sign icon
+            # is a sign/un-sign toggle, so clicking it now could reopen the case.
+            if case_root is not None and self._case_shows_signed(case_root, target_date):
+                self.log(f"    ✓ The {target_date} case already reads 'Case Signed' — not clicking the sign icon")
+                return True
+
             # Whether all 3 phases have Start+End times (decides whether Override is
             # allowed), read on this case after it is expanded.
             has_all_times = self._check_all_phase_times(case_root)

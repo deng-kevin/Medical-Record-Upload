@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The results window offers Close Unclosed Cases
+## A case that already reads "Case Signed" is never clicked again
 2026-12-16
+
+- **Fixed (safety):** the sign icon is a sign/un-sign toggle. Closing a case clicked it without
+  checking whether the case was already closed. With Close Unclosed Cases that became likely:
+  a case in the list may have been closed by hand in SIS meanwhile. Clicking it then could open
+  the un-sign prompt, and the next step clicks Yes, reopening a closed case.
+- Now, before clicking, the program reads the case's own block. If it says "Case Signed", the
+  case counts as closed (it leaves the list) and the icon isn't touched. This applies to runs
+  too.
+- New check in `test_sign.py`. The normal sign still clicks through and confirms "Case Signed"
+  afterwards.
+
+## The results window offers Close Unclosed Cases
+2026-12-16 · `6d7a34b`
 
 - When a Records run leaves cases open, its results window lists them ("Case not closed",
   "Incomplete profile"). It now also has a **Close Unclosed Cases (N)…** button, which closes the

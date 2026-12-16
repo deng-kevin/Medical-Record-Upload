@@ -99,6 +99,16 @@ r = u.sign_department(None, "00000", target_date="11/18/2026")
 check("dated case not found again: not closed, no sign icon clicked",
       r is False and u.driver.t_icon is None and any("could not be found again" in l for l in u.logs))
 
+# A case that already reads "Case Signed" is left alone: the icon would toggle it open.
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+u.logs = []; u.log = u.logs.append
+u.driver = Page("normal")
+u._find_panel_by_date = lambda d, closest_fallback=False: El(u.driver, "panel")
+u._case_shows_signed = lambda root, date: True
+r = u.sign_department(None, "00000", target_date="11/18/2026")
+check("case already signed: counted as closed, sign icon never clicked",
+      r is True and u.driver.t_icon is None and any("already reads 'Case Signed'" in l for l in u.logs))
+
 # Override is decided by this case's own phase times, not another case's on the page.
 class Cell:
     def __init__(self, filled): self.filled = filled
