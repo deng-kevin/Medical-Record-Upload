@@ -320,6 +320,18 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.check_btn['state'] = 'normal'
         self._paint_run_buttons()
         self._keep_awake()
+        self._lock_mode()
+
+    def _lock_mode(self):
+        """Records / Pathology can't be switched while a run or Check Files is going:
+        the input boxes and the upload history would follow the new mode while
+        the scans were read and uploaded in the old one."""
+        busy = bool(self.__dict__.get("_run_active") or self.__dict__.get("_checking"))
+        for radio in self.__dict__.get("_mode_radios", []):
+            try:
+                radio.state(["disabled"] if busy else ["!disabled"])
+            except Exception:
+                pass
 
     def _keep_awake(self):
         """While a run or Check Files is going, Windows doesn't go to sleep (a long
@@ -349,6 +361,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
         self._paint_run_buttons()
         self._keep_awake()
+        self._lock_mode()
 
     def start_processing(self):
         if getattr(self, "_run_active", False) or getattr(self, "_checking", False):

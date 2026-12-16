@@ -82,8 +82,13 @@ class GuiMixin:
         mode_frame = ttk.Frame(options_frame)
         mode_frame.grid(row=0, column=0, columnspan=3, sticky=tk.W, pady=2)
         ttk.Label(mode_frame, text="Mode:").pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Radiobutton(mode_frame, text="Records", variable=self.mode, value="Records").pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Radiobutton(mode_frame, text="Pathology", variable=self.mode, value="Pathology").pack(side=tk.LEFT)
+        # Locked while a run or Check Files is going (_lock_mode): the mode decides
+        # which input box comes up and what is recorded for each upload.
+        self._mode_radios = [
+            ttk.Radiobutton(mode_frame, text="Records", variable=self.mode, value="Records"),
+            ttk.Radiobutton(mode_frame, text="Pathology", variable=self.mode, value="Pathology")]
+        self._mode_radios[0].pack(side=tk.LEFT, padx=(0, 10))
+        self._mode_radios[1].pack(side=tk.LEFT)
 
         # Auto-close case checkbox
         auto_close_frame = ttk.Frame(options_frame)

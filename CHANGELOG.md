@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Opening the Past cases section waits only until it is open
+## Records / Pathology can't be switched during a run or Check Files
 2026-12-16
+
+- **Fixed:** the mode buttons stayed clickable while a run or Check Files was going. The folder
+  was already fixed when a run started, but the mode wasn't. Switching it partway brought up the
+  other mode's input box (a name / DOB box for a Records scan, or the other way round). It also
+  recorded the wrong mode in the upload history and replay records.
+- Now both buttons are locked while a run or Check Files is going, and unlocked when it ends.
+- Checked with a real button: a locked click doesn't change the mode. New checks in
+  `test_keep_awake.py`.
+
+## Opening the Past cases section waits only until it is open
+2026-12-16 · `855b008`
 
 - On a patient page whose Past cases section is closed, the program opens it before looking
   for the case, then always waited 0.5 s. This can happen for every patient, in both modes.

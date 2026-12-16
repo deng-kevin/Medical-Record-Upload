@@ -32,4 +32,20 @@ u._set_processing_state(False)
 check("run ends: sleep allowed again", calls[-1] == NORMAL)
 u._set_checking_state(True); u._set_processing_state(True); u._set_checking_state(False)
 check("run still going after Check Files' state clears: stays awake", calls[-1] == AWAKE)
+
+# The mode can't be switched while a run or Check Files is going.
+class Radio:
+    def __init__(self): self.flags = set()
+    def state(self, spec):
+        for f in spec:
+            self.flags.discard("disabled") if f.startswith("!") else self.flags.add(f)
+u._mode_radios = [Radio(), Radio()]
+u._set_processing_state(False); u._set_checking_state(False)
+check("idle: mode buttons enabled", all("disabled" not in r.flags for r in u._mode_radios))
+u._set_checking_state(True)
+check("Check Files: mode buttons locked", all("disabled" in r.flags for r in u._mode_radios))
+u._set_processing_state(True); u._set_checking_state(False)
+check("run after Check Files: still locked", all("disabled" in r.flags for r in u._mode_radios))
+u._set_processing_state(False)
+check("run over: unlocked", all("disabled" not in r.flags for r in u._mode_radios))
 print("\nALL PASS" if ok else "\nSOME FAILED")
