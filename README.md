@@ -49,7 +49,8 @@ in your Videos or Documents folder), then follow Setup below. The zip has the pr
 ## Using it
 
 1. **Start the program:** double-click the **Medical Records Uploader** shortcut (or its taskbar
-   pin). The program window opens, and Chrome opens on SIS. `launch.vbs` still works as a backup.
+   pin). The program window opens, and Chrome opens on SIS. If the shortcut is missing, run
+   `Setup/make_shortcut.bat` again; `app/launch.bat` also starts the program.
    If the program can't start, a message box says why, and the details are saved to
    `app/data/logs/startup_error.txt`.
 2. **In Chrome:** sign in to SIS if asked, and switch to Nursing.
@@ -119,7 +120,6 @@ Folded away by default, since they rarely change:
 | Path | What it is | In git? |
 |---|---|---|
 | `Medical Records Uploader.lnk` | The shortcut that starts the program (made by `Setup/make_shortcut.bat`) | **no** (paths are for this computer) |
-| `launch.vbs` | Backup way to start the program (VBScript is being phased out of Windows) | yes |
 | `app/medical_records_uploader.py` | Starts the program (the one file every launcher runs) | yes |
 | `app/uploader/` | The program's code, in parts (see For developers) | yes |
 | `app/site.example.json` | The format of `site.json`, with made-up values | yes |

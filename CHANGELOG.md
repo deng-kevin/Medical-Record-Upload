@@ -4,8 +4,15 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Changelog: new commit IDs after the history rewrite
+## Remove launch.vbs: the shortcut replaces it
 2026-12-15
+
+- **`launch.vbs` is gone.** The **Medical Records Uploader** shortcut does the same job and starts
+  the right Python, and VBScript is being phased out of Windows anyway. If the shortcut goes
+  missing, run `Setup/make_shortcut.bat` again; `app/launch.bat` also still starts the program.
+
+## Changelog: new commit IDs after the history rewrite
+2026-12-15 · `c2703e1`
 
 - **Older versions on GitHub no longer contain this center's details.** Every past commit was
   rewritten so the SIS web address, the ordering physicians' names, the street address and the
