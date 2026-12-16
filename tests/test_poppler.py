@@ -104,6 +104,12 @@ check("the OCR replay record is the same as before (no Poppler folder in it)",
 v = U.__new__(U); seen.clear()
 v._pdf_pages("x.pdf", dpi=300)
 check("without a copy of its own: the PATH's Poppler, as before", seen == [{"dpi": 300}])
+seen.clear(); u._ocr_tape = {"pages": [], "ocr": []}
+u._pdf_pages("x.pdf", gray=True, dpi=300)
+check("Pathology pages are rendered straight to gray", seen and seen[0].get("grayscale") is True)
+check("…and the replay record is still the same (no gray in it)", u._ocr_tape["pages"][0]["kw"] == {"dpi": 300})
+seen.clear(); u._pdf_pages("x.pdf", dpi=300)
+check("Records pages stay in color", seen and "grayscale" not in seen[0])
 m.pdf2image.convert_from_path = real_convert
 
 # The real zip in Setup/: unpacks, starts, and turns a PDF page into a picture
@@ -119,6 +125,14 @@ if zips:
     Image.new("RGB", (850, 1100), "white").save(pdf, resolution=100)
     pages = m.pdf2image.convert_from_path(pdf, dpi=300, poppler_path=bin_dir)
     check("it renders a PDF page at 300 dpi", len(pages) == 1 and pages[0].size == (2550, 3300))
+    from PIL import ImageDraw
+    page = Image.new("L", (850, 1100), 255); d = ImageDraw.Draw(page)
+    for y in range(40, 1100, 30): d.text((40, y), "Collected 01/02/2026  DOB 03/04/1950", fill=y % 200)
+    gray_pdf = os.path.join(work, "gray.pdf"); page.save(gray_pdf, resolution=100)
+    a = m.pdf2image.convert_from_path(gray_pdf, dpi=300, poppler_path=bin_dir)[0].convert("L")
+    b = m.pdf2image.convert_from_path(gray_pdf, dpi=300, poppler_path=bin_dir, grayscale=True)[0]
+    check("a gray scan rendered straight to gray is pixel-for-pixel the color render made gray",
+          a.tobytes() == b.tobytes())
 else:
     print("SKIP no Poppler zip in Setup/")
 

@@ -94,9 +94,13 @@ class OcrMixin:
             tape["ocr"].append({"psm": psm, "size": list(image.size), "lines": lines})
         return lines
 
-    def _pdf_pages(self, pdf_path, **kw):
+    def _pdf_pages(self, pdf_path, gray=False, **kw):
         """pdf2image pages. Recorded (sizes only) for the OCR replay set; a replay
-        gets blank pages of the same sizes, so every crop comes out the same."""
+        gets blank pages of the same sizes, so every crop comes out the same.
+        gray: Poppler renders straight to gray, 25% faster. On gray scans that is
+        pixel-for-pixel what color -> convert("L") gives (12 of 12 real Pathology
+        scans); on a color page it can differ by a few grey levels, so Records
+        (facesheets, never checked here) keeps rendering in color."""
         replay = getattr(self, "_ocr_replay", None)
         if replay is not None:
             from PIL import Image
@@ -110,7 +114,10 @@ class OcrMixin:
         if ready is not None:
             ready.wait(300)           # the program's own Poppler is still being unpacked
         bin_dir = self.__dict__.get("_poppler_bin")
-        images = pdf2image.convert_from_path(pdf_path, **kw, **({"poppler_path": bin_dir} if bin_dir else {}))
+        extra = {"poppler_path": bin_dir} if bin_dir else {}
+        if gray:
+            extra["grayscale"] = True
+        images = pdf2image.convert_from_path(pdf_path, **kw, **extra)
         tape = getattr(self, "_ocr_tape", None)
         if tape is not None:
             tape["pages"].append({"kw": kw, "sizes": [list(i.size) for i in images]})
@@ -313,13 +320,13 @@ class OcrMixin:
             return False
         return True
 
-    def _read_pdf_lines(self, pdf_path, max_pages):
+    def _read_pdf_lines(self, pdf_path, max_pages, gray=False):
         """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback."""
         from PIL import ImageOps, ImageEnhance, ImageFilter
         # Read on the main thread (Check Files / Start) so reading threads don't touch the window
         pytesseract.pytesseract.tesseract_cmd = (self.__dict__.get("_tesseract_cmd")
                                                  or self.tesseract_entry.get())
-        images = self._pdf_pages(pdf_path, first_page=1, last_page=max_pages, dpi=300)
+        images = self._pdf_pages(pdf_path, gray=gray, first_page=1, last_page=max_pages, dpi=300)
         if not images:
             self._last_ocr_text = ""
             self._last_ocr_text_raw = ""
@@ -708,7 +715,7 @@ class OcrMixin:
         self._ocr_pdf_path = pdf_path
         self._ocr_begin(pdf_path)
         try:
-            lines = self._read_pdf_lines(pdf_path, max_pages=2)
+            lines = self._read_pdf_lines(pdf_path, max_pages=2, gray=True)
             if not lines:
                 return None, None, None
             chart, chart_ranked = _chart_id_from_lines(lines)
@@ -795,7 +802,7 @@ class OcrMixin:
         from PIL import ImageOps, ImageEnhance, ImageFilter
         from datetime import date as _date
         try:
-            images = self._pdf_pages(pdf_path, first_page=1, last_page=1, dpi=400)
+            images = self._pdf_pages(pdf_path, gray=True, first_page=1, last_page=1, dpi=400)
         except Exception:
             return None
         if not images:

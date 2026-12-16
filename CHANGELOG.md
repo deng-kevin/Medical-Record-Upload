@@ -4,8 +4,30 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records: a folder that isn't in threes is asked about before Check Files
+## Pathology scans are turned into pictures 25% faster
 2026-12-16
+
+- Where a scan's reading time goes (12 real Pathology scans, one at a time, 2.97 s each):
+  - the three patient-box column reads: 39%
+  - the full-page read: 36%
+  - turning the page into a picture: 17%
+  - whitening table lines: 3%
+- Poppler used to make a color picture, which the program then turned gray. Now Poppler makes
+  it gray straight away: 0.38 s instead of 0.51 s per page. On all 12 scans the result was
+  pixel-for-pixel the same, so what is read can't change. The 48 scans with known answers read
+  exactly as before (47 names and all 48 dates right). Together with the earlier faster table
+  lines, they took 64.7 s instead of 80.6 s.
+- **Records still renders in color.** On a color page, Poppler's gray differs from the
+  program's by up to 3 grey levels on about 10% of pixels. No Records scans are on this computer
+  to prove that changes nothing, so Records is left as it was.
+- Also measured, not done: reading the three column strips stacked as one picture saves 0.37 s
+  per scan, but Tesseract reads different words that way on all 12 scans. It would need its own
+  accuracy test first.
+- New checks in `test_poppler.py`. The 48 saved replays still read the same (the replay record
+  doesn't change).
+
+## Records: a folder that isn't in threes is asked about before Check Files
+2026-12-16 · `c93acb1`
 
 - Records needs 3 scans per patient, in order. A missing or extra scan shifts every patient
   after it, so their files would go to the wrong chart. The run used to ask "not divisible by 3,
