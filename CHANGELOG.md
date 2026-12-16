@@ -4,8 +4,31 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A damaged list of unclosed cases is kept aside, not overwritten
+## The SIS steps are tested end to end on a made-up SIS page
 2026-12-16
+
+- New: `tests/sis_mock.html`, a made-up stand-in for the SIS pages the program uses. It has
+  the search box and its result rows, a patient with several cases, case panels with phase
+  times, the Attachments page, the Add Attachment dialog (type list, a real file input, Done),
+  and closing a case: Yes, the error box with Override and OK, "Case Signed". It is built from
+  the selectors in the program and holds made-up patients only.
+- New: `test_sis_mock_flow.py` runs the program's real code against it in headless Chrome:
+  - a patient with two cases: the three files go to the case on the scan's date, each with its
+    type, and the case is closed;
+  - the same files again: nothing is uploaded twice, and the closed case's sign toggle isn't
+    clicked;
+  - a validation error with every phase time filled: closed with Override;
+  - a validation error with phase times missing: not overridden, the case stays open, and it's
+    put on the Close Unclosed Cases list;
+  - no Signed Op Note: uploaded, not closed, listed. Close Unclosed Cases then closes it once
+    the op note is there;
+  - a name search that fits two patients: neither is opened;
+  - no case on the scan's date: nothing is uploaded.
+- Checked that the test can fail: with a made-up SIS that silently drops one upload, the
+  program reports the patient as failed and doesn't close the case, and the test fails.
+
+## A damaged list of unclosed cases is kept aside, not overwritten
+2026-12-16 · `4e93b5a`
 
 - **Fixed:** if `app/data/unclosed_cases.json` couldn't be read (damaged, for example by a
   power cut while saving), it counted as empty, and the next case noted overwrote it. Every

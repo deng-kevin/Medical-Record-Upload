@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<!-- A made-up stand-in for the SIS pages the program uses (search, patient,
+     case panels, Attachments, Add Attachment, closing a case), built from the
+     selectors in app/uploader. Made-up patients only. Used by test_sis_mock_flow.py.
+     Settings come from the URL hash as JSON (see that test). -->
+<html><head><meta charset="utf-8"><title>SIS mock</title>
+<style>
+  body { font-family: sans-serif; }
+  .modal { border: 2px solid #333; padding: 8px; margin: 8px; background: #eee; }
+  [data-test-id='patient-search-bar-result'] { padding: 4px; border-bottom: 1px solid #ccc; cursor: pointer; }
+</style></head>
+<body>
+<input id="search" role="searchbox" placeholder="Search patients">
+<div id="results"></div>
+<div id="patient"></div>
+<script>
+// AngularJS stand-in: angular.element(el).triggerHandler('click') clicks it.
+window.angular = { element: function (el) { return { triggerHandler: function () { el.click(); } }; } };
+var cfg = JSON.parse(decodeURIComponent(location.hash.slice(1) || "{}"));
+var patients = cfg.patients || [];
+var LAG = cfg.lag || 250;                 // ms SIS takes to answer
+window.events = [];                       // what happened, for the test to read
+var current = null, chosenType = null;
+var TYPES = ["Facesheet + receipt", "ID + Insurance Cards", "Medical Record", "Signed Op Note",
+             "Specimen Results", "Other"];
+
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+
+document.getElementById("search").addEventListener("input", function () {
+  var q = this.value.trim().toLowerCase();
+  var box = document.getElementById("results");
+  box.innerHTML = "";
+  if (!q) return;
+  setTimeout(function () {
+    if (document.getElementById("search").value.trim().toLowerCase() !== q) return;
+    var digits = q.replace(/\D/g, "");
+    var words = q.replace(/[\d\/]/g, " ").split(/[\s,]+/).filter(function (w) { return w.length > 1; });
+    var html = "";
+    patients.forEach(function (p, i) {
+      var hay = (p.name + " " + p.mrn + " " + p.dob).toLowerCase();
+      var hit = (digits.length >= 4 && (p.mrn.indexOf(digits) >= 0 || p.dob.replace(/\D/g, "") === digits))
+                || (words.length && words.every(function (w) { return hay.indexOf(w) >= 0; }));
+      if (hit) html += '<div data-test-id="patient-search-bar-result" onclick="openPatient(' + i + ')">'
+                       + esc(p.name) + ' ' + esc(p.mrn) + ' Female, ' + esc(p.dob) + ' (40 yrs)</div>';
+    });
+    box.innerHTML = html;
+  }, LAG);
+});
+
+function openPatient(i) {
+  current = patients[i];
+  document.getElementById("results").innerHTML = "";
+  events.push("open " + current.mrn);
+  document.getElementById("patient").innerHTML =
+    '<div>' + esc(current.name) + ' &nbsp; MRN: ' + esc(current.mrn) + ' &nbsp; DOB: ' + esc(current.dob) + '</div>'
+    + '<button id="facesheet-home-button" onclick="showSummary()">Home</button><div id="view"></div>';
+  setTimeout(showSummary, LAG);
+}
+
+function showSummary() {
+  var html = "";
+  current.cases.forEach(function (c, ci) {
+    var cells = "";
+    for (var k = 0; k < 6; k++) cells += c.times ? '<td class="time-data">07:0' + k + '</td>'
+                                                 : '<td class="time-data not-started"></td>';
+    html += '<case-details id="case' + ci + '"><div class="case-head" id="head' + ci + '">'
+      + (c.signed ? "Case Signed" : "Case Not Signed") + '</div>'
+      + '<i id="cdetails_unsign_icon" onclick="signClick(' + ci + ')">&#9998;</i>'
+      + '<div class="panel-default ng-isolate-scope"><div class="row date-info"><span class="ng-binding">'
+      + esc(c.date) + '</span></div>'
+      + (c.canceled ? '<span class="canceled-badge">Canceled</span>' : '')
+      + '<a class="accordion-toggle" href="#" onclick="return false">Case</a>'
+      + '<div class="panel-collapse collapse in"><table class="module-times"><tr>' + cells + '</tr></table>'
+      + '<div ng-click="CaseDetailsCtrl.attachmentsClick()" onclick="showAttachments(' + ci + ')">Attachments</div>'
+      + '</div></div></case-details>';
+  });
+  document.getElementById("view").innerHTML = html;
+}
+
+function rowsHtml(c) {
+  return c.rows.map(function (r) {
+    return '<tr><td class="attached-value file-type"><span class="ng-binding ng-isolate-scope">'
+      + esc(r.type) + '</span></td><td>' + esc(r.file) + '</td><td>N/A</td></tr>';
+  }).join("");
+}
+
+function showAttachments(ci) {
+  var c = current.cases[ci];
+  events.push("attachments " + c.date);
+  document.getElementById("view").innerHTML = "";
+  setTimeout(function () {
+    document.getElementById("view").innerHTML =
+      '<button onclick="openModal(' + ci + ')">Add Attachment</button>'
+      + '<table id="att">' + rowsHtml(c) + '</table>';
+  }, LAG);
+}
+
+function openModal(ci) {
+  chosenType = null;
+  var opts = TYPES.map(function (t, k) {
+    return '<div data-test-id="' + esc(t) + '" onclick="pickType(' + k + ')">' + esc(t) + '</div>';
+  }).join("");
+  var m = document.createElement("div");
+  m.className = "modal in"; m.id = "modal";
+  m.innerHTML = '<div data-test-id="ss_dropdown_div_" onclick="document.getElementById(\'types\').style.display=\'block\'">Select Type</div>'
+    + '<div id="types" style="display:none">' + opts + '</div>'
+    + '<input type="file" id="uploadBtn" onchange="fileChosen()">'
+    + '<button id="add_attachment_save" disabled onclick="done(' + ci + ')">Done</button>'
+    + '<button id="add_attachment_cancel" onclick="closeModal()">Cancel</button>';
+  document.body.appendChild(m);
+}
+function pickType(k) {
+  chosenType = TYPES[k];
+  document.querySelector("[data-test-id='ss_dropdown_div_']").innerText = chosenType;
+  document.getElementById("types").style.display = "none";
+}
+function fileChosen() { setTimeout(function () { document.getElementById("add_attachment_save").disabled = false; }, LAG); }
+function closeModal() { var m = document.getElementById("modal"); if (m) m.remove(); }
+function done(ci) {
+  var name = document.getElementById("uploadBtn").value.split(/[\\\/]/).pop().replace(/\.pdf$/i, "");
+  var c = current.cases[ci];
+  c.rows.push({ type: chosenType || "Other", file: name });
+  events.push("upload " + c.date + " " + (chosenType || "Other") + " " + name);
+  closeModal();
+  setTimeout(function () { var t = document.getElementById("att"); if (t) t.innerHTML = rowsHtml(c); }, LAG);
+}
+
+function signClick(ci) {
+  var c = current.cases[ci];
+  events.push((c.signed ? "UNSIGN-click " : "sign-click ") + c.date);
+  var box = document.createElement("div");
+  box.id = "confirm"; box.className = "modal in";
+  box.innerHTML = '<span>' + (c.signed ? "Un-sign this case?" : "Sign this case?") + '</span>'
+    + '<button id="unsign_yes_btn" onclick="yes(' + ci + ')">Yes</button>'
+    + '<button id="unsign_no_btn" onclick="document.getElementById(\'confirm\').remove()">No</button>';
+  document.body.appendChild(box);
+}
+function yes(ci) {
+  var c = current.cases[ci];
+  document.getElementById("confirm").remove();
+  if (c.signed) { c.signed = false; events.push("UNSIGNED " + c.date); setHead(ci); return; }
+  setTimeout(function () {
+    if (c.error) {
+      var e = document.createElement("div");
+      e.id = "err"; e.className = "modal in";
+      e.innerHTML = '<div>' + esc(c.error) + '</div>'
+        + '<button data-test-id="sign-modal-override-btn" onclick="override(' + ci + ')">Override</button>'
+        + '<button ng-click="ErrorNotificationCtrl.okClicked()" onclick="document.getElementById(\'err\').remove()">OK</button>';
+      document.body.appendChild(e);
+      events.push("error " + c.date);
+    } else {
+      c.signed = true; events.push("signed " + c.date); setHead(ci);
+    }
+  }, LAG);
+}
+function override(ci) {
+  document.getElementById("err").remove();
+  current.cases[ci].signed = true; events.push("override " + current.cases[ci].date); setHead(ci);
+}
+function setHead(ci) {
+  var h = document.getElementById("head" + ci);
+  if (h) h.innerText = current.cases[ci].signed ? "Case Signed" : "Case Not Signed";
+}
+</script>
+</body></html>

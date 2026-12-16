@@ -19,6 +19,7 @@
 !Setup/THIRD-PARTY.md
 !tests/
 !tests/*.py
+!tests/sis_mock.html
 # Never, even if added above (app/data holds patient information):
 app/data/
 app/logs/
