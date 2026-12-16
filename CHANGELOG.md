@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A sign error is no longer mistaken for "Specimen Results unsigned"
+## The made-up SIS test covers Pathology too
 2026-12-16
+
+- The made-up SIS page now has Specimen Results: a button on every case panel, a report list
+  with Reviewed buttons inside its own case, and its own Add Attachment dialog.
+- New Pathology checks in `test_sis_mock_flow.py`:
+  - a report found by name + DOB goes on the case nearest its collected date (within 7 days),
+    and is marked Reviewed;
+  - the same report again isn't uploaded twice;
+  - a chart showing a different DOB than the report's gets nothing.
+- New Records check: an error naming unsigned Specimen Results is never overridden, even with
+  every phase time filled.
+
+## A sign error is no longer mistaken for "Specimen Results unsigned"
+2026-12-16 · `9e864fd`
 
 - **Fixed (found by the made-up SIS test):** when closing a case brought up an error box with
   Override, the program read the box's text to see whether it was about unsigned Specimen

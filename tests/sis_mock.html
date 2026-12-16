@@ -72,7 +72,8 @@ function showSummary() {
       + '<a class="accordion-toggle" href="#" onclick="return false">Case</a>'
       + '<div class="panel-collapse collapse in"><table class="module-times"><tr>' + cells + '</tr></table>'
       + '<div ng-click="CaseDetailsCtrl.attachmentsClick()" onclick="showAttachments(' + ci + ')">Attachments</div>'
-      + '</div></div></case-details>';
+      + '<div class="task-panel-text" onclick="showSpecimen(' + ci + ')">Specimen Results</div>'
+      + '</div></div><div class="spec" id="spec' + ci + '"></div></case-details>';
   });
   document.getElementById("view").innerHTML = html;
 }
@@ -123,6 +124,45 @@ function done(ci) {
   events.push("upload " + c.date + " " + (chosenType || "Other") + " " + name);
   closeModal();
   setTimeout(function () { var t = document.getElementById("att"); if (t) t.innerHTML = rowsHtml(c); }, LAG);
+}
+
+// ── Specimen Results (Pathology): reports, each with Reviewed until it is pressed
+function specHtml(ci) {
+  var c = current.cases[ci];
+  return '<button id="sr_add_attachment_btn" onclick="openSpecModal(' + ci + ')">Add Attachment</button>'
+    + '<table>' + (c.reports || []).map(function (r, k) {
+        return '<tr><td>' + esc(r.file) + '</td><td>' + (r.reviewed ? 'Reviewed ✓'
+          : '<button ng-click="specResCtrl.onReviewed(attachment,true)" onclick="reviewed(' + ci + ',' + k + ')">Reviewed</button>')
+          + '</td></tr>';
+      }).join("") + '</table>';
+}
+function showSpecimen(ci) {
+  events.push("specimen " + current.cases[ci].date);
+  document.querySelectorAll(".spec").forEach(function (e) { e.innerHTML = ""; });   // one open at a time
+  setTimeout(function () { document.getElementById("spec" + ci).innerHTML = specHtml(ci); }, LAG);
+}
+function openSpecModal(ci) {
+  var m = document.createElement("div");
+  m.className = "modal in"; m.id = "modal";
+  m.innerHTML = '<input type="file" id="uploadBtn" onchange="fileChosen()">'
+    + '<button id="add_attachment_save" disabled onclick="specDone(' + ci + ')">Done</button>'
+    + '<button id="add_attachment_cancel" onclick="closeModal()">Cancel</button>';
+  document.body.appendChild(m);
+}
+function specDone(ci) {
+  var name = document.getElementById("uploadBtn").value.split(/[\\\/]/).pop().replace(/\.pdf$/i, "");
+  var c = current.cases[ci];
+  c.reports = c.reports || [];
+  c.reports.push({ file: name, reviewed: false });
+  events.push("report " + c.date + " " + name);
+  closeModal();
+  setTimeout(function () { document.getElementById("spec" + ci).innerHTML = specHtml(ci); }, LAG);
+}
+function reviewed(ci, k) {
+  var c = current.cases[ci];
+  c.reports[k].reviewed = true;
+  events.push("reviewed " + c.date + " " + c.reports[k].file);
+  document.getElementById("spec" + ci).innerHTML = specHtml(ci);
 }
 
 function signClick(ci) {

@@ -97,6 +97,19 @@ try:
     check("validation error, phase times complete: closed with Override",
           r is True and "error 11/19/2099" in ev and "override 11/19/2099" in ev)
 
+    # 3b. The error is about unsigned Specimen Results: never overridden, even with
+    #     every phase time filled (and the page's own "Specimen Results" buttons
+    #     must not be mistaken for that error: scenario 3 above).
+    load(d, [{"name": "TESTER, HAL", "mrn": "70010", "dob": "06/07/1965",
+              "cases": [case("11/26/2099", error="Department not signed: Specimen Results")]}])
+    u = make()
+    r = u.upload_patient_files("70010", scan("20991126_001.pdf"), scan("20991126_002.pdf"),
+                               scan("20991126_003.pdf"), date_of_service="11/26/2099")
+    ev = events(d)
+    check("error names unsigned Specimen Results: not overridden, counted as incomplete",
+          "error 11/26/2099" in ev and not any(e.startswith("override") for e in ev)
+          and u._incomplete_profiles and "Specimen Results" in u._incomplete_profiles[-1][2])
+
     # 4. Validation error with phase times missing: never overridden; kept for Close Unclosed Cases.
     load(d, [{"name": "TESTER, DORA", "mrn": "70004", "dob": "07/08/1985",
               "cases": [case("11/20/2099", times=False, error="Missing items: phase times")]}])
@@ -150,6 +163,38 @@ try:
         r = e
     check("no case on the scan's date: nothing uploaded",
           r is not True and not any(e.startswith("upload") for e in events(d)))
+
+    # ── Pathology ──────────────────────────────────────────────────────────
+    # 9. A report: found by name + DOB, put on the case nearest its collected
+    #    date (within 7 days), uploaded to Specimen Results and marked Reviewed.
+    gina = {"name": "TESTER, GINA", "mrn": "70009", "dob": "04/05/1970",
+            "cases": [case("11/10/2099"), case("11/25/2099")]}
+    load(d, [gina])
+    rep = scan("SPEC_20991124_A.pdf")
+    u = make(auto_close=False)
+    wait = m.WebDriverWait(d, 15)
+    t = time.time()
+    r = u.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2099")
+    ev = events(d)
+    check(f"Pathology report uploaded and reviewed ({time.time() - t:.1f}s)", r is True)
+    check("…on the case nearest the collected date (11/25, not 11/10)",
+          "report 11/25/2099 SPEC_20991124_A" in ev and "reviewed 11/25/2099 SPEC_20991124_A" in ev
+          and not any(e.startswith("report 11/10") for e in ev))
+
+    # 10. The same report again (a retry after Done): not uploaded a second time.
+    u2 = make(auto_close=False); u2._path_uploaded = dict(u._path_uploaded)
+    before = len([e for e in events(d) if e.startswith("report")])
+    r = u2.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2099")
+    check("the same report again: not uploaded twice",
+          len([e for e in events(d) if e.startswith("report")]) == before)
+
+    # 11. The chart opened shows another DOB than the report: nothing uploaded.
+    load(d, [gina])
+    u = make(auto_close=False)
+    r = u.process_path_patient(scan("SPEC_20991124_B.pdf"), "Tester, Gina 04/05/1971", wait,
+                               date_collected="11/24/2099")
+    check("chart DOB differs from the report's: nothing uploaded",
+          r is False and not any(e.startswith("report") for e in events(d)))
 finally:
     d.quit()
 print("\nALL PASS" if ok else "\nSOME FAILED")
