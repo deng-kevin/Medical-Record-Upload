@@ -133,6 +133,13 @@ class GuiMixin:
         self.log_text.tag_configure("err",  foreground="#c62828", font=bold_font)
         self.log_text.tag_configure("skip", foreground="#777777")
         self.log_text.tag_configure("head", font=bold_font)
+        # Run banners: a coloured bar at the start and end of every run, a
+        # different colour per run, so scrolling up shows where each run begins.
+        for i, colour in enumerate(self._RUN_COLOURS):
+            self.log_text.tag_configure(f"run{i}", background=colour, foreground="white",
+                                        font=bold_font, spacing1=6, spacing3=6)
+        self.log_text.tag_configure("check", background="#455a64", foreground="white",
+                                    font=bold_font, spacing1=6, spacing3=6)
 
         # Settings start folded away; _apply_saved_settings may open them
         config_frame.grid_remove()
@@ -195,6 +202,11 @@ class GuiMixin:
     @staticmethod
     def _log_tag(message):
         """Pick a colour for a log line from the markers already used in messages."""
+        if message.startswith("▌"):
+            if "CHECK FILES" in message:
+                return "check"
+            run = re.search(r"\bRUN (\d+)\b", message)
+            return f"run{int(run.group(1)) % 4}" if run else "check"
         if "✗" in message or "ERROR" in message or "CRITICAL" in message:
             return "err"
         if "⚠" in message or "WARNING" in message:
@@ -204,10 +216,21 @@ class GuiMixin:
         if "↷" in message:
             return "skip"
         stripped = message.strip()
-        if stripped.startswith(("PATIENT ", "START PATH", "RETRY PHASE", "PROCESSING COMPLETE",
+        if stripped.startswith(("PATIENT ", "--- File ", "RETRY PHASE", "PROCESSING COMPLETE",
                                 "PATH PROCESSING COMPLETE", "TEST MODE")):
             return "head"
         return None
+
+    _RUN_COLOURS = ("#1f4e79", "#6a1b9a", "#00695c", "#8d4004")   # blue, purple, teal, brown
+
+    def _log_banner(self, text):
+        """One coloured bar in the log (see _log_tag), wide enough to stand out."""
+        self.log("▌ " + text.ljust(76))
+
+    def _next_run(self):
+        """Number this run (1, 2, 3, ... since the program started)."""
+        self._run_number = getattr(self, "_run_number", 0) + 1
+        return self._run_number
 
     def _on_main_thread(self):
         return threading.current_thread() is self._main_thread

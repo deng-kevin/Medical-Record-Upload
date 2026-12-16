@@ -63,7 +63,10 @@ in your Videos or Documents folder), then follow Setup below. The zip has the pr
      found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you
      about it now, not halfway through the run.
 5. **Click Start Processing.** The program goes through each patient on its own. You can minimize
-   Chrome; it keeps working.
+   Chrome; it keeps working. Each run is numbered: it starts and ends with a coloured bar in the
+   log (**RUN 2 · Pathology · folder · started 15:46** ... **END OF RUN 2**), each run in a
+   different colour, and every patient heading says which run it belongs to. Check Files has its
+   own grey bar.
 6. **At the end,** the results window lists every file:
    - **green:** done;
    - **amber "Check case":** a Pathology report whose date couldn't be read, so the program chose

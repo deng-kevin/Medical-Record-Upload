@@ -303,5 +303,29 @@ vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []
 check("Pathology: skipped file listed", len(vals) == 1 and vals[0][1] == "scan_03.pdf")
 for w in wins: w.destroy()
 
+# Run banners: every run numbered, a coloured bar at start and end, the number on each heading
+import re as _re
+full = app.log_text.get("1.0", "end")
+starts = [int(n) for n in _re.findall(r"▌ RUN (\d+)  ·", full)]
+ends = [int(n) for n in _re.findall(r"▌ END OF RUN (\d+)", full)]
+last = starts[-1] if starts else 0
+check("every run has a numbered start banner, counting up", len(starts) >= 3 and starts == list(range(starts[0], last + 1)))
+check("finished runs have an end banner with the same number", last in ends and set(ends) <= set(starts))
+check("last run's banner names the mode, folder and start time",
+      _re.search(rf"▌ RUN {last}  ·  Pathology  ·  Scan 1209  ·  6 file\(s\)  ·  started \d\d:\d\d", full))
+check("file headings carry the run number", f"--- File 1/6: scan_01.pdf  ·  run {last}" in full)
+check("patient headings carry the run number (Records)", _re.search(r"PATIENT 1/2  ·  run \d+", full))
+check("Check Files banner gets its own colour, not a run colour",
+      app._log_tag("▌ CHECK FILES  ·  Records  ·  x") == "check" and app._log_tag("▌ RUN 5  ·  x") == "run1")
+def tag_at(text):
+    idx = app.log_text.search(text, "1.0", "end")
+    return [t for t in app.log_text.tag_names(idx) if t.startswith(("run", "check"))]
+check("banner colours differ between one run and the next",
+      tag_at(f"▌ RUN {last}  ·")[0] != tag_at(f"▌ RUN {last - 1}  ·")[0])
+check("a run's start and end bars share its colour",
+      tag_at(f"▌ RUN {last}  ·") == tag_at(f"▌ END OF RUN {last}"))
+check("bar colours are real backgrounds", app.log_text.tag_cget(tag_at(f"▌ RUN {last}  ·")[0], "background") != "")
+check("column-reading lines are not in the log", "one column at a time" not in full and "Column: " not in full)
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

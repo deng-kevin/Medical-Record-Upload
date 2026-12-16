@@ -51,9 +51,10 @@ class CheckFilesMixin:
                 scan_files = scan_files[:1]
                 label = f"{label} (TEST MODE — first file only)"
 
-            self.log(f"\n{'='*60}")
-            self.log(f"CHECK FILES [{mode}]: Scanning {len(scan_files)} {label}...")
-            self.log(f"{'='*60}")
+            self.log("")
+            self._log_banner(f"CHECK FILES  ·  {mode}  ·  {os.path.basename(self.batch_folder)}  ·  "
+                             f"started {time.strftime('%H:%M')}")
+            self.log(f"Scanning {len(scan_files)} {label}...")
 
             success_count = 0
             # (filename, full_path, ocr_hint) for every file that failed OCR

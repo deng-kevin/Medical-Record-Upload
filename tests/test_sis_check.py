@@ -1,5 +1,5 @@
 """Check Files phase 3: every patient is looked up in SIS before the run."""
-import os, sys, queue, types, importlib.util
+import re, os, sys, queue, types, importlib.util
 SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -188,6 +188,8 @@ u._ui = lambda f, *a, **k: f(*a, **k)
 u._do_check_files()
 log = "\n".join(u.logs)
 check("full Check Files: SIS phase ran after OCR", "CHECKING 2 PATIENT(S) IN SIS" in log)
+check("full Check Files: starts with its own banner (mode, folder, time)",
+      re.search(r"▌ CHECK FILES  ·  Records  ·  sischeck_\w+  ·  started \d\d:\d\d", log))
 check("full Check Files: wrong MRN asked about, skipped, left out",
       len(u.asked) == 1 and os.path.join(d, "s_004.pdf") in u._check_left_out)
 check("full Check Files: summary counts 1/2 ready and finishes",

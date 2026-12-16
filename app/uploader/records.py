@@ -233,6 +233,11 @@ class RecordsMixin:
                     f"Found {len(pdf_files)} files, which is not divisible by 3.\nContinue anyway?"):
                     return
             
+            run = self._next_run()
+            self.log("")
+            self._log_banner(f"RUN {run}  ·  Records  ·  {os.path.basename(folder)}  ·  "
+                             f"{len(pdf_files) // 3} patient(s)  ·  started {time.strftime('%H:%M')}")
+
             # Test mode: only process first patient
             if self.test_mode.get():
                 pdf_files = pdf_files[:3]
@@ -296,7 +301,7 @@ class RecordsMixin:
                     continue
 
                 self.log(f"\n{'='*60}")
-                self.log(f"PATIENT {patient_num}/{num_patients}")
+                self.log(f"PATIENT {patient_num}/{num_patients}  ·  run {run}")
                 self.log(f"{'='*60}")
                 self.log(f"  Demographics: {pdf_files[i]}")
                 self.log(f"  Insurance: {pdf_files[i+1]}")
@@ -373,7 +378,7 @@ class RecordsMixin:
             # ── Retry phase ──────────────────────────────────────────────────────
             if failed_upload_items and self.processing:
                 self.log(f"\n{'='*60}")
-                self.log(f"RETRY PHASE: {len(failed_upload_items)} failed upload(s)")
+                self.log(f"RETRY PHASE: {len(failed_upload_items)} failed upload(s)  ·  run {run}")
                 self.log(f"{'='*60}")
                 self._ui(self._set_title_progress, "Retry – input needed")
 
@@ -544,6 +549,9 @@ class RecordsMixin:
                       ("Already processed earlier", len(skipped_patients)),
                       ("Not reached (stopped)", num_patients - reached)]
             note = "Test mode: only the first patient was processed." if self.test_mode.get() else ""
+            self._log_banner(f"END OF RUN {run}  ·  finished {time.strftime('%H:%M')}  ·  took {time_str}"
+                             + ("  ·  stopped" if stopped else ""))
+            self.log("")
             finished = True
             self._ui(self.progress_var.set, "Stopped" if stopped else "Complete")
             self._ui(self._show_run_results, "Records", time_str, counts, rows, stopped, note,

@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## OCR debug report: show every correction and the answer that worked
+## Log: a coloured bar for each run; no column-by-column OCR lines
 2026-12-15
+
+- **Each run is easy to find in the log.** Runs are numbered from when the program starts. A run
+  begins with a coloured bar, for example **RUN 2 · Pathology · Scan PATH · 17 file(s) · started
+  15:46**, and ends with **END OF RUN 2 · finished 15:49 · took 3m 2s**. Each run has a different
+  colour (blue, purple, teal, brown, then again), so when you scroll up you can see where one run
+  ends and the one before it begins. Every patient or file heading also says which run it is in,
+  for example **PATIENT 3/14 · run 2**. Check Files has its own grey bar.
+- **Less clutter while reading scans.** "Reading the patient box one column at a time" and the
+  "Column: ..." lines no longer appear in the log. What that reading saw is kept in the OCR debug
+  report instead, under "What the OCR saw".
+
+## OCR debug report: show every correction and the answer that worked
+2026-12-15 · `f95337a`
 
 - **The OCR debug report now tells the whole story of each file.** Before, it only showed what
   the OCR saw during Check Files. Now, for every scanned file, it shows:

@@ -268,6 +268,11 @@ class PathologyMixin:
                 self._ui(messagebox.showerror, "Error", "No PDF files found in the Path folder")
                 return
 
+            run = self._next_run()
+            self.log("")
+            self._log_banner(f"RUN {run}  ·  Pathology  ·  {os.path.basename(folder)}  ·  "
+                             f"{len(pdf_files)} file(s)  ·  started {time.strftime('%H:%M')}")
+
             if self.test_mode.get():
                 pdf_files = pdf_files[:1]
                 self.log("=" * 60)
@@ -296,9 +301,7 @@ class PathologyMixin:
 
             wait = WebDriverWait(self.driver, 15)
 
-            self.log(f"\n{'='*60}")
-            self.log(f"START PATH: Processing {total} specimen result file(s)")
-            self.log(f"{'='*60}")
+            self.log(f"Processing {total} specimen result file(s)")
 
             reached = 0
             for idx, filename in enumerate(pdf_files, 1):
@@ -314,7 +317,7 @@ class PathologyMixin:
                 self._ui(self.progress_bar.configure, value=idx)
                 self._ui(self._set_title_progress, f"{idx}/{total}")
 
-                self.log(f"\n--- File {idx}/{total}: {filename}")
+                self.log(f"\n--- File {idx}/{total}: {filename}  ·  run {run}")
 
                 # Skip if already uploaded in a previous run
                 if file_path in self._processed_files:
@@ -411,7 +414,7 @@ class PathologyMixin:
             # ── Retry phase ──────────────────────────────────────────────────────
             if failed_path_items and self.processing:
                 self.log(f"\n{'='*60}")
-                self.log(f"RETRY PHASE: {len(failed_path_items)} failed upload(s)")
+                self.log(f"RETRY PHASE: {len(failed_path_items)} failed upload(s)  ·  run {run}")
                 self.log(f"{'='*60}")
                 self._ui(self._set_title_progress, "Retry – input needed")
 
@@ -559,6 +562,9 @@ class PathologyMixin:
                       ("Already processed earlier", len(already_done_files)),
                       ("Not reached (stopped)", total - reached)]
             note = "Test mode: only the first file was processed." if self.test_mode.get() else ""
+            self._log_banner(f"END OF RUN {run}  ·  finished {time.strftime('%H:%M')}  ·  took {time_str}"
+                             + ("  ·  stopped" if stopped else ""))
+            self.log("")
             finished = True
             self._ui(self.progress_var.set, "Stopped" if stopped else "Complete")
             self._ui(self._show_run_results, "Pathology", time_str, counts, rows, stopped, note,

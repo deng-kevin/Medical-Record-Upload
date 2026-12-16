@@ -246,6 +246,7 @@ class OcrMixin:
             return []
         all_lines = []
         raw_pages = []
+        column_notes = []
         for img in images:
             gray = ImageOps.autocontrast(img.convert("L"))
             gray = ImageEnhance.Contrast(gray).enhance(2.0).filter(ImageFilter.SHARPEN)
@@ -259,7 +260,6 @@ class OcrMixin:
             # Also reread when the DOB label is there but the Patient ID label is not,
             # because that label is what a mixed column read drops.
             if not _CHART_LABEL_RE.search(blob):
-                self.log("    Reading the patient box one column at a time")
                 col_lines = self._read_header_columns(gray)
                 col_blob = "\n".join(ln.get("text") or "" for ln in col_lines)
                 named = any(
@@ -267,17 +267,19 @@ class OcrMixin:
                     for ln in col_lines
                     if _find_patient_label(ln.get("text") or "")
                 )
-                if _DOB_LABEL_RE.search(col_blob) or _CHART_LABEL_RE.search(col_blob) or named:
+                used = bool(_DOB_LABEL_RE.search(col_blob) or _CHART_LABEL_RE.search(col_blob) or named)
+                if used:
                     lines = col_lines + lines
-                else:
-                    for ln in col_lines[:6]:
-                        shown = (ln.get("text") or "").strip()
-                        if shown:
-                            self.log("    Column: " + shown[:110])
+                # Not in the log (too cluttered); kept for the OCR debug report.
+                shown = [(ln.get("text") or "").strip() for ln in col_lines[:6]]
+                column_notes.append("--- Patient box read one column at a time ("
+                                    + ("used" if used else "not used") + ") ---")
+                column_notes += ["  " + t[:110] for t in shown if t]
             raw_pages.append("\n".join(ln["text"] for ln in lines))
             all_lines.extend(lines)
         self._ocr_pdf_path = pdf_path
         self._last_ocr_text_raw = "\n\n--- Page Break ---\n\n".join(raw_pages)
+        self._ocr_column_notes = column_notes
         self._last_ocr_text = " ".join(page.replace("\n", " ") for page in raw_pages)
         return all_lines
 
@@ -308,6 +310,7 @@ class OcrMixin:
         evidence = ([f"chart ID read: {chart}"] if chart else []) + kept
         if sep:
             evidence += ("--- " + notes).splitlines()
+        evidence += getattr(self, "_ocr_column_notes", None) or []
         story = self._story(pdf_path)
         story["evidence"] = evidence
         if story["read"] is None and result:
