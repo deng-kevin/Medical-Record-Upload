@@ -4,8 +4,14 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A scan with no MRN or name is read a second time before you're asked
+## Changelog: three other settings were tried, not four
 2026-12-16
+
+- **Fixed (changelog only):** the entry below said four other second-read settings were tried.
+  There were three: "plain gray" and "Tesseract's column layout" were one setting.
+
+## A scan with no MRN or name is read a second time before you're asked
+2026-12-16 · `6812e2d`
 
 - **Improved:** when the first read of a scan finds no MRN (Records) or no patient ID or
   name + DOB (Pathology), the program reads it once more with a despeckle filter before asking
@@ -25,8 +31,8 @@ after the date is added with the next commit.
   The second read never gave a wrong MRN or name. The one report off by a letter is the
   first read, before and after: one letter of the name differs on a blurred copy, the DOB is
   right. A search that finds nobody gets the last-name + DOB fallback and the SIS check.
-- Four other second-read settings were tried and dropped: 400 dpi, black and white,
-  plain gray, and Tesseract's column layout. On the same copies they found 0 to 1 of the 10
+- Three other second-read settings were tried and dropped: 400 dpi, black and white, and
+  plain gray read with Tesseract's column layout. On the same copies they found 0 to 1 of the 10
   speckled facesheets.
 - The 48 saved past reports replay the same. New test `test_second_look.py`: the second read
   happens only when the first found nothing, and an answer is never invented.
