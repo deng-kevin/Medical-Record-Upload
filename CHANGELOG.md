@@ -4,15 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Setup/THIRD-PARTY.md: licences and source links for the bundled installers
+## Commits show the username, not a real name
 2026-12-15
+
+- **Every commit now shows the GitHub username `deng-kevin` as its author,** instead of a real
+  name, ready for a public repository. The email was already GitHub's private no-reply address.
+  New commits in this copy use the username too. Nothing in the program changed; the commit IDs
+  in this changelog were updated to match.
+
+## Setup/THIRD-PARTY.md: licences and source links for the bundled installers
+2026-12-15 · `18571c9`
 
 - **The release zip now explains its installers.** `Setup/THIRD-PARTY.md` lists the Python,
   Tesseract and Poppler installers, their licences, and where to get each one's source code.
   Poppler is GPL-licensed, so the link to its source code is included for the version in the zip.
 
 ## Privacy guard: block this center's details from every commit
-2026-12-15 · `340740f`
+2026-12-15 · `d5b1994`
 
 - **A new automatic check keeps this center's details out of GitHub.** It reads
   `app/data/site.json` and looks for the SIS web address and account name, every ordering
@@ -26,7 +34,7 @@ after the date is added with the next commit.
   in the name-reading code.
 
 ## Log: a coloured bar for each run; no column-by-column OCR lines
-2026-12-15 · `cc04959`
+2026-12-15 · `06f32d6`
 
 - **Each run is easy to find in the log.** Runs are numbered from when the program starts. A run
   begins with a coloured bar, for example **RUN 2 · Pathology · Scan PATH · 17 file(s) · started
@@ -39,7 +47,7 @@ after the date is added with the next commit.
   report instead, under "What the OCR saw".
 
 ## OCR debug report: show every correction and the answer that worked
-2026-12-15 · `f95337a`
+2026-12-15 · `f95bd2a`
 
 - **The OCR debug report now tells the whole story of each file.** Before, it only showed what
   the OCR saw during Check Files. Now, for every scanned file, it shows:
@@ -56,7 +64,7 @@ after the date is added with the next commit.
 - The OCR replay set keeps the same history for each saved report.
 
 ## Troubleshooting Guide: in construction
-2026-12-15 · `cc0393b`
+2026-12-15 · `177d303`
 
 - **The old troubleshooting guide is gone.** It was badly out of date: most of the problems it
   described are now caught by the program itself (Check Files, the SIS check, retries and the
@@ -64,14 +72,14 @@ after the date is added with the next commit.
   do when a name, MRN or date is read wrong. Escape or Close shuts it.
 
 ## Remove launch.vbs: the shortcut replaces it
-2026-12-15 · `ffb398a`
+2026-12-15 · `97c450a`
 
 - **`launch.vbs` is gone.** The **Medical Records Uploader** shortcut does the same job and starts
   the right Python, and VBScript is being phased out of Windows anyway. If the shortcut goes
   missing, run `Setup/make_shortcut.bat` again; `app/launch.bat` also still starts the program.
 
 ## Changelog: new commit IDs after the history rewrite
-2026-12-15 · `c2703e1`
+2026-12-15 · `41ea334`
 
 - **Older versions on GitHub no longer contain this center's details.** Every past commit was
   rewritten so the SIS web address, the ordering physicians' names, the street address and the
@@ -80,14 +88,14 @@ after the date is added with the next commit.
   changelog were updated, and release v2026.12.15 was published again from the new history.
 
 ## Tests: replace the center's initials and a real date with made-up ones
-2026-12-15 · `478d928`
+2026-12-15 · `82c0dd2`
 
 - A privacy check compared the tests with real reports. One test used the center's initials on a
   doctor line, and one used a date that also appears on real reports. Both are now made-up values.
   Nothing in the program changed.
 
 ## Prepare the first release zip
-2026-12-15 · `41a612b`
+2026-12-15 · `22d2508`
 
 - **Releases.** The program can now be downloaded as one zip from the repository's Releases page:
   the program files plus the Python, Tesseract and Poppler installers in `Setup/`. The README's
@@ -96,7 +104,7 @@ after the date is added with the next commit.
   run in an unzipped copy.
 
 ## Move the SIS address and doctor list out of the code
-2026-12-15 · `4ef57f0`
+2026-12-15 · `4022e86`
 
 - **This center's details are no longer in the code on GitHub.** The SIS Complete web address and
   the list of ordering physicians moved to `app/data/site.json`, a file that stays on this computer.
@@ -107,14 +115,14 @@ after the date is added with the next commit.
 - The street address and city in a test and in code comments were replaced with made-up ones.
 
 ## Changelog: one entry per commit, newest first
-2026-12-15 · `75ce2da`
+2026-12-15 · `47121f3`
 
 - **This file is now in commit order.** Before, all changes sat under one date, sorted by topic, so
   you couldn't see what each commit changed. Now every commit has its own entry here, newest at
   the top, with the same title as the commit.
 
 ## Split the program into parts in app/uploader/ (still one program)
-2026-12-15 · `6df1103`
+2026-12-15 · `73f60e8`
 
 - **The code is split into parts.** The program was one 6,500-line file; it is now 12 files in
   `app/uploader/`, one per area (window, OCR reading, Check Files, SIS search, cases, attachments,
@@ -124,7 +132,7 @@ after the date is added with the next commit.
 - The README has a map of which file does what (For developers).
 
 ## Keep everything the program writes in app/data/
-2026-12-15 · `8633723`
+2026-12-15 · `5d99ca3`
 
 - **One data folder.** Everything the program writes while it runs (logs and failure screenshots,
   upload history, settings, session notes, OCR debug and the OCR replay set) is now in `app/data/`.
@@ -133,14 +141,14 @@ after the date is added with the next commit.
   log. Nothing is overwritten.
 
 ## Add requirements.txt; setup.bat installs from it
-2026-12-15 · `4235ef3`
+2026-12-15 · `d8b71dd`
 
 - **`requirements.txt`.** The Python packages and the exact versions the program was tested with
   are now listed in one file. `Setup/setup.bat` installs from it, so a new computer gets the same
   versions.
 
 ## Cleanup: remove old backups, an empty marker file and a duplicate launcher
-2026-12-15 · `5d38f35`
+2026-12-15 · `26b916f`
 
 - Removed `app/backups/`: 5 old copies of the script from before version history. They still
   contained real patient names that had been scrubbed from git.
@@ -148,7 +156,7 @@ after the date is added with the next commit.
   identical copy of `app/launch.bat`).
 
 ## Normalize line endings with .gitattributes
-2026-12-15 · `ea77da1`
+2026-12-15 · `9c89e9d`
 
 - **Consistent line endings.** A new `.gitattributes` makes Git store every text file with Unix (LF)
   line endings, whatever tool saved it, and check out `.bat` files with the Windows (CRLF) endings
@@ -156,7 +164,7 @@ after the date is added with the next commit.
   file as changed. Nothing in the program changed.
 
 ## Move Test Mode, Input Test and the pause setting into Settings
-2026-12-15 · `975cf95`
+2026-12-15 · `48facd2`
 
 - **Test Mode, Input Test and Pause between patients moved into ⚙ Show settings.** The main window
   now shows only Mode and Auto-close.
@@ -164,13 +172,13 @@ after the date is added with the next commit.
   the panel folded, so it can't be left on unseen.
 
 ## README: the app/*.bat launchers work (they were called out of date)
-2026-12-15 · `490223c`
+2026-12-15 · `1b5d17e`
 
 - **README corrected:** `app/launch.bat` and `app/launch in same folder.bat` do start the program;
   the README had called them out of date.
 
 ## Shorter startup log; Start hint 5 s after the sign-in message
-2026-12-15 · `5c8fad6`
+2026-12-15 · `740fb6b`
 
 - **Shorter startup message.** The log now shows only the title and "Click 'Browse' to select your
   batch folder containing the scanned PDF files". The tip lines, "HOW TO USE THIS PROGRAM" and the
@@ -179,7 +187,7 @@ after the date is added with the next commit.
   "Click 'Start Processing' to begin uploads", once there has been time to sign in.
 
 ## Add a shortcut that starts the exact Python with the packages
-2026-12-15 · `e2c12b3`
+2026-12-15 · `be15619`
 
 - **New shortcut: "Medical Records Uploader".** `Setup/make_shortcut.bat` creates it in the
   project folder, and you can pin it to the taskbar or Start. It starts the exact Python that has
@@ -187,25 +195,25 @@ after the date is added with the next commit.
   doesn't depend on VBScript, which Windows is phasing out. `launch.vbs` still works as a backup.
 
 ## Never fail silently at startup
-2026-12-15 · `1fb3fa9`
+2026-12-15 · `90f9466`
 
 - **A failed start is never silent.** If the program can't start (for example a missing package),
   a message box says why and how to fix it, and the details are saved to `startup_error.txt` in
   the logs folder (now `app/data/logs/`). Before, nothing appeared at all.
 
 ## Add README.md: what the program does, setup, how to use it
-2026-12-15 · `1aa1a68`
+2026-12-15 · `062dd70`
 
 - **README.** What the program does, how to set it up on a computer, how to use it, every option
   and button, what it decides on its own, and which files hold patient information.
 
 ## Add CHANGELOG.md describing the new features
-2026-12-15 · `ba8febd`
+2026-12-15 · `71bb294`
 
 - **This changelog.** Describes the changes in plain words.
 
 ## OCR replay set: re-read past reports after a change, without the scans
-2026-12-15 · `238b9a3`
+2026-12-15 · `ddfe29c`
 
 - **OCR replay set.** After each successful upload, the app saves the OCR text for that report,
   with what it read and what actually worked. It is kept on this computer only (now in
@@ -216,14 +224,14 @@ after the date is added with the next commit.
   reads wrong fails `python tests/run_all.py`.
 
 ## Close SIS WalkMe announcements that block clicks
-2026-12-15 · `c0c5864`
+2026-12-15 · `c7a4a01`
 
 - **SIS pop-up announcements no longer block the run.** A WalkMe announcement puts a dimmed layer
   over the whole page that swallows clicks. The app now closes the pop-up with its X before
   searching (or hides the layer if there is no X), and the log says "Closed an SIS announcement".
 
 ## Check Files: look every patient up in SIS before the run
-2026-12-15 · `ca0331b`
+2026-12-15 · `e10fd36`
 
 Check Files now has a second step: **it looks up every patient in SIS before you click
 Start.** It searches each one and finds the case the run would use, without uploading anything.
@@ -248,7 +256,7 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**.
 - **Cost:** about 3 seconds per patient.
 
 ## Pathology: split a glued middle initial; second look in the name fallback
-2026-12-15 · `0c62627`
+2026-12-15 · `da34e71`
 
 - A middle initial printed right against the first name (like "AnnaB") is split off before
   searching.
@@ -256,13 +264,13 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**.
   up, and logs the rows it saw.
 
 ## Duplicate guard: don't upload a scan that is already on the case
-2026-12-15 · `378355a`
+2026-12-15 · `d1c6f5d`
 
 - **Records:** if the case already has a file with the same name and type, that file is skipped.
 - **Pathology:** if the report is already in Specimen Results, it's only marked Reviewed.
 
 ## Quick wins: no pause by default, delete old screenshots, clearer retry message
-2026-12-15 · `396c7a6`
+2026-12-15 · `1f13b2f`
 
 - **No pause between patients by default.** It's now 0 seconds, since the app already waits for
   SIS to finish loading. A saved value of 1 (the old default) moves to 0 once; any other value you
@@ -273,7 +281,7 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**.
   you that retrying the same text will fail again, so you know to fix the spelling, MRN or DOB.
 
 ## Pathology: work out the case when the collected date is unreadable
-2026-12-15 · `94156e8`
+2026-12-15 · `5f1c1eb`
 
 1. It first takes a second, sharper look at the report header.
 2. If the date is still unreadable, it picks the case itself: it ignores canceled, future and
@@ -284,13 +292,13 @@ The log shows a section called **CHECKING N PATIENT(S) IN SIS**.
    how many others were possible, so you can glance at it in SIS.
 
 ## Add automated tests (python tests/run_all.py)
-2026-12-15 · `8a884b5`
+2026-12-15 · `2abd89f`
 
 - **Automated tests.** `python tests/run_all.py` runs every test against fake SIS pages, made-up
   patient data only.
 
 ## Start version history for the medical records uploader
-2026-12-15 · `af0fb47`
+2026-12-15 · `1f2bbb3`
 
 - **Version history on GitHub.** The program is kept in the private repository
   `deng-kevin/Medical-Record-Upload`, one commit per change. Logs, scans, screenshots, OCR files
