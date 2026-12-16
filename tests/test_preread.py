@@ -62,6 +62,7 @@ u = make()
 u._start_preread()
 check("every scan is read in the background", wait_done(u, 6) and sorted(u.reads) == paths)
 check("…and the user is told, briefly", any("in the background" in l for l in u.logs))
+check("…the first time, while you sign in", any("while you sign in" in l for l in u.logs))
 u._ocr_stories = {}                      # Check Files clears the stories
 u._tesseract_cmd = r"C:\tess\tesseract.exe"
 got = [u._scan_one("Pathology", p) for p in paths]
@@ -69,6 +70,13 @@ check("Check Files takes the readings, reading nothing again", len(u.reads) == 6
 check("the OCR debug stories come back with them", all(p in u._ocr_stories for p in paths))
 check("each reading is used once", not u._preread)
 check("a second Check Files reads again", u._scan_one("Pathology", paths[0]) and len(u.reads) == 7)
+
+u = make(); u._start_preread(); wait_done(u, 6)
+with open(paths[1], "ab") as f: f.write(b"rescanned")      # a changed scan is read again later
+u.logs.clear(); u._start_preread(); wait_done(u, 6); time.sleep(0.2)
+check("a later background read doesn't mention signing in again",
+      any("new scan(s) in the background" in l for l in u.logs)
+      and not any("sign in" in l for l in u.logs))
 
 u = make(); u._start_preread(); wait_done(u, 6)
 u._tesseract_cmd = r"C:\tess\tesseract.exe"

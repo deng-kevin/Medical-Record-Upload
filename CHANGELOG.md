@@ -4,8 +4,27 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The attachment list is read in one go: about 3 s less per Records patient
+## New scans since Check Files are counted in full, in patients
 2026-12-16
+
+- **Found in the log of a real Records run.** While new scans arrived after Check Files, the
+  log said every minute "New scans in the folder since Check Files (2 new file(s))", then 3,
+  1, 3, 3, 2, 4. Each number was only what arrived in that minute, though the words said
+  "since Check Files". It also said "Reading the 1 scan(s) in the background while you sign
+  in" each time, long after you had signed in.
+- The notice now counts everything added since Check Files started, and in Records says how
+  many patients that is (3 scans each). For example: "New scans since Check Files: 6 file(s),
+  2 patient(s)". When the count isn't a multiple of 3, it says a patient may still be scanning.
+- "While you sign in" is said only for the first background read. Later ones say "Reading N
+  new scan(s) in the background".
+- From the same log, nothing else to fix:
+  - The second run took 10.5 to 12.8 s per patient.
+  - Its SIS check took about 3.7 s per patient.
+  - All 6 cases were left open only because the Signed Op Note isn't an attachment, and all 6
+    are in the Close Unclosed Cases list (16 in all).
+
+## The attachment list is read in one go: about 3 s less per Records patient
+2026-12-16 · `cc1234e`
 
 - **Found in the log of a real Records run** (10 patients, 3 min 44 s, about 22 s each). Reading
   the case's attachment list took 0.8 to 1.2 s each time. The program asked Chrome for each row's

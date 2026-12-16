@@ -270,9 +270,22 @@ class SettingsMixin:
         self._update_files_label()
         self._schedule_preread()
         if self.check_files_complete:
-            self.log(f"New scans in the folder since Check Files ({added} new file(s)"
-                     f"{', or files still being written' if not added else ''}). Click Check Files "
-                     "again to check them before the run; otherwise the run reads them as it goes.")
+            # Everything added since Check Files, not only since the last minute.
+            checked = self.__dict__.get("_names_at_check")
+            since = (len({n for n, _ in sig} - checked) if checked is not None else added)
+            if not added:
+                self.log("Scans in the folder changed since Check Files (files still being "
+                         "written?). Click Check Files again to check them before the run; "
+                         "otherwise the run reads them as it goes.")
+            else:
+                mode = self.mode.get() if "mode" in self.__dict__ else "Records"
+                if mode == "Records":
+                    who = (f", {since // 3} patient(s)" if since % 3 == 0 else
+                           f" — not a multiple of 3 yet, so a patient may still be scanning")
+                else:
+                    who = f", {since} report(s)"
+                self.log(f"New scans since Check Files: {since} file(s){who}. Click Check Files "
+                         "again to check them before the run; otherwise the run reads them as it goes.")
         else:
             self.log(f"The folder changed: {added} new scan file(s). They are being read in the background.")
         return True

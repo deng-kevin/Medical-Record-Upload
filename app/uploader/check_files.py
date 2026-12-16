@@ -33,6 +33,8 @@ class CheckFilesMixin:
         # The folder is fixed for this check, even if Browse is used meanwhile
         # (the run works the same way), and the check counts only for it.
         self._check_folder = self.batch_folder
+        # The scans this check covers: later ones are counted as "new since Check Files".
+        self._names_at_check = {n for n, _ in (self._folder_signature(self.batch_folder) or ())}
         self._check_left_out = set()
         self._check_stop = False
         self._ocr_stories = {}
@@ -353,8 +355,14 @@ class CheckFilesMixin:
 
         def run():
             from concurrent.futures import ThreadPoolExecutor
-            self.log(f"Reading the {len(todo)} scan(s) in the background while you sign in, "
-                     "so Check Files will be quicker.")
+            if self.__dict__.get("_preread_announced"):
+                # Later reads (new scans in the folder): you are signed in by now.
+                self.log(f"Reading {len(todo)} new scan(s) in the background, "
+                         "so Check Files will be quicker.")
+            else:
+                self._preread_announced = True
+                self.log(f"Reading the {len(todo)} scan(s) in the background while you sign in, "
+                         "so Check Files will be quicker.")
             with ThreadPoolExecutor(max_workers=self._ocr_workers()) as pool:
                 read = sum(pool.map(work, todo))
             if read and self._preread_gen == gen:

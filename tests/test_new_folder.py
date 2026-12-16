@@ -83,8 +83,21 @@ w._run_active = False
 check("idle: the count is updated and the new scans are read",
       w._notice_folder_changes() is True and calls == ["label", "read"])
 check("…and after Check Files the log says they weren't checked",
-      any("1 new file(s)" in l and "Check Files again" in l for l in w.logs))
+      any("1 file(s)" in l and "Check Files again" in l for l in w.logs))
 check("…only once", w._notice_folder_changes() is False)
+# The count is everything added since Check Files, not since the last minute's look,
+# and in Records it says how many patients that is (3 scans each).
+w._names_at_check = {"scan_00.pdf", "scan_01.pdf", "scan_02.pdf"}
+w.logs.clear()
+for i in (4, 5):
+    open(os.path.join(work, f"scan_{i:02d}.pdf"), "wb").write(b"%PDF")
+w._notice_folder_changes()
+check("scans added a minute apart: counted together since Check Files, 3 = 1 patient",
+      any("since Check Files: 3 file(s), 1 patient(s)" in l for l in w.logs))
+open(os.path.join(work, "scan_06.pdf"), "wb").write(b"%PDF"); w.logs.clear()
+w._notice_folder_changes()
+check("…4 files: not a whole patient yet, and the log says one may still be scanning",
+      any("4 file(s)" in l and "still be scanning" in l for l in w.logs))
 open(os.path.join(work, "scan_03.pdf"), "ab").write(b"more pages")
 calls.clear(); w.check_files_complete = False
 check("a scan still being written (it grew): read again", w._notice_folder_changes() is True and calls == ["label", "read"])
