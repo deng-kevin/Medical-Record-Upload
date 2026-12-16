@@ -163,8 +163,8 @@ class AttachmentsMixin:
                 ) or ""
             except Exception:
                 holder_text = ""
-            low = holder_text.lower()
-            if stem.lower() in low or base.lower() in low:
+            # Whole name only: a report "…_1" must not match the row of "…_10".
+            if self._row_names_file(holder_text, file_path):
                 matched.append(btn)
         if len(matched) == 1:
             target = matched[0]
@@ -192,9 +192,33 @@ class AttachmentsMixin:
         time.sleep(0.5)   # kept: lets SIS save Reviewed before the next search
         return True
 
+    def _rows_of_type(self, attachment_type):
+        """The attachment list's rows of this type, read once ([] if none or unreadable)."""
+        return [r for r in self._attachment_rows_text(settle=0, timeout=0)
+                if attachment_type.lower() in r.lower()]
+
+    def _confirm_upload(self, file_path, attachment_type, before, timeout=8):
+        """After Done: True once a row names this file, or there is one more row of
+        this type than before. False when the earlier rows of this type are read
+        back and nothing new came (a return visit: the old row must not count as
+        this upload). None when it can't be told (the old check decides)."""
+        deadline = time.time() + timeout
+        while True:
+            now = self._rows_of_type(attachment_type)
+            if any(self._row_names_file(r, file_path) for r in now) or len(now) > len(before):
+                return True
+            if time.time() >= deadline or not before:
+                break
+            time.sleep(0.2)
+        return False if (before and now) else None
+
     def upload_single_attachment(self, file_path, attachment_type, wait):
         """Upload a single attachment with specified type"""
         try:
+            # The list as it is now: an earlier attachment of the same type (a return
+            # visit) must not count as this upload.
+            before = self._rows_of_type(attachment_type)
+
             # Step: Click "Add Attachment" button
             self.log(f"      → Clicking 'Add Attachment'...")
             add_attachment_btn = wait.until(EC.element_to_be_clickable((By.XPATH, "//button[contains(text(), 'Add Attachment')]")))
@@ -254,7 +278,12 @@ class AttachmentsMixin:
                 self.log(f"      → (modal close timeout, waiting 2s extra)")
                 time.sleep(2)
 
-            if not self._wait_attachment_type(attachment_type):
+            confirmed = self._confirm_upload(file_path, attachment_type, before)
+            if confirmed is False:
+                raise Exception(
+                    f"{os.path.basename(file_path)} did not appear in the attachment list "
+                    f"(still {len(before)} {attachment_type} row(s), as before the upload)")
+            if confirmed is None and not self._wait_attachment_type(attachment_type):
                 seen = self._visible_attachment_types()
                 if seen:
                     raise Exception(

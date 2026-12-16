@@ -4,8 +4,27 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The mode question never comes during Check Files or a run
+## An upload counts only when this file is in the list, and Reviewed matches the whole name
 2026-12-16
+
+- **Fixed: on a return visit, an upload that didn't land could count as done.** After Done, the
+  program checked only that the attachment list showed the type (for example Facesheet +
+  receipt). On a case that already had an earlier Facesheet, that was true even when the new
+  one never arrived. The patient was then marked as uploaded, and auto-close's completeness
+  check passed too, because of the old file.
+  - Now the upload counts once a row names this file, or the list has one more row of that
+    type than before. If the earlier rows are read back and nothing new came, the upload fails,
+    so the automatic retry tries again instead of marking the patient done.
+  - When the list can't be read, the old type check still decides, so nothing new can fail
+    that worked before.
+- **Fixed: Reviewed could match the wrong report.** The report's file name was matched as plain
+  text, so a report ending in `_1` also matched the row of `_10`. With two matches, the program
+  clicked the last Reviewed button, which could belong to the other report. Now only the whole
+  file name matches, as the duplicate guard already did.
+- New test `test_upload_confirm.py`.
+
+## The mode question never comes during Check Files or a run
+2026-12-16 · `47d72b8`
 
 - QA fix for the mode question added two commits ago. If you clicked Check Files or Start just
   as the background reading decided the scans looked like the other kind, the question could
