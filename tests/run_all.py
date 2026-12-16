@@ -2,11 +2,19 @@
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 failed = []
+# A test that can't import the program would otherwise wait on its crash message
+# box, which nobody sees under a test run. The error is printed instead.
+env = dict(os.environ, MRU_NO_ERROR_DIALOG="1")
 for name in sorted(os.listdir(here)):
     if not (name.startswith("test_") and name.endswith(".py")):
         continue
-    out = subprocess.run([sys.executable, "-I", os.path.join(here, name)], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace", timeout=600)
+    try:
+        out = subprocess.run([sys.executable, "-I", os.path.join(here, name)], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=600, env=env)
+    except subprocess.TimeoutExpired:
+        print(f"FAIL  {name}  (still running after 10 minutes: stopped)")
+        failed.append(name)
+        continue
     text = out.stdout + out.stderr
     bad = out.returncode != 0 or "FAIL" in text or "Traceback" in text
     passes = text.count("PASS")
@@ -19,7 +27,7 @@ for name in sorted(os.listdir(here)):
 replay_dir = os.path.join(here, "..", "app", "data", "ocr_replay")
 if os.path.isdir(replay_dir) and any(f.endswith(".json") for f in os.listdir(replay_dir)):
     out = subprocess.run([sys.executable, "-I", os.path.join(here, "replay_ocr.py")], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace", timeout=900)
+                         text=True, encoding="utf-8", errors="replace", timeout=900, env=env)
     summary = (out.stdout.strip().splitlines() or ["(no output)"])[-1]
     print(f"{'FAIL' if out.returncode else 'ok  '}  replay_ocr.py  {summary}")
     if out.returncode:

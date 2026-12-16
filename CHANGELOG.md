@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Test Mode tries the next patient, not the same one again
+## The test run can no longer hang on a hidden message box
 2026-12-16
+
+- If a change ever stops the program from starting (for example a typo), each test that loads it
+  used to wait on the program's "could not start" message box. Under a test run nobody sees that
+  box, so `run_all.py` sat there for 10 minutes per test, then stopped with a bare timeout error.
+- Now `run_all.py` tells the tests not to show the box, so the error is printed and the test
+  fails at once. A broken copy failed in 14 s instead of hanging. A test that does run past 10
+  minutes is stopped and listed as FAIL, and the other tests still run.
+
+## Test Mode tries the next patient, not the same one again
+2026-12-16 · `9a2045c`
 
 - **Fixed:** Test Mode always took the very first patient (Records) or file (Pathology) in the
   folder. After a good test run that one is already uploaded, so a second test run only said
