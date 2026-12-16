@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A signed op note in SIS's Physician section counts: those cases close by themselves
+## Close Unclosed Cases keeps each case's reason current
 2026-12-16
+
+- **First real use of the op-note check:** Close Unclosed Cases on 16 cases.
+  - All 16 had a signed op note in Physician → Op Notes.
+  - 13 closed: 7 directly, 6 with Override (all phase times filled, as before).
+  - 3 stayed open for other reasons: 2 with Specimen Results not completed, 1 with phase times
+    not all filled.
+- Those 3 still showed "no op note attachment" in the list, which was no longer why. When Close
+  Unclosed Cases can't close a case, the list now shows the latest reason:
+  - "Specimen Results not completed" or "Specimen Results unsigned";
+  - "phase times not all filled (SIS validation error)";
+  - "no signed op note yet";
+  - or SIS's own message when it blocks signing.
+  The case keeps its place in the list.
+
+## A signed op note in SIS's Physician section counts: those cases close by themselves
+2026-12-16 · `4e5bb4f`
 
 - **Before:** a case closed only when a Signed Op Note was **attached**. A run left 16 of 16
   cases open today: none had that attachment. Their op notes were typed or dictated into SIS

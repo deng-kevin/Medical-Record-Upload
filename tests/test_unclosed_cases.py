@@ -141,6 +141,7 @@ u._set_processing_state = lambda active: None
 asked_op_note = {}
 def close_one(mrn, date, check_op_note=False):
     asked_op_note[mrn] = check_op_note
+    u._last_close_note = None if mrn == "70001" else "Specimen Results not completed"
     return mrn == "70001"
 u._close_one_case = close_one
 u._close_cases_worker(u._load_unclosed())
@@ -149,6 +150,10 @@ check("closed case leaves the list, the one that failed stays", left == ["70005"
 check("summary says what happened", any("Closed 1 of 2" in str(b) for b in boxes) and u.processing is False)
 check("a case left open for its op note is checked for one first; one that failed with an error isn't",
       asked_op_note == {"70001": True, "70005": False})
+kept = make()._load_unclosed()
+check("the one still open gets its new reason (Specimen Results), keeping its date added",
+      [(e["mrn"], e["reason"]) for e in kept] == [("70005", "Specimen Results not completed")]
+      and kept[0]["when"])
 u = make(); u.processing = True
 u._ui = lambda f, *a, **k: None
 u._log_banner = lambda text: None

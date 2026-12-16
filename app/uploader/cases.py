@@ -441,6 +441,7 @@ class CasesMixin:
         department (such as Specimen Results) is still unsigned.
         """
         self._last_sign_incomplete = None
+        self._last_close_note = None   # why it stayed open, for the unclosed-cases list
         try:
             # Step 1: Click the Facesheet home button to get to the case summary
             self.log(f"    Close case: clicking Facesheet home button...")
@@ -543,6 +544,9 @@ class CasesMixin:
                 err_el = self.driver.find_element(*err_sel)
                 err_text = err_el.text.strip()
                 self.log(f"    ⚠ Sign blocked by SIS: {err_text}")
+                self._last_close_note = (
+                    "Specimen Results not completed" if re.search(r"specimen\s+results", err_text, re.I)
+                    else "blocked by SIS: " + re.sub(r"\s+", " ", err_text)[:70])
                 ok_btn = WebDriverWait(self.driver, 5).until(
                     EC.element_to_be_clickable(
                         (By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']")
@@ -602,6 +606,7 @@ class CasesMixin:
                 # Unsigned Specimen Results. OK closes the popup. Do not Override.
                 if re.search(r"specimen\s+results", modal_text, re.IGNORECASE):
                     self._last_sign_incomplete = "Specimen Results"
+                    self._last_close_note = "Specimen Results unsigned"
                     self.log(
                         "    — Specimen Results still unsigned. Clicking OK. "
                         "Logged as an incomplete case. The case will not be signed."
@@ -633,6 +638,7 @@ class CasesMixin:
                 self._click_sign_popup_ok()
                 self._click_sign_confirmation_no()
                 self.log(f"    — Case NOT closed for MRN {mrn}: validation errors + incomplete phase times.")
+                self._last_close_note = "phase times not all filled (SIS validation error)"
                 return False
 
             except TimeoutException:
@@ -758,6 +764,11 @@ class CasesMixin:
                     self._forget_unclosed(e["mrn"], e["date"])
                 else:
                     failed.append(e)
+                    # Keep the list's reason current (e.g. op note found now, but
+                    # Specimen Results still open).
+                    note = self.__dict__.get("_last_close_note")
+                    if note and note != e.get("reason"):
+                        self._set_unclosed_reason(e["mrn"], e["date"], note)
                     if self._stop_if_browser_gone():
                         break
             stopped = not self.processing
@@ -811,6 +822,7 @@ class CasesMixin:
         try:
             wait = WebDriverWait(self.driver, 15)
             self._last_failure_hint = ""
+            self._last_close_note = None
             self._dismiss_blockers()
             box = self._find_search_box(wait)
             box.click()
@@ -825,6 +837,7 @@ class CasesMixin:
             if self._chart_conflicts_with_mrn(mrn):
                 return False
             if check_op_note and not self._op_note_ready(date):
+                self._last_close_note = "no signed op note yet"
                 return False
             if self.sign_department(wait, mrn, target_date=date):
                 return True

@@ -439,6 +439,15 @@ class SettingsMixin:
                           "reason": reason, "when": time.strftime("%Y-%m-%d %H:%M")})
             self._save_unclosed(items)
 
+    def _set_unclosed_reason(self, mrn, date, reason):
+        """Update why a listed case is still open (its place in the list stays)."""
+        with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
+            items = self._load_unclosed()
+            for e in items:
+                if (e["mrn"], e["date"]) == (mrn, date):
+                    e["reason"] = reason
+            self._save_unclosed(items)
+
     def _forget_unclosed(self, mrn, date):
         """The case is closed now (by a run or by Close Unclosed Cases)."""
         with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
