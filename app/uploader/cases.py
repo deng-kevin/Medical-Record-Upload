@@ -521,6 +521,8 @@ class CasesMixin:
         """Main thread (the button): pick from the cases runs couldn't close, then
         close the picked ones in the background, as a run (Stop works)."""
         if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            messagebox.showinfo("Close Unclosed Cases", "Wait until the run or Check Files has "
+                                "finished, then click Close Unclosed Cases again.")
             return
         items = self._load_unclosed()
         if not items:
@@ -622,6 +624,32 @@ class CasesMixin:
         finally:
             self.processing = False
             self._ui(self._set_processing_state, False)
+
+    def _retry_failed_closes(self):
+        """End of a Records run: each case whose closing failed with an error (SIS
+        slow, a pop-up in the way) is tried once more, without asking. A case that
+        closes leaves the 'Case not closed' list; the rest stay for Close Unclosed
+        Cases. Cases left open for a reason (a missing file) are not tried."""
+        todo = list(self.__dict__.get("_close_retry") or [])
+        self._close_retry = []
+        if not todo or not self.processing:
+            return
+        self.log(f"\n{'='*60}")
+        self.log(f"AUTOMATIC CLOSE RETRY: {len(todo)} case(s) that failed to close, each tried once more")
+        self.log(f"{'='*60}")
+        self._ui(self._set_title_progress, "Retrying closes")
+        for mrn, date, fn in todo:
+            if not self.processing:
+                break
+            self.log(f"\n  Close retry — MRN {mrn}, case {date} ({fn})")
+            if self._close_one_case(mrn, date):
+                self._forget_unclosed(mrn, date)
+                self._close_case_failures = [f for f in self._close_case_failures if f != (mrn, fn)]
+                self.log("  ✓ Closed on the retry")
+            else:
+                self.log("  ✗ Still not closed — it stays in Close Unclosed Cases")
+                if self._stop_if_browser_gone():
+                    break
 
     def _close_one_case(self, mrn, date):
         """Open the patient by MRN and close the case dated `date`, with the same

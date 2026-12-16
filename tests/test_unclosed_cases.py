@@ -64,6 +64,7 @@ def records_patient(missing=frozenset(), signed=True, sign_reason=None, mrn="700
         u._last_sign_incomplete = sign_reason
         return signed
     u.sign_department = sign
+    global last_run; last_run = u
     u.upload_patient_files(mrn, r"C:\scan\20991118_001.pdf", r"C:\scan\20991118_002.pdf",
                            r"C:\scan\20991118_003.pdf", date_of_service=dos)
     return make()._load_unclosed()
@@ -127,6 +128,37 @@ def one(mrn, date):
 u._close_one_case = one
 u._close_cases_worker([{"mrn": "1", "date": "d"}, {"mrn": "2", "date": "d"}])
 check("Stop: no further cases tried", tried == ["1"])
+
+# End of a run: cases that failed to close with an error are retried once
+u = make(); u.processing = True
+u._close_retry = [("72001", "11/18/2099", "a.pdf"), ("72002", "11/18/2099", "b.pdf")]
+u._close_case_failures = [("72001", "a.pdf"), ("72002", "b.pdf")]
+make()._note_unclosed("72001", "11/18/2099", "a.pdf", "could not close (error)")
+make()._note_unclosed("72002", "11/18/2099", "b.pdf", "could not close (error)")
+u._stop_if_browser_gone = lambda: False
+u._close_one_case = lambda mrn, date: mrn == "72001"
+u._retry_failed_closes()
+mrns = [e["mrn"] for e in make()._load_unclosed()]
+check("close retry: the one that closes leaves 'Case not closed' and the list",
+      u._close_case_failures == [("72002", "b.pdf")] and "72001" not in mrns and "72002" in mrns)
+check("…each tried once, then the list is empty for the next run", u._close_retry == [])
+u._close_retry = [("72003", "d", "c.pdf")]; u.processing = False
+u._close_one_case = lambda *a: (_ for _ in ()).throw(AssertionError("stopped: no retry"))
+u._retry_failed_closes()
+check("Stop clicked: no close retry", True)
+records_patient(signed=False, mrn="72004")
+check("a run keeps a close error for the retry (MRN, case date, file)",
+      last_run._close_retry == [("72004", "11/18/2099", "20991118_001.pdf")])
+records_patient(missing={"Signed Op Note"}, mrn="72005")
+check("…but not a case left open for a missing op note", not last_run.__dict__.get("_close_retry"))
+
+# Clicked while a run is going: says to wait (never silently nothing)
+said = []
+m.messagebox.showinfo = lambda *a, **k: said.append(a)
+u = make(); u._run_active = True
+u._load_unclosed = lambda: (_ for _ in ()).throw(AssertionError("must not start"))
+u._close_unclosed_cases()
+check("clicked during a run: a box says to wait, nothing starts", said and "Wait until" in said[0][1])
 
 # SIS check setting
 u = make()

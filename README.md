@@ -95,6 +95,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    uploaded again). Only what still fails is offered in a **retry box**, where you can correct the
    search text or MRN, or click Skip.
 
+   With Auto-close on, a case whose closing failed with an error is also **closed once more by
+   itself** at the end of the run. What still doesn't close goes to Close Unclosed Cases.
+
 ### Options
 
 - **Mode:** Records or Pathology.

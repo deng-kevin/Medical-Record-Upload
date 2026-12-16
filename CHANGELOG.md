@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Clear History keeps a copy, and says when it couldn't clear
+## Cases that failed to close are closed once more at the end of a run
 2026-12-16
+
+- **New: automatic close retry.** Failed uploads have been tried once more at the end of a run
+  for a while. Cases whose closing failed with an error were not: they waited for you. Those
+  errors are usually SIS being slow for a moment, so the end of a Records run now also tries
+  each such case once more. It runs after the retry box, so cases from the retries are covered
+  too. It opens the patient by MRN, checks the chart, and closes with the same rules.
+- A case that closes this way leaves "Case not closed" in the results and the Close Unclosed
+  Cases list. One that still fails stays in both. Cases left open for a missing file are not
+  retried, because closing again can't help them. Stop skips the close retry.
+- **Fixed:** clicking Close Unclosed Cases while a run or Check Files was going did nothing.
+  Now a box says to wait until it has finished.
+- New checks in `test_unclosed_cases.py`.
+
+## Clear History keeps a copy, and says when it couldn't clear
+2026-12-16 · `0012efc`
 
 - **Undo a mistaken Clear History.** The history file is now renamed to
   `processed_files.json.cleared-<date>` instead of being deleted. Only the 3 newest copies are
