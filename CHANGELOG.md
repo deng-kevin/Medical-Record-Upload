@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The made-up SIS test covers Pathology too
+## Pathology: no fixed pause after the patient page opens
 2026-12-16
+
+- **Faster:** after opening the patient, Pathology always paused 0.5 s "to let the case panels
+  finish drawing". Now it goes on once the number of case panels holds steady for 0.25 s,
+  never waiting longer than the old 0.5 s. On the made-up SIS page that step dropped from
+  0.77 s to 0.57 s, about 0.2 s per report.
+
+## The made-up SIS test covers Pathology too
+2026-12-16 · `af52a3c`
 
 - The made-up SIS page now has Specimen Results: a button on every case panel, a report list
   with Reviewed buttons inside its own case, and its own Add Attachment dialog.

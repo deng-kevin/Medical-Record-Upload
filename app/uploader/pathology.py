@@ -41,7 +41,16 @@ class PathologyMixin:
             step = "2b (patient page load)"
             wait.until(EC.presence_of_element_located(
                 (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
-            time.sleep(0.5)  # let Angular finish rendering all panels
+            # Let Angular finish drawing every case panel: done once their number
+            # holds steady for 0.25 s (was always 0.5 s; never longer than that).
+            t_end, last, since = time.time() + 0.5, -1, time.time()
+            while time.time() < t_end:
+                n = len(self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"))
+                if n != last:
+                    last, since = n, time.time()
+                elif time.time() - since >= 0.25:
+                    break
+                time.sleep(0.05)
             if self._chart_conflicts_with_dob(search_string):
                 raise Exception("Open chart does not match the report's date of birth")
 
