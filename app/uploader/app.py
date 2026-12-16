@@ -2,6 +2,7 @@
 Each part of its work is a mixin in its own module."""
 from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
 from .reading import *  # noqa: F401,F403  (the OCR text readers)
+from .local_config import SITE_PROBLEM
 from .settings import SettingsMixin
 from .gui import GuiMixin
 from .ocr import OcrMixin
@@ -131,6 +132,9 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.log(self._startup_cleanup_note)
         for note in getattr(self, "_data_move_notes", []):
             self.log(note)
+        if SITE_PROBLEM:
+            self.log(f"⚠ app/data/site.json (this center's SIS address and doctors) is {SITE_PROBLEM}.")
+            self.log("  Copy app/site.example.json to app/data/site.json and fill it in.")
         self._apply_saved_settings()
         # Auto-launch Chrome 800 ms after the GUI is visible
         self.root.after(800, self.open_browser)

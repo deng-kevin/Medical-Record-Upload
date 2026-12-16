@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Changelog: one entry per commit, newest first
+## Move the SIS address and doctor list out of the code
 2026-12-15
+
+- **This center's details are no longer in the code on GitHub.** The SIS Complete web address and
+  the list of ordering physicians moved to `app/data/site.json`, a file that stays on this computer.
+  Your current values were copied there, so nothing changes in use.
+- `app/site.example.json` shows the format with made-up values, for setting up another computer.
+  If `site.json` is missing, the program still starts; the log says how to add it, and Open Browser
+  asks for the URL instead of opening a blank page.
+- The street address and city in a test and in code comments were replaced with made-up ones.
+
+## Changelog: one entry per commit, newest first
+2026-12-15 · `4dcaa64`
 
 - **This file is now in commit order.** Before, all changes sat under one date, sorted by topic, so
   you couldn't see what each commit changed. Now every commit has its own entry here, newest at

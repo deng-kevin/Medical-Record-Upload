@@ -12,6 +12,7 @@
 !app/medical_records_uploader.py
 !app/*.py
 !app/uploader/*.py
+!app/site.example.json
 !app/launch.bat
 !Setup/setup.bat
 !Setup/make_shortcut.bat

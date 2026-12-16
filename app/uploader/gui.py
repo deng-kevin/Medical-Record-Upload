@@ -1,6 +1,7 @@
 """The window: layout, the log, dialogs, the results window, progress and countdown."""
 from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
 from .reading import *  # noqa: F401,F403  (the OCR text readers)
+from .local_config import SIS_URL
 
 
 class GuiMixin:
@@ -25,7 +26,7 @@ class GuiMixin:
         ttk.Label(config_frame, text="SIS Complete URL:").grid(row=0, column=0, sticky=tk.W)
         self.url_entry = ttk.Entry(config_frame, width=50)
         self.url_entry.grid(row=0, column=1, padx=5)
-        self.url_entry.insert(0, "https://example.siscomplete.cloud/yourcenter/")
+        self.url_entry.insert(0, SIS_URL)   # from app/data/site.json
         
         ttk.Label(config_frame, text="Tesseract Path:").grid(row=1, column=0, sticky=tk.W, pady=5)
         self.tesseract_entry = ttk.Entry(config_frame, width=50)

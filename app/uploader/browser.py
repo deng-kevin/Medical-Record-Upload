@@ -23,8 +23,13 @@ class BrowserMixin:
             options.add_argument("--disable-backgrounding-occluded-windows")
             options.add_argument("--disable-renderer-backgrounding")
             
+            url = self.url_entry.get().strip()
+            if not url:
+                self.log("⚠ No SIS Complete URL. Enter it under ⚙ Show settings, then click Open Browser.")
+                messagebox.showwarning("SIS Complete URL", "Enter the SIS Complete URL under ⚙ Show settings first.")
+                return
             self.driver = webdriver.Chrome(options=options)
-            self.driver.get(self.url_entry.get())
+            self.driver.get(url)
             self.log("Please log in to SIS Complete, Switch to Nursing Mode")
             # Give time to sign in before pointing at the next step.
             self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin uploads"))

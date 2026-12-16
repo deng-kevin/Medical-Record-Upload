@@ -656,22 +656,9 @@ def _parse_last_comma_first(slice_text):
     return _repair_pinyin_given(first), last
 
 
-# Ordering doctors at this center. A patient line that is only this name
-# is the physician column, not the patient.
-_ORDERING_PHYSICIANS = {
-    ("nimble", "june"),
-    ("tendwell", "dale"),
-    ("steady", "ivan"),
-    ("healwell", "ann"),
-    ("curewell", "ben"),
-    ("kindly", "fran"),
-    ("goodbody", "gus"),
-    ("mendall", "cora"),
-    ("gently", "lina"),
-    ("careful", "edna"),
-    ("calmly", "karl"),
-    ("brightly", "hana"),
-}
+# Ordering doctors at this center, from app/data/site.json (kept out of git).
+# A patient line that is only this name is the physician column, not the patient.
+from .local_config import ORDERING_PHYSICIANS as _ORDERING_PHYSICIANS  # noqa: E402
 
 
 # Surnames of the referring doctor on the report being read. A patient who shares

@@ -28,7 +28,12 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
    in the project folder, pointing at the Python that has those packages. To pin it, right-click
    it, then **Show more options > Pin to taskbar** (or Pin to Start). Run it again after Python is
    reinstalled or updated to a new version.
-4. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
+4. Copy `app/site.example.json` to `app/data/site.json` and fill in this center's details: the SIS
+   Complete web address and the ordering physicians (`"Last, First"`). A line on a report that is
+   only one of these doctors' names is never taken as the patient. This file stays on the
+   computer and never goes to GitHub. Without it the program still starts, but the URL box is
+   empty and the startup log says so.
+5. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
    with the `SeleniumProfile` profile. Sign in to SIS Complete there and finish MFA. The sign-in
    is remembered for later runs.
 
@@ -68,7 +73,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 
 Folded away by default, since they rarely change:
 
-- **SIS Complete URL** and **Tesseract Path**.
+- **SIS Complete URL** (filled in from `app/data/site.json`; a change you make here is remembered)
+  and **Tesseract Path**.
 - **Test Mode:** processes only the first patient. Useful after a change. While it's on, the
   settings button says **"Test Mode is ON"** even when the panel is folded, so it can't be left on
   unseen. It is always off when the program starts.
@@ -107,11 +113,13 @@ Folded away by default, since they rarely change:
 | `launch.vbs` | Backup way to start the program (VBScript is being phased out of Windows) | yes |
 | `app/medical_records_uploader.py` | Starts the program (the one file every launcher runs) | yes |
 | `app/uploader/` | The program's code, in parts (see For developers) | yes |
+| `app/site.example.json` | The format of `site.json`, with made-up values | yes |
 | `requirements.txt` | The Python packages and their tested versions | yes |
 | `Setup/setup.bat` | Installs the packages in `requirements.txt` | yes |
 | `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
 | `app/data/` | **Everything the program writes while it runs.** All of it may contain patient information | **no** |
+| `app/data/site.json` | This center's SIS web address and ordering physicians | **no** |
 | `app/data/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
 | `app/data/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
 | `app/data/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
@@ -149,6 +157,7 @@ made-up names and numbers only, even though the GitHub repository is private.
   | `attachments.py` | Uploading files, the attachment list, Specimen Results, Reviewed |
   | `records.py`, `pathology.py` | The two modes' runs |
   | `shared.py` | Imports, constants and the data folder, shared by all parts |
+  | `local_config.py` | Reads `app/data/site.json` (SIS address, ordering physicians) |
 - **History:** one commit per change, described in [CHANGELOG.md](CHANGELOG.md).
 - `app/launch.bat` also starts the program, but through the Windows `pythonw` alias. The shortcut is
   preferred.
