@@ -87,6 +87,18 @@ items = records_patient(signed=True, mrn="70003")
 check("a later run closes it: it leaves the list", "70003" not in [e["mrn"] for e in items])
 check("the list is saved in app/data (survives a restart)", os.path.isfile(path))
 
+# A damaged list file is kept aside (not silently overwritten)
+bad_dir = tempfile.mkdtemp(prefix="unclosed_bad_")
+b = U.__new__(U); b._data_dir = bad_dir; b.logs = []; b.log = b.logs.append; b._ui = lambda *a, **k: None
+open(os.path.join(bad_dir, "unclosed_cases.json"), "w").write('[{"mrn": "7')
+check("damaged list: read as empty", b._load_unclosed() == [])
+kept = [f for f in os.listdir(bad_dir) if ".unreadable-" in f]
+check("…the damaged file is kept aside, and the log says so",
+      len(kept) == 1 and open(os.path.join(bad_dir, kept[0])).read() == '[{"mrn": "7'
+      and any("could not be read" in l for l in b.logs))
+b._note_unclosed("73001", "d", "f.pdf", "r")
+check("…and a new list works", [e["mrn"] for e in b._load_unclosed()] == ["73001"])
+
 # The button
 u = make()
 class Btn:

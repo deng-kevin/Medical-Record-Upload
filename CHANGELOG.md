@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Scans added to the open folder are noticed
+## A damaged list of unclosed cases is kept aside, not overwritten
 2026-12-16
+
+- **Fixed:** if `app/data/unclosed_cases.json` couldn't be read (damaged, for example by a
+  power cut while saving), it counted as empty, and the next case noted overwrote it. Every
+  case it listed was lost without a word.
+- Now the damaged file is first kept as `unclosed_cases.json.unreadable-<date>`, the log says
+  so, and a new list starts. This matches how the upload history is already protected.
+- New checks in `test_unclosed_cases.py`.
+
+## Scans added to the open folder are noticed
+2026-12-16 · `4154e5d`
 
 - **Improved:** the folder was read once, when it was opened. Scans the scanner added
   afterwards (or was still writing), for example in a new day's folder that opened by itself,

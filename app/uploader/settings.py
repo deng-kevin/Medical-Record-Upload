@@ -338,12 +338,28 @@ class SettingsMixin:
         return os.path.join(self._data_dir, "unclosed_cases.json")
 
     def _load_unclosed(self):
-        """[{mrn, date, file, reason, when}] — [] when there is none or it can't be read."""
+        """[{mrn, date, file, reason, when}] — [] when there is none or it can't be read.
+        An unreadable file is copied aside first (…json.unreadable-<date>), so the
+        next save doesn't wipe out the cases it listed without a trace."""
+        path = self._unclosed_path()
         try:
-            with open(self._unclosed_path(), encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
+            if not isinstance(data, list):
+                raise ValueError("expected a list")
             return [e for e in data if isinstance(e, dict) and e.get("mrn") and e.get("date")]
-        except Exception:
+        except FileNotFoundError:
+            return []
+        except Exception as e:
+            try:
+                import shutil
+                kept = path + time.strftime(".unreadable-%Y%m%d_%H%M%S")
+                shutil.copy2(path, kept)
+                os.remove(path)
+                self.log(f"⚠ The list of unclosed cases could not be read ({e}). It was kept as "
+                         f"{os.path.basename(kept)} in app/data and a new list was started.")
+            except Exception:
+                pass
             return []
 
     def _save_unclosed(self, items):
