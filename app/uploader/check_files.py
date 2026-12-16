@@ -18,6 +18,9 @@ class CheckFilesMixin:
         self.date_collected_cache = {}
         self.report_date_cache = {}
         self.check_files_complete = False
+        # The folder is fixed for this check, even if Browse is used meanwhile
+        # (the run works the same way), and the check counts only for it.
+        self._check_folder = self.batch_folder
         self._check_left_out = set()
         self._check_stop = False
         self._ocr_stories = {}
@@ -39,8 +42,8 @@ class CheckFilesMixin:
         Phase 2 — report every failure at once, then prompt for manual input."""
         try:
             mode = self.mode.get()
-            self._checked_for = (mode, bool(self.test_mode.get()))
-            pdf_files = sorted([f for f in os.listdir(self.batch_folder) if f.lower().endswith('.pdf')])
+            self._checked_for = (mode, bool(self.test_mode.get()), self._check_folder)
+            pdf_files = sorted([f for f in os.listdir(self._check_folder) if f.lower().endswith('.pdf')])
 
             if mode == "Records":
                 scan_files = [pdf_files[i] for i in range(0, len(pdf_files), 3)]
@@ -50,11 +53,11 @@ class CheckFilesMixin:
                 label = "specimen file(s)"
 
             if self.test_mode.get():
-                scan_files = self._first_not_done(self.batch_folder, scan_files)
+                scan_files = self._first_not_done(self._check_folder, scan_files)
                 label = f"{label} (TEST MODE — the first one not uploaded yet)"
 
             self.log("")
-            self._log_banner(f"CHECK FILES  ·  {mode}  ·  {os.path.basename(self.batch_folder)}  ·  "
+            self._log_banner(f"CHECK FILES  ·  {mode}  ·  {os.path.basename(self._check_folder)}  ·  "
                              f"started {time.strftime('%H:%M')}")
             self.log(f"Scanning {len(scan_files)} {label}...")
 
@@ -75,7 +78,7 @@ class CheckFilesMixin:
             try:
                 jobs = []
                 for filename in scan_files:
-                    full_path = os.path.join(self.batch_folder, filename)
+                    full_path = os.path.join(self._check_folder, filename)
                     job = None
                     if full_path not in self._processed_files:
                         job = pool.submit(self._scan_one, mode, full_path)
@@ -161,9 +164,9 @@ class CheckFilesMixin:
             if sis_note == "__STOP__":
                 return
             success_count = sum(1 for f in scan_files
-                                if (os.path.join(self.batch_folder, f) in self.mrn_cache
-                                    and os.path.join(self.batch_folder, f) not in self._check_left_out)
-                                or os.path.join(self.batch_folder, f) in self._processed_files)
+                                if (os.path.join(self._check_folder, f) in self.mrn_cache
+                                    and os.path.join(self._check_folder, f) not in self._check_left_out)
+                                or os.path.join(self._check_folder, f) in self._processed_files)
 
             # ── Summary ───────────────────────────────────────────────────
             unit = "MRNs" if mode == "Records" else "patients"
@@ -194,9 +197,9 @@ class CheckFilesMixin:
             # Started from Start Processing: go straight on to the run
             if self.__dict__.pop("_start_after_check", False):
                 to_upload = [f for f in scan_files
-                             if os.path.join(self.batch_folder, f) in self.mrn_cache
-                             and os.path.join(self.batch_folder, f) not in self._check_left_out
-                             and os.path.join(self.batch_folder, f) not in self._processed_files]
+                             if os.path.join(self._check_folder, f) in self.mrn_cache
+                             and os.path.join(self._check_folder, f) not in self._check_left_out
+                             and os.path.join(self._check_folder, f) not in self._processed_files]
                 if to_upload:
                     self.log("Check Files is done. Starting the run.")
                     self._ui(self.start_processing)
@@ -334,7 +337,7 @@ class CheckFilesMixin:
         name, MRN or missing case is asked about here instead of mid-run.
         Returns a summary line, "" when SIS was not open, or "__STOP__"."""
         self._check_left_out = set()
-        todo = [(f, os.path.join(self.batch_folder, f)) for f in scan_files]
+        todo = [(f, os.path.join(self._check_folder, f)) for f in scan_files]
         todo = [(f, fp) for f, fp in todo
                 if fp in self.mrn_cache and fp not in self._processed_files]
         if not todo:

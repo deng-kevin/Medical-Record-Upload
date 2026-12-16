@@ -41,7 +41,7 @@ check("no history loaded yet: the first", u._first_not_done(folder, names) == ["
 c = U.__new__(U)
 c._log_file, c._log_q, c._timing = io.StringIO(), queue.Queue(), None
 c._on_main_thread = lambda: False
-c.batch_folder = folder
+c.batch_folder = c._check_folder = folder
 c.mode = types.SimpleNamespace(get=lambda: "Pathology")
 c.test_mode = types.SimpleNamespace(get=lambda: True)
 c.mrn_cache, c.dos_cache, c.date_collected_cache, c.report_date_cache = {}, {}, {}, {}

@@ -31,7 +31,7 @@ def make(mode, charts, answers=()):
     u = U.__new__(U)
     u.logs = []; u.log = u.logs.append
     u.driver = Page(charts)
-    u.batch_folder = r"C:\scan"
+    u.batch_folder = u._check_folder = r"C:\scan"
     u.mrn_cache, u.dos_cache, u.date_collected_cache, u.report_date_cache = {}, {}, {}, {}
     u._processed_files, u._check_stop, u._no_date_picks = set(), False, {}
     u._mrn_request_q, u._mrn_response_q = queue.Queue(), queue.Queue()
@@ -172,7 +172,7 @@ d = tempfile.mkdtemp(prefix="sischeck_")
 for n in ["s_001.pdf", "s_002.pdf", "s_003.pdf", "s_004.pdf", "s_005.pdf", "s_006.pdf"]:
     open(os.path.join(d, n), "wb").close()
 u = make("Records", {"70001": ["12/01/2026"]}, answers=[None])
-u.batch_folder = d
+u.batch_folder = u._check_folder = d
 u.mode = types.SimpleNamespace(get=lambda: "Records")
 u.test_mode = types.SimpleNamespace(get=lambda: False)
 mrns = {"s_001.pdf": "70001", "s_004.pdf": "70999"}

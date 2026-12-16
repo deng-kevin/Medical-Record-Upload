@@ -292,7 +292,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
     def _check_is_current(self):
         """Check Files has finished for this folder, mode and Test Mode setting."""
         return bool(self.check_files_complete) and getattr(self, "_checked_for", None) == (
-            self.mode.get(), bool(self.test_mode.get()))
+            self.mode.get(), bool(self.test_mode.get()), self.batch_folder)
 
     def stop_processing(self):
         if getattr(self, "_checking", False) and not getattr(self, "_run_active", False):

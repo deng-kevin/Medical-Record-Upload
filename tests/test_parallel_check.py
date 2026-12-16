@@ -30,7 +30,7 @@ def make(workers=3):
     u = U.__new__(U)
     u._log_file, u._log_q, u._timing = io.StringIO(), queue.Queue(), None
     u._on_main_thread = lambda: False            # every line goes through the queue, in order
-    u.batch_folder = folder
+    u.batch_folder = u._check_folder = folder
     u.mode = types.SimpleNamespace(get=lambda: "Pathology")
     u.test_mode = types.SimpleNamespace(get=lambda: False)
     u.mrn_cache, u.dos_cache, u.date_collected_cache, u.report_date_cache = {}, {}, {}, {}

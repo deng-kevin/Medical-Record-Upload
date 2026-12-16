@@ -231,7 +231,7 @@ check("_ui_wait runs on main thread and returns value", res == [(True, 5)])
 def start_run():
     """Start a run as if Check Files had just finished for this mode."""
     app.check_files_complete = True
-    app._checked_for = (app.mode.get(), bool(app.test_mode.get()))
+    app._checked_for = (app.mode.get(), bool(app.test_mode.get()), app.batch_folder)
     app.start_processing()
 app.driver = object()
 app.pause_between.set(0); app.auto_close_case.set(False)

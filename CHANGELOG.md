@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The test run can no longer hang on a hidden message box
+## Choosing another folder during Check Files no longer mixes the two
 2026-12-16
+
+- **Fixed:** Browse works while Check Files runs, but the check kept looking at whichever folder
+  was chosen at that moment. Changing folders in the middle mixed the two folders in one check.
+  When it finished, it counted as done for the new folder, so Start would skip checking it.
+- Now Check Files keeps the folder it started on (the run already did this). A finished check
+  counts only for that folder, so Start on another folder runs Check Files first.
+- New test `test_check_folder.py`. It fails on the old code.
+
+## The test run can no longer hang on a hidden message box
+2026-12-16 · `ee393c6`
 
 - If a change ever stops the program from starting (for example a typo), each test that loads it
   used to wait on the program's "could not start" message box. Under a test run nobody sees that
