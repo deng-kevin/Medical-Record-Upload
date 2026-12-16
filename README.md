@@ -98,7 +98,8 @@ Folded away by default, since they rarely change:
 - **Open Browser:** reopens the program's Chrome window.
 - **Clear History:** forgets which files were already uploaded, so they would be uploaded again.
   The duplicate guard still skips files that are already attached to the case.
-- **Troubleshooting Guide:** common problems and what to do about them.
+- **Troubleshooting Guide:** in construction. The program now catches most problems itself
+  (Check Files, the SIS check, retries, the results window).
 - **Copy OCR Debug:** copies what the OCR read from the last scan. Send it along when a name or
   date was read wrong.
 

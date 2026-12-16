@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Remove launch.vbs: the shortcut replaces it
+## Troubleshooting Guide: in construction
 2026-12-15
+
+- **The old troubleshooting guide is gone.** It was badly out of date: most of the problems it
+  described are now caught by the program itself (Check Files, the SIS check, retries and the
+  results window). The button now opens a small "in construction" sign, plus one line on what to
+  do when a name, MRN or date is read wrong. Escape or Close shuts it.
+
+## Remove launch.vbs: the shortcut replaces it
+2026-12-15 · `ffb398a`
 
 - **`launch.vbs` is gone.** The **Medical Records Uploader** shortcut does the same job and starts
   the right Python, and VBScript is being phased out of Windows anyway. If the shortcut goes

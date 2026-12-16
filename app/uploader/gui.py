@@ -146,244 +146,45 @@ class GuiMixin:
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
     
-    def show_troubleshooting(self):
-        """Show troubleshooting guide window"""
-        guide_window = tk.Toplevel(self.root)
-        guide_window.title("Troubleshooting Guide - Finding the Right Selectors")
-        guide_window.geometry("800x600")
-        
-        guide_text = scrolledtext.ScrolledText(guide_window, wrap=tk.WORD, width=90, height=35)
-        guide_text.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-        
-        guide_content = """
-TROUBLESHOOTING GUIDE — Medical Records Upload Automation
-══════════════════════════════════════════════════════════
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- QUICK CHECKLIST — Check these first before anything else
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  □  Is Chrome open and loaded? (auto-launches on startup)
-  □  Are you logged in to SIS Complete?
-  □  Did you switch to Nursing mode in SIS?
-  □  Is the correct batch folder selected?
-  □  Is the correct Mode selected (Records or Pathology)?
-  □  Is Test Mode enabled for a quick test run?
-
-If all of the above are checked and it still fails, read on.
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- COMMON ERRORS AND WHAT THEY MEAN
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  ERROR: Timeout at Step X
-  ─────────────────────────
-  The script waited but couldn't find or click an element.
-  • Check the step number in the log — it tells you exactly
-    where it got stuck (e.g. "Step 4 (Add Attachment)")
-  • Open DevTools (F12) and verify the element still exists
-    with the same ID or selector listed in the section below
-  • If the page was slow to load, try increasing the
-    "Pause between patients" setting
-
-  ERROR: stale element reference
-  ───────────────────────────────
-  Angular re-rendered the page between finding an element
-  and clicking it. The script retries automatically for
-  most elements. If it keeps happening:
-  • Increase the pause between patients
-  • Check if SIS recently updated its page structure
-
-  ERROR: Failed to open browser / ChromeDriver error
-  ────────────────────────────────────────────────────
-  ChromeDriver version doesn't match Chrome version.
-  The script uses webdriver-manager to auto-update the
-  driver. If it still fails:
-  • Make sure you have internet access (driver downloads
-    from the web on first run)
-  • Try deleting the cached driver:
-      C:\\Users\\User\\.wdm\\drivers\\chromedriver\\
-  • Restart the script — it will re-download the driver
-
-  ERROR: Could not extract MRN  /  Could not extract name
-  ─────────────────────────────────────────────────────────
-  OCR failed to read the PDF. See the OCR section below.
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ANGULARJS — WHY NORMAL CLICKS SOMETIMES DON'T WORK
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  SIS Complete is built on AngularJS. Elements that use
-  ng-click (Angular's click handler) do NOT respond to
-  regular Selenium .click() or ActionChains clicks.
-
-  The script uses Angular's own event system for these:
-    angular.element(el).triggerHandler('click')
-
-  Affected elements in this script:
-  • Attachment type selector (Facesheet + receipt, etc.)
-  • Specimen Results panel button
-  • Reviewed button (sr_staff_reviewed_btn0)
-  • Sign Department button (router_signdep_btn)
-
-  If one of these stops working after a SIS update, open
-  DevTools, find the element, and check if it still has
-  the ng-click attribute. If the attribute name changed,
-  update the selector in the script.
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- RECORDS MODE — ELEMENT SELECTORS IN USE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  These are the actual selectors the script uses right now.
-  If something breaks, open DevTools and verify each one.
-
-  ┌──────────────────────────────┬──────────────────────────────────────────┐
-  │ Element                      │ Selector                                 │
-  ├──────────────────────────────┼──────────────────────────────────────────┤
-  │ Patient search box           │ input[role='searchbox']                  │
-  │ Patient search result        │ [data-test-id='patient-search-bar-result']│
-  │ Attachments button           │ div[ng-click='CaseDetailsCtrl             │
-  │                              │   .attachmentsClick()']                  │
-  │ Un-Sign Department button    │ id="router_unsigndep_btn"                │
-  │ Un-Sign Yes button           │ id="unsign_yes_btn"                      │
-  │ Add Attachment button        │ //button[contains(text(),'Add Attachment')]│
-  │ Select Type dropdown         │ .modal.in [data-test-id='ss_dropdown_div_']│
-  │ Facesheet + receipt option   │ data-test-id="Facesheet + receipt"       │
-  │ ID + Insurance Cards option  │ data-test-id="ID + Insurance Cards"      │
-  │ Medical Record option        │ data-test-id="Medical Record"            │
-  │ File upload input            │ id="uploadBtn"                           │
-  │ Done button                  │ id="add_attachment_save"                 │
-  │ Cancel button                │ id="add_attachment_cancel"               │
-  │ Facesheet home button        │ id="facesheet-home-button"               │
-  │ Sign Case pencil icon        │ id="cdetails_unsign_icon"                │
-  │ Sign Yes button              │ id="unsign_yes_btn"                      │
-  │ Error modal detector         │ data-test-id="sign-modal-override-btn"   │
-  │ Error OK button              │ button.button-secondary-small text="OK"  │
-  │ Attachment type cell         │ td.attached-value.file-type              │
-  │                              │   span.ng-binding.ng-isolate-scope       │
-  └──────────────────────────────┴──────────────────────────────────────────┘
-
-  Method to edit: upload_single_attachment, upload_patient_files,
-                  check_profile_complete, sign_department
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- PATHOLOGY MODE — ELEMENT SELECTORS IN USE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ┌──────────────────────────────┬──────────────────────────────────────────┐
-  │ Element                      │ Selector                                 │
-  ├──────────────────────────────┼──────────────────────────────────────────┤
-  │ Patient search box           │ input[role='searchbox']                  │
-  │ Patient search result        │ [data-test-id='patient-search-bar-result']│
-  │ Specimen Results panel       │ //div[@class='task-panel-text' and        │
-  │                              │   contains(text(),'Specimen Results')]   │
-  │ Add Attachment (path)        │ id="sr_add_attachment_btn"               │
-  │ File upload input            │ id="uploadBtn"                           │
-  │ Done button                  │ id="add_attachment_save"                 │
-  │ Reviewed button              │ button[ng-click='specResCtrl.onReviewed  │
-  │                              │ (attachment,true)'] — last in list       │
-  └──────────────────────────────┴──────────────────────────────────────────┘
-
-  Method to edit: process_path_patient
-
-  NOTE: The Reviewed button uses Angular triggerHandler — see the
-  AngularJS section above if it stops responding.
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- OCR TROUBLESHOOTING
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  • The reader only keeps a value that sits next to its own label
-    (MRN, Date of Service, Patient). A loose number elsewhere on
-    the page — phone, claim, group, account — is ignored.
-  • If two different values look equally likely, the file is left
-    for you to type. It will not guess.
-  • Neither mode uses the scan date in the file name. Records uses
-    the printed Date of Service. If that label cannot be read, the
-    most recent case is opened. Pathology uses the Procedure Date
-    or Date Collected. If that cannot be read, the most active
-    case is opened.
-  • When search shows several patients, the first row is not
-    clicked unless it is the only row.
-  • A case date that is not on screen stops that patient. Nothing
-    is uploaded onto a different case. The log shows which step stopped.
-
-  MRN not found (Records mode)
-  ─────────────────────────────
-  • Run "Check Files" before Start Processing — it lets you
-    manually enter any MRN that OCR couldn't read
-  • The log will show the raw OCR text when it fails — check
-    if the MRN is present but formatted differently
-    (e.g. "MR# 12345" or "MRN:12345" with no space)
-  • Make sure the facesheet is the FIRST file in each group
-    of 3 (files are sorted alphabetically)
-  • Check Tesseract path in Configuration — default is:
-      C:\\Program Files\\Tesseract-OCR\\tesseract.exe
-
-  Name / DOB not found (Pathology mode)
-  ───────────────────────────────────────
-  • A Patient ID, Chart ID, or MRN on the report is the search.
-    Name and date of birth are used only when that number is not there.
-  • The name has to sit in the Patient / Patient Name / Patient
-    Information column, written LAST, FIRST. A physician in another
-    column, and a city such as Lake View or Springfield, are not the patient.
-  • The case date is Collected or Procedure Date — not Received,
-    Reported, Printed, or Sign-out.
-  • Multi-word last and first names are supported
-    (e.g. DE LA CRUZ, MARIA  or  Ana P)
-  • Run "Check Files" first — it lets you type the search for any
-    file the reader will not guess at
-  • Expected search: a chart number, or Lastname, Firstname MM/DD/YYYY
-
-  General OCR tips
-  ─────────────────
-  • Tesseract works best on clean, straight, high-contrast scans
-  • Skewed or faded pages will reduce accuracy significantly
-  • The script scans at 300 DPI — do not reduce this
-  • Handwritten text cannot be read by Tesseract
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- HOW TO FIND A CHANGED SELECTOR IN DEVTOOLS
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  1. Open SIS Complete in Chrome and navigate to the page
-     where the failure occurs
-  2. Press F12 to open DevTools
-  3. Click the element picker icon (top-left of DevTools,
-     looks like a cursor in a box), then click the element
-     on the page that the script can't find
-  4. Look at the highlighted HTML — note the id, class,
-     data-test-id, or ng-click attribute
-  5. Update the matching selector in the script
-     (search the .py file for the old selector text)
-  6. Test with Test Mode enabled before running a full batch
-
-  Quick DevTools search tip:
-  • Press Ctrl+F inside the Elements panel to search the DOM
-  • Search for the id or data-test-id from the error log
-    to see if it still exists or was renamed
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- TESTING AFTER MAKING CHANGES
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  1. Enable Test Mode — processes only the first patient/file
-  2. Set Pause between patients to 3–5 seconds so you can
-     watch what the browser is doing
-  3. Click Start Processing and watch the log
-  4. If it fails, the log now shows exactly which step and
-     which element caused the timeout
-  5. Fix the selector, save the script, restart, and re-test
+    # The troubleshooting guide is being rewritten: most problems are now caught
+    # by the program itself (Check Files, the SIS check, retries, the results
+    # window), so the old guide no longer applied.
+    _TROUBLESHOOTING_SIGN = r"""
+  ________________________________________________________
+ |//////\\\\\\//////\\\\\\//////\\\\\\//////\\\\\\//////\\|
+ |________________________________________________________|
+     ||                                              ||
+     ||        T R O U B L E S H O O T I N G         ||
+     ||                  G U I D E                   ||
+     ||                                              ||
+     ||   - - - - -   in construction   - - - - -    ||
+     ||                                              ||
+     ||   ////////////////////////////////////////   ||
+     ||                                              ||
+    _||_                                            _||_
+  --------------------------------------------------------
 """
-        
-        guide_text.insert(1.0, guide_content)
-        guide_text.configure(state='disabled')  # Make read-only
-        
-        # Add close button
-        ttk.Button(guide_window, text="Close", command=guide_window.destroy).pack(pady=5)
+
+    def show_troubleshooting(self):
+        """The troubleshooting guide: in construction for now."""
+        win = tk.Toplevel(self.root)
+        win.title("Troubleshooting Guide")
+        win.resizable(False, False)
+        win.transient(self.root)
+        sign = self._TROUBLESHOOTING_SIGN.strip("\n").split("\n")
+        text = tk.Text(win, font=("Consolas", 11), width=max(len(l) for l in sign) + 2,
+                       height=len(sign) + 4, borderwidth=0, padx=12, pady=10,
+                       background=win.cget("background"))
+        text.pack(padx=10, pady=(10, 0))
+        text.insert("end", "\n".join(sign) + "\n\n")
+        text.insert("end", "In the meantime: if a name, MRN or date was read wrong,\n"
+                           "click Copy OCR Debug and paste it into the chat.", "note")
+        text.tag_configure("note", justify="center", font=("Segoe UI", 10))
+        text.configure(state="disabled")
+        ttk.Button(win, text="Close", command=win.destroy).pack(pady=10)
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.focus_force()          # so Escape works without clicking the window first
+        self._troubleshooting_window = win
     
     # ------------------------------------------------------------------ #
     #  Log + main-thread UI pump                                          #

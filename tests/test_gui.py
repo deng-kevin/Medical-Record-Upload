@@ -92,6 +92,24 @@ check("Test Mode on, settings shown: still warns", "Hide settings" in app.settin
 app.test_mode.set(False); app._toggle_settings(); pump(root, 0.1)
 check("Test Mode off again: warning gone", app.settings_toggle_btn.cget("text") == "⚙ Show settings ▸")
 
+# Troubleshooting Guide: an "in construction" sign
+guide_btns = [w for w in _widgets(root) if _text(w) == "Troubleshooting Guide"]
+check("Troubleshooting Guide button is on the main window", len(guide_btns) == 1)
+guide_btns[0].invoke(); pump(root, 0.2)
+gw = app._troubleshooting_window
+guide = [w for w in gw.winfo_children() if w.winfo_class() == "Text"][0].get("1.0", "end")
+check("guide says 'in construction', with the sign and a pointer to Copy OCR Debug",
+      gw.title() == "Troubleshooting Guide" and "in construction" in guide
+      and "T R O U B L E S H O O T I N G" in guide and "Copy OCR Debug" in guide)
+sign = app._TROUBLESHOOTING_SIGN.strip("\n").split("\n")
+posts = [[i for i, ch in enumerate(l) if ch == "|"] for l in sign[3:-1]]
+check("the sign's posts line up from top to bottom", all(p == posts[0] for p in posts))
+check("old guide text is gone", "QUICK CHECKLIST" not in guide and "Selectors" not in gw.title())
+check("Escape is bound to close the guide", "destroy" in gw.bind("<Escape>") or bool(gw.bind("<Escape>")))
+close = [w for w in gw.winfo_children() if _text(w) == "Close"]
+close[0].invoke(); pump(root, 0.2)
+check("Close button closes the guide", not gw.winfo_exists())
+
 app.mode.set("Records"); app.auto_close_case.set(True); app.pause_between.set(5)
 app.test_mode.set(True)
 app._select_batch_folder(batch)
