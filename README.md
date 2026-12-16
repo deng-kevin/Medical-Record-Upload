@@ -80,8 +80,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      the case itself. Glance at it in SIS;
    - **red:** failed, with the reason.
 
-   Failed files are offered again in a **retry box** first, where you can correct the search text
-   or MRN, or click Skip.
+   When the run reaches the end, every failed upload is first **tried once more by itself**,
+   without asking (most failures are SIS being slow for a moment; parts already uploaded are not
+   uploaded again). Only what still fails is offered in a **retry box**, where you can correct the
+   search text or MRN, or click Skip.
 
 ### Options
 

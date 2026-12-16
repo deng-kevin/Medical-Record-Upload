@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Start runs Check Files first, then the run by itself
+## Failed uploads are retried once by themselves before you are asked
 2026-12-15
+
+- **An automatic retry at the end of every run.** When the run finishes, each failed upload is
+  tried once more with the same MRN or search, without asking you. Many failures are SIS being
+  slow for a moment, and these now fix themselves. Only what still fails goes to the retry box.
+- Nothing is attached twice: as before, a retry only uploads the parts that are still missing
+  (Records), and a report already attached is only marked Reviewed (Pathology).
+- The log shows an **AUTOMATIC RETRY** section before the **RETRY PHASE**, the summary says how
+  many worked after the automatic retry, and the results window counts them as "Worked on the
+  automatic retry". The OCR debug report records each automatic retry in the file's history.
+
+## Start runs Check Files first, then the run by itself
+2026-12-15 · `454fcaa`
 
 - **One click to start.** If Check Files hasn't been run for this folder and mode, Start
   Processing runs it first and then starts the run by itself. Every question (a scan that can't

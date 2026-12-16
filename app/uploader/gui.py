@@ -216,7 +216,7 @@ class GuiMixin:
         if "↷" in message:
             return "skip"
         stripped = message.strip()
-        if stripped.startswith(("PATIENT ", "--- File ", "RETRY PHASE", "PROCESSING COMPLETE",
+        if stripped.startswith(("PATIENT ", "--- File ", "RETRY PHASE", "AUTOMATIC RETRY", "PROCESSING COMPLETE",
                                 "PATH PROCESSING COMPLETE", "TEST MODE")):
             return "head"
         return None

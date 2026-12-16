@@ -287,6 +287,7 @@ class PathologyMixin:
             skipped_path_files = []   # (filename) — OCR failed, user skipped (no search string)
             user_skipped_path = []    # (filename, search_string) — user skipped during retry
             failure_hints = {}        # file_path -> why THIS file failed (shown in its retry box)
+            auto_retried_ok = 0       # failed once, worked on the automatic retry
             self._no_date_picks = {}  # file_path -> case chosen without a readable date
             self._path_uploaded = {}
             batch_start_time = time.time()
@@ -411,10 +412,43 @@ class PathologyMixin:
                         self._eta_prefix = f"Next file in {p_remaining}s"
                         time.sleep(1)
 
-            # ── Retry phase ──────────────────────────────────────────────────────
+            # ── Automatic retry: every failed file once more, without asking ──
+            # A report that was already attached is not uploaded again (only
+            # Reviewed is retried), so nothing is attached twice.
             if failed_path_items and self.processing:
                 self.log(f"\n{'='*60}")
-                self.log(f"RETRY PHASE: {len(failed_path_items)} failed upload(s)  ·  run {run}")
+                self.log(f"AUTOMATIC RETRY: {len(failed_path_items)} failed upload(s), each tried "
+                         f"once more  ·  run {run}")
+                self.log(f"{'='*60}")
+                self._ui(self._set_title_progress, "Retrying")
+                still_failed = []
+                for n, item in enumerate(failed_path_items):
+                    if not self.processing:
+                        still_failed.extend(failed_path_items[n:])
+                        break
+                    fp, fn, ss, dc = item
+                    self.log(f"\n  Automatic retry — {fn}: {ss}")
+                    if self.process_path_patient(fp, ss, wait, date_collected=dc):
+                        self._note_fix(fp, "Automatic retry with the same search worked")
+                        self._mark_processed(fp)
+                        self._save_replay(fp, ss, dc)
+                        self.log(f"  ✓ Automatic retry worked")
+                        successful += 1
+                        auto_retried_ok += 1
+                    else:
+                        failure_hints[fp] = (getattr(self, "_last_failure_hint", "")
+                                             or failure_hints.get(fp, ""))
+                        self.log(f"  ✗ Still failed — you'll be asked about it next")
+                        self._note_fix(fp, "Automatic retry failed"
+                                       + (f": {failure_hints[fp]}" if failure_hints[fp] else ""))
+                        still_failed.append(item)
+                failed_path_items = still_failed
+
+            # ── Retry phase: what is still failing goes to you ────────────────────
+            if failed_path_items and self.processing:
+                self.log(f"\n{'='*60}")
+                self.log(f"RETRY PHASE: {len(failed_path_items)} upload(s) still failing, "
+                         f"your input is needed  ·  run {run}")
                 self.log(f"{'='*60}")
                 self._ui(self._set_title_progress, "Retry – input needed")
 
@@ -501,7 +535,8 @@ class PathologyMixin:
             self.log(f"Time taken:             {time_str}")
             self.log(f"Files in folder:        {total}")
             self.log(f"Already processed:      {len(already_done_files)} (skipped)")
-            self.log(f"Successful:             {successful}")
+            self.log(f"Successful:             {successful}"
+                     + (f" ({auto_retried_ok} after an automatic retry)" if auto_retried_ok else ""))
             self.log(f"Failed:                 {len(failed_path_items)}")
             self.log(f"Skipped (no OCR/input): {len(skipped_path_files)}")
             self.log(f"Skipped by user:        {len(user_skipped_path)}")
@@ -555,6 +590,7 @@ class PathologyMixin:
                              f"Collected date unreadable — attached to the {case_date} case"
                              + (f"; {others} other case(s) were possible" if others else ""), fp))
             counts = [("Successful", successful),
+                      ("Worked on the automatic retry", auto_retried_ok),
                       ("Case picked without a date (check)", len(no_date_ok)),
                       ("Failed", len(failed_path_items)),
                       ("No name / DOB", len(skipped_path_files)),

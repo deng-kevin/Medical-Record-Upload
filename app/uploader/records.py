@@ -256,6 +256,7 @@ class RecordsMixin:
             self._close_case_failures = []   # (mrn, filename) — sign_department returned False
             self._incomplete_profiles = []   # (mrn, filename, missing_set) — profile missing required files
             failure_hints = {}               # demo_file -> why THIS patient failed (shown in its retry box)
+            auto_retried_ok = 0              # failed once, worked on the automatic retry
             self._uploaded_parts = {}
             batch_start_time = time.time()
             self._timing_begin()
@@ -375,10 +376,43 @@ class RecordsMixin:
                         self._eta_prefix = f"Next patient in {p_remaining}s"
                         time.sleep(1)
             
-            # ── Retry phase ──────────────────────────────────────────────────────
+            # ── Automatic retry: every failed upload once more, without asking ──
+            # Most failures are SIS being slow for a moment. Only the parts that
+            # are still missing are uploaded again, so nothing is attached twice.
             if failed_upload_items and self.processing:
                 self.log(f"\n{'='*60}")
-                self.log(f"RETRY PHASE: {len(failed_upload_items)} failed upload(s)  ·  run {run}")
+                self.log(f"AUTOMATIC RETRY: {len(failed_upload_items)} failed upload(s), each tried "
+                         f"once more  ·  run {run}")
+                self.log(f"{'='*60}")
+                self._ui(self._set_title_progress, "Retrying")
+                still_failed = []
+                for n, item in enumerate(failed_upload_items):
+                    if not self.processing:
+                        still_failed.extend(failed_upload_items[n:])
+                        break
+                    p_num, p_mrn, p_demo, p_ins, p_rec, p_dos = item
+                    self.log(f"\n  Automatic retry — Patient {p_num}: {os.path.basename(p_demo)} (MRN {p_mrn})")
+                    if self.upload_patient_files(p_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
+                        self._note_fix(p_demo, "Automatic retry with the same MRN worked")
+                        self._mark_processed(p_demo)
+                        self._save_replay(p_demo, p_mrn, p_dos)
+                        self.log(f"  ✓ Automatic retry worked for patient {p_num}")
+                        successful += 1
+                        auto_retried_ok += 1
+                    else:
+                        failure_hints[p_demo] = (getattr(self, "_last_failure_hint", "")
+                                                 or failure_hints.get(p_demo, ""))
+                        self.log(f"  ✗ Still failed — you'll be asked about it next")
+                        self._note_fix(p_demo, "Automatic retry failed"
+                                       + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
+                        still_failed.append(item)
+                failed_upload_items = still_failed
+
+            # ── Retry phase: what is still failing goes to you ────────────────────
+            if failed_upload_items and self.processing:
+                self.log(f"\n{'='*60}")
+                self.log(f"RETRY PHASE: {len(failed_upload_items)} upload(s) still failing, "
+                         f"your input is needed  ·  run {run}")
                 self.log(f"{'='*60}")
                 self._ui(self._set_title_progress, "Retry – input needed")
 
@@ -467,7 +501,8 @@ class RecordsMixin:
             self.log(f"Time taken:             {time_str}")
             self.log(f"Patients in folder:     {num_patients}")
             self.log(f"Already processed:      {len(skipped_patients)} (skipped)")
-            self.log(f"Successful:             {successful}")
+            self.log(f"Successful:             {successful}"
+                     + (f" ({auto_retried_ok} after an automatic retry)" if auto_retried_ok else ""))
             self.log(f"Failed:                 {total_failed}")
             self.log(f"Skipped by user:        {len(user_skipped)}")
             self.log(f"Close case failures:    {len(self._close_case_failures)}")
@@ -542,6 +577,7 @@ class RecordsMixin:
                 rows.append(("Incomplete profile", fn, f"MRN {mrn}",
                              "Missing: " + ", ".join(sorted(missing)), os.path.join(folder, fn)))
             counts = [("Successful", successful),
+                      ("Worked on the automatic retry", auto_retried_ok),
                       ("Failed", total_failed),
                       ("Skipped by you", len(user_skipped)),
                       ("Case not closed", len(self._close_case_failures)),

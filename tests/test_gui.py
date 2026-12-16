@@ -199,8 +199,12 @@ print("TITLE:", root.title()); check("#6 title shows progress", root.title().sta
 app.start_processing()     # double-click Start while running
 pump(root, 0.1)
 check("#1 second Start while running is ignored", len(calls) == 1)
-pump(root, 2.6)           # let it finish both patients + retry (skip)
+pump(root, 3.8)           # both patients, one automatic retry of patient 2, then the retry box (skip)
 check("#1 run finished: Start enabled again", str(app.start_btn["state"]) == "normal")
+check("automatic retry: the failed patient was tried once more without asking", len(calls) == 3 and calls[1] == calls[2])
+_t = app.log_text.get("1.0", "end")
+check("automatic retry comes before the retry box, which only gets what still fails",
+      _t.rfind("AUTOMATIC RETRY: 1 failed upload(s)") < _t.rfind("RETRY PHASE: 1 upload(s) still failing"))
 
 # Results window (#8) from that run
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
@@ -300,13 +304,32 @@ def fake_path(fp, ss, wait, date_collected=None):
 app.process_path_patient = fake_path
 app._ask_search_string_manually = lambda *a, **k: None   # retry -> Skip
 start_run(); pump(root, 2.0)
-check("Pathology: all 6 files attempted + run ended", len(pcalls) == 6 and str(app.start_btn["state"]) == "normal")
+check("Pathology: all 6 files attempted, the failed one once more, run ended",
+      len(pcalls) == 7 and pcalls[-1].endswith("scan_03.pdf") and str(app.start_btn["state"]) == "normal")
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
 check("Pathology: results window titled", len(wins) == 1 and wins[0].title() == "Pathology run finished")
 tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if wins else []
 vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []
 check("Pathology: skipped file listed", len(vals) == 1 and vals[0][1] == "scan_03.pdf")
 for w in wins: w.destroy()
+
+# A failure that works on the automatic retry never reaches you
+app.clear_processed_history(); app._processed_files = set()
+pcalls.clear(); asked = []
+app._ask_search_string_manually = lambda *a, **k: asked.append(a)
+def flaky(fp, ss, wait, date_collected=None):
+    pcalls.append(fp)
+    return not (fp.endswith("scan_02.pdf") and pcalls.count(fp) == 1)    # fails only the first time
+app.process_path_patient = flaky
+start_run(); pump(root, 2.0)
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+_t = app.log_text.get("1.0", "end")
+check("automatic retry fixed it: not asked, nothing left to check",
+      not asked and len(pcalls) == 7 and "Automatic retry worked" in _t and "RETRY PHASE" not in _t.split("▌ RUN ")[-1])
+win_text = " ".join(_text(w) for win in wins for w in _widgets(win))
+check("results window counts it as worked on the automatic retry", "Worked on the automatic retry: 1" in win_text)
+for w in wins: w.destroy()
+app._ask_search_string_manually = lambda *a, **k: None
 
 # ---------- Start runs Check Files first, then the run by itself ----------
 app.clear_processed_history()
