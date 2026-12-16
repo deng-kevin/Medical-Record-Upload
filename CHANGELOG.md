@@ -4,8 +4,32 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Closing the window during Check Files ends the program right away
+## The program uses its own Poppler 26.09
 2026-12-16
+
+- **Poppler no longer depends on the PATH.** Poppler turns each PDF page into a picture for the
+  OCR. The program used to take whichever Poppler it found on the Windows PATH. On this computer
+  that was version 24.08 inside another project's folder, so moving or deleting that folder would
+  have stopped scans from being read. Now the program unpacks `Setup/Release-*.zip` into
+  `app/poppler/` the first time it starts and always uses that copy.
+- **Poppler updated from 25.12 to 26.09.** The new zip was checked against the fingerprint
+  (SHA-256) that GitHub lists for it. To update later, put a newer zip in `Setup/`: the program
+  unpacks it at the next start and removes the old copy.
+- **Same reading, same speed.** On 30 real scans (46 pages), every page from Poppler 26.09 was
+  pixel-for-pixel identical to the one from 24.08, so the OCR reads exactly the same text.
+  Rendering took 23.5 s against 24.0 s.
+- Unpacking takes a few seconds, once, in the background, so the window still opens at once. A
+  scan read before it finishes waits for it. A copy that was only half unpacked (the program
+  closed part-way) is never used.
+- If there is no zip in `Setup/`, the program falls back to the Poppler on the PATH and says so in
+  the log, or says how to fix it if there is none.
+- New test `test_poppler.py`: unpacking, updating to a newer zip, a half-unpacked copy, a zip that
+  tries to write outside `app/poppler`, startup, and every page using the program's copy. It also
+  unpacks the real 26.09 zip and renders a PDF page with it.
+- README, `Setup/setup.bat` and `Setup/THIRD-PARTY.md` (licence and source link for 26.09) updated.
+
+## Closing the window during Check Files ends the program right away
+2026-12-16 · `7e7b03e`
 
 - **Fixed:** closing the window while Check Files was reading left the program running out of
   sight, reading every scan still waiting, which could take minutes. Closing now stops the reading:

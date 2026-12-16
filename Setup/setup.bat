@@ -14,7 +14,7 @@ echo Make sure you have also installed:
 echo  1. Python 3.8+       - python.org
 echo  2. Google Chrome     - google.com/chrome
 echo  3. Tesseract OCR     - github.com/UB-Mannheim/tesseract/wiki
-echo  4. Poppler           - github.com/oschwartz10612/poppler-windows/releases
+echo  (Poppler is included: the program unpacks Setup\Release-*.zip by itself.)
 echo.
 echo After installing the above, run these steps:
 echo  1. Create folder: C:\Users\%USERNAME%\AppData\Local\Google\Chrome\SeleniumProfile

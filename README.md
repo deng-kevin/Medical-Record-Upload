@@ -30,8 +30,11 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    - **Google Chrome**
    - **Tesseract OCR**, the Windows build from UB Mannheim (github.com/UB-Mannheim/tesseract/wiki;
      `Setup/tesseract-ocr-w64-setup-*.exe`)
-   - **Poppler** for Windows (github.com/oschwartz10612/poppler-windows/releases;
-     `Setup/Release-*.zip`): unzip it, and put its `Library\bin` folder on the PATH
+   - **Poppler** (turns each PDF page into a picture for the OCR) needs no installing. The
+     program unpacks `Setup/Release-*.zip` into `app/poppler/` the first time it starts and
+     always uses that copy, never one on the PATH. To update Poppler, put a newer zip from
+     github.com/oschwartz10612/poppler-windows/releases in `Setup/`. The program unpacks it at
+     the next start and removes the old copy.
 2. Run `Setup/setup.bat`. It installs the Python packages listed in `requirements.txt` (selenium,
    pytesseract, Pillow and pdf2image, at the versions the program was tested with).
 3. Double-click `Setup/make_shortcut.bat`. It creates the **Medical Records Uploader** shortcut
@@ -146,6 +149,8 @@ space from the log. Close it with **Close**, the X, or Escape:
 | `requirements.txt` | The Python packages and their tested versions | yes |
 | `Setup/setup.bat` | Installs the packages in `requirements.txt` | yes |
 | `Setup/make_shortcut.bat` | Creates or repairs the shortcut | yes |
+| `Setup/Release-*.zip` | Poppler for Windows; the program unpacks it into `app/poppler/` | **no** (in the release zip) |
+| `app/poppler/` | The program's own Poppler, unpacked from `Setup/` on first start | **no** |
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
 | `app/data/` | **Everything the program writes while it runs.** All of it may contain patient information | **no** |
 | `app/data/site.json` | This center's SIS web address and ordering physicians | **no** |
@@ -186,6 +191,7 @@ made-up names and numbers only, even though the GitHub repository is private.
   | `settings.py` | Upload history and remembered settings |
   | `reading.py` | Reading names, birth dates, MRNs, chart IDs and dates from OCR text |
   | `ocr.py` | Running Tesseract on a scan, OCR debug, the replay recording |
+  | `poppler.py` | The program's own Poppler: unpacks `Setup/Release-*.zip`, finds `pdftoppm` |
   | `check_files.py` | Check Files, including the SIS look-up |
   | `browser.py` | Chrome and SIS: pop-ups, WalkMe, patient search |
   | `cases.py` | Finding the case by date (or without one), signing / closing |

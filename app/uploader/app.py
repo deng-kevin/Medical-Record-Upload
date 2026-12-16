@@ -3,6 +3,7 @@ Each part of its work is a mixin in its own module."""
 from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
 from .reading import *  # noqa: F401,F403  (the OCR text readers)
 from .local_config import SITE_PROBLEM
+from . import poppler
 from .settings import SettingsMixin
 from .gui import GuiMixin
 from .ocr import OcrMixin
@@ -137,11 +138,23 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.log(f"⚠ app/data/site.json (this center's SIS address and doctors) is {SITE_PROBLEM}.")
             self.log("  Copy app/site.example.json to app/data/site.json and fill it in.")
         self._apply_saved_settings()
+        self._start_poppler_setup()
         # Auto-launch Chrome 800 ms after the GUI is visible
         self.root.after(800, self.open_browser)
         # self._start_macro_hotkeys()
         # self.root.after(200, self._poll_macro_queue)
     
+
+    def _start_poppler_setup(self):
+        """Find the program's own Poppler, unpacking it from Setup/ the first time.
+        In the background, so the window shows at once; reading a scan waits for it."""
+        self._poppler_ready = threading.Event()
+        def find():
+            try:
+                self._poppler_bin = poppler.ensure_poppler(log=self.log)
+            finally:
+                self._poppler_ready.set()
+        threading.Thread(target=find, daemon=True).start()
 
     def _on_close(self):
         """Clean up when the window is closed."""

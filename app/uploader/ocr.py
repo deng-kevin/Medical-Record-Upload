@@ -106,7 +106,11 @@ class OcrMixin:
                     return [Image.new("RGB", tuple(size), "white") for size in rec["sizes"]]
             replay["misses"] += 1
             return []
-        images = pdf2image.convert_from_path(pdf_path, **kw)
+        ready = self.__dict__.get("_poppler_ready")
+        if ready is not None:
+            ready.wait(300)           # the program's own Poppler is still being unpacked
+        bin_dir = self.__dict__.get("_poppler_bin")
+        images = pdf2image.convert_from_path(pdf_path, **kw, **({"poppler_path": bin_dir} if bin_dir else {}))
         tape = getattr(self, "_ocr_tape", None)
         if tape is not None:
             tape["pages"].append({"kw": kw, "sizes": [list(i.size) for i in images]})
