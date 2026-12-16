@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The Pathology search box writes the date the way SIS wants it
+## A SIS address without https:// still opens
 2026-12-16
+
+- **Fixed:** a SIS Complete URL entered in Settings without `https://` (for example
+  `sis.example.test/home`) opened an empty Chrome window, then showed "Failed to open browser",
+  because Chrome refuses an address without one. The program now adds `https://` when it's
+  missing. Addresses that already have one, and `about:` pages, are left alone.
+- **Fixed wording:** the "no SIS URL" message pointed to "⚙ Show settings". The button is
+  called "⚙ Settings".
+- New checks in `test_typed_mrn.py`.
+
+## The Pathology search box writes the date the way SIS wants it
+2026-12-16 · `c307c54`
 
 - In the Pathology input box (Check Files, Check in SIS, the retry box), a date typed as
   `1/2/1990`, `1-2-1990` or `1.2.1990` becomes `01/02/1990`, which SIS's search expects.

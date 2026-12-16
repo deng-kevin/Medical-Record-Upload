@@ -26,4 +26,14 @@ for typed, want in (("Doe, Jane 1/2/1990", "Doe, Jane 01/02/1990"),
                     ("Doe, Jane 13/45/1990", "Doe, Jane 13/45/1990"),
                     ("123456", "123456"), ("", "")):
     check(f"search {typed!r} -> {want!r}", cs(typed) == want)
+
+# The SIS address in Settings: https:// added when it was left out
+fu = m.MedicalRecordsUploader._full_url
+for typed, want in (("sis.example.test/home", "https://sis.example.test/home"),
+                    (" sis.example.test:8443/x ", "https://sis.example.test:8443/x"),
+                    ("//sis.example.test", "https://sis.example.test"),
+                    ("https://sis.example.test", "https://sis.example.test"),
+                    ("HTTP://sis.example.test", "HTTP://sis.example.test"),
+                    ("about:blank", "about:blank"), ("", "")):
+    check(f"address {typed!r} -> {want!r}", fu(typed) == want)
 print("\nALL PASS" if ok else "\nSOME FAILED")

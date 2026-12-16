@@ -100,10 +100,10 @@ class BrowserMixin:
             except Exception:
                 pass
             self.driver = None
-        url = self.url_entry.get().strip()
+        url = self._full_url(self.url_entry.get())
         if not url:
-            self.log("⚠ No SIS Complete URL. Enter it under ⚙ Show settings, then click Open Browser.")
-            messagebox.showwarning("SIS Complete URL", "Enter the SIS Complete URL under ⚙ Show settings first.")
+            self.log("⚠ No SIS Complete URL. Enter it under ⚙ Settings, then click Open Browser.")
+            messagebox.showwarning("SIS Complete URL", "Enter the SIS Complete URL under ⚙ Settings first.")
             return
         if self._profile_in_use():
             self.log("⚠ A Chrome window using this program's profile is already open. Close it: "
@@ -114,6 +114,15 @@ class BrowserMixin:
         self._browser_opening = True
         self._browser_thread = threading.Thread(target=self._open_browser_worker, args=(url,), daemon=True)
         self._browser_thread.start()
+
+    @staticmethod
+    def _full_url(text):
+        """The SIS address with its https:// (Chrome refuses an address without one,
+        after its window has already opened)."""
+        url = (text or "").strip()
+        if url and not re.match(r"(?i)^([a-z][a-z0-9+.\-]*://|about:|data:|file:)", url):
+            url = "https://" + url.lstrip("/")
+        return url
 
     def _open_browser_worker(self, url):
         try:
