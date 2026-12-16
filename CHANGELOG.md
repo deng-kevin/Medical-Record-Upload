@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology checks the opened chart's DOB and which case Specimen Results is open on
+## Closing a case waits for the case summary, not a fixed 1.5 s
 2026-12-16
+
+- After the home button, closing a case always waited 1.5 s. Now it goes on as soon as the
+  page proves the case summary is ready: the Attachments page's Add Attachment button is gone,
+  and the case list shows dates that hold steady for 0.4 s. Without that proof it waits the
+  same 1.5 s as before, never longer.
+- On made-up pages in headless Chrome that switch views the way SIS does: 0.73 s when the page
+  was ready at 0.3 s. When a second case appeared later, the wait held until the list was steady.
+- The log now says how long it took ("case summary ready (0.7s)"). The next Records run with
+  auto-close shows the real times in SIS.
+- New test `test_case_summary_wait.py`.
+
+## Pathology checks the opened chart's DOB and which case Specimen Results is open on
+2026-12-16 · `0f15a5b`
 
 Two checks that act only when the page itself shows the problem. Otherwise the program works
 as before.

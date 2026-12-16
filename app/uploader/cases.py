@@ -132,6 +132,36 @@ class CasesMixin:
         except Exception:
             return False
 
+    def _wait_case_summary(self, leaving, limit=1.5, steady=0.4):
+        """After the home button: return once the case summary is proven ready (the
+        Add Attachment button `leaving` is gone and the case list's dates are
+        there and unchanged for `steady` s), else after `limit` s, the old fixed
+        pause. Without `leaving` there is no proof: the full pause. Returns the
+        seconds waited."""
+        t0 = time.time()
+        if leaving is None:
+            time.sleep(limit)
+            return limit
+        gone, last, since = False, None, None
+        while time.time() - t0 < limit:
+            if not gone:
+                try:
+                    gone = not leaving.is_displayed()
+                except Exception:          # removed from the page: stale
+                    gone = True
+            if gone:
+                try:
+                    dates = tuple(c["text"] for c in self._case_panels_with_dates())
+                except Exception:
+                    dates = ()
+                if dates and any(dates):
+                    if dates != last:
+                        last, since = dates, time.time()
+                    elif time.time() - since >= steady:
+                        return time.time() - t0
+            time.sleep(0.1)
+        return time.time() - t0
+
     def _sign_modal_text(self):
         """Text of the sign-error dialog that contains the Override button."""
         try:
@@ -259,8 +289,12 @@ class CasesMixin:
             home_btn = WebDriverWait(self.driver, 8).until(
                 EC.element_to_be_clickable((By.ID, "facesheet-home-button"))
             )
+            # The Attachments page's Add Attachment button, to see it go.
+            leaving = [el for el in self.driver.find_elements(
+                By.XPATH, "//button[contains(text(), 'Add Attachment')]") if el.is_displayed()]
             self.driver.execute_script("arguments[0].click();", home_btn)
-            time.sleep(1.5)
+            waited = self._wait_case_summary(leaving[0] if leaving else None)
+            self.log(f"    Close case: case summary ready ({waited:.1f}s)")
 
             # Locate the correct sign icon, scoped to the date-matched panel when possible
             sign_icon_el = None
