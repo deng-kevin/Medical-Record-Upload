@@ -244,12 +244,46 @@ class SettingsMixin:
         self._save_settings()
         return pick
 
-    def _new_folder_tick(self):
-        """Every minute: _switch_to_new_folder (never raises, keeps ticking)."""
+    def _folder_signature(self, folder):
+        """The scans in the folder: (name, size) of every PDF. None when unreadable."""
         try:
-            self._switch_to_new_folder()
-        except Exception:
-            pass
+            return tuple(sorted((f, os.path.getsize(os.path.join(folder, f)))
+                                for f in os.listdir(folder) if f.lower().endswith(".pdf")))
+        except OSError:
+            return None
+
+    def _notice_folder_changes(self):
+        """Main thread, when nothing runs: scans added to (or still being written
+        into) the open folder since it was read. The file count is updated and the
+        new scans are read in the background; after Check Files, the log says the
+        new ones were not checked (the run reads them as it goes)."""
+        folder = self.batch_folder
+        if (not folder or self.__dict__.get("_run_active") or self.__dict__.get("_checking")
+                or self.__dict__.get("processing")):
+            return False
+        sig = self._folder_signature(folder)
+        before = self.__dict__.get("_folder_sig")
+        self._folder_sig = sig
+        if sig is None or before is None or sig == before:
+            return False
+        added = len({n for n, _ in sig} - {n for n, _ in before})
+        self._update_files_label()
+        self._schedule_preread()
+        if self.check_files_complete:
+            self.log(f"New scans in the folder since Check Files ({added} new file(s)"
+                     f"{', or files still being written' if not added else ''}). Click Check Files "
+                     "again to check them before the run; otherwise the run reads them as it goes.")
+        else:
+            self.log(f"The folder changed: {added} new scan file(s). They are being read in the background.")
+        return True
+
+    def _new_folder_tick(self):
+        """Every minute: a new day's folder, or new scans in this one (never raises)."""
+        for step in (self._switch_to_new_folder, self._notice_folder_changes):
+            try:
+                step()
+            except Exception:
+                pass
         try:
             self.root.after(60000, self._new_folder_tick)
         except Exception:

@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Only one copy of the program runs at a time
+## Scans added to the open folder are noticed
 2026-12-16
+
+- **Improved:** the folder was read once, when it was opened. Scans the scanner added
+  afterwards (or was still writing), for example in a new day's folder that opened by itself,
+  weren't counted in "Files found" or read in the background.
+- Once a minute, when nothing runs, the program now compares the folder with what it read.
+  When scans were added or grew, it updates the count, reads them in the background, and logs
+  it. If Check Files had already run, the log says the new scans weren't checked: click Check
+  Files again to check them, or the run reads them as it goes, as before. Check Files isn't
+  forced to run again, because that would look every patient up in SIS again.
+- New checks in `test_new_folder.py`.
+
+## Only one copy of the program runs at a time
+2026-12-16 · `dd7faff`
 
 - **Fixed:** the program could be opened twice, for example by double-clicking the shortcut
   twice. Both copies used the same upload history, settings and logs. Each saved its own view

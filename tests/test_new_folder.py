@@ -65,4 +65,27 @@ check("…and once there, it stays", u._switch_to_new_folder() is None and opene
 u.batch_folder = today; u._siblings_seen = u._sibling_names(today) - {"Scan 1217"}
 u._processed_files.discard(os.path.join(today, "scan_00.pdf"))
 check("open folder not finished: never switched", u._switch_to_new_folder() is None and opened == [tomorrow])
+
+# Scans added to the open folder while the program waits
+w = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+w.logs = []; w.log = w.logs.append
+work = make_folder(tempfile.mkdtemp(prefix="scans2_"), "Scan 1218")
+w.batch_folder = work; w._folder_sig = w._folder_signature(work)
+calls = []
+w._update_files_label = lambda: calls.append("label")
+w._schedule_preread = lambda: calls.append("read")
+w.check_files_complete = True
+check("nothing changed: nothing done", w._notice_folder_changes() is False and not calls)
+open(os.path.join(work, "scan_03.pdf"), "wb").write(b"%PDF")
+w._run_active = True
+check("scans added during a run: left for later", w._notice_folder_changes() is False and not calls)
+w._run_active = False
+check("idle: the count is updated and the new scans are read",
+      w._notice_folder_changes() is True and calls == ["label", "read"])
+check("…and after Check Files the log says they weren't checked",
+      any("1 new file(s)" in l and "Check Files again" in l for l in w.logs))
+check("…only once", w._notice_folder_changes() is False)
+open(os.path.join(work, "scan_03.pdf"), "ab").write(b"more pages")
+calls.clear(); w.check_files_complete = False
+check("a scan still being written (it grew): read again", w._notice_folder_changes() is True and calls == ["label", "read"])
 print("\nALL PASS" if ok else "\nSOME FAILED")

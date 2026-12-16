@@ -687,6 +687,7 @@ class GuiMixin:
         """Make `folder` the batch folder and reset everything tied to the old one."""
         self.batch_folder = folder
         self._siblings_seen = self._sibling_names(folder)   # only folders added later may take over
+        self._folder_sig = self._folder_signature(folder)    # scans added later are noticed
         self.folder_entry.config(state="normal")
         self.folder_entry.delete(0, tk.END)
         self.folder_entry.insert(0, folder)
