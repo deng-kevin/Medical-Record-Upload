@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## When SIS signs you out mid-run, the run waits for you to sign in
+## The window always opens where you can see it
 2026-12-16
+
+- **Fixed:** the window opens at the size and place it had last time. If that place was on a
+  second monitor that is no longer connected (a laptop taken off its dock, for example), the
+  window opened off-screen, where it can't be seen or reached. Now a saved place that isn't on
+  any connected monitor is dropped (the size is kept), and Windows places the window.
+- **Fixed:** closing the program while maximized saved the full-screen size as the normal size,
+  at -8,-8, and the next start wasn't maximized. Now the last normal size and place are kept, and
+  a maximized window opens maximized again.
+- A saved size too small to use (under 600×450) is enlarged.
+- New test `test_window_position.py`.
+
+## When SIS signs you out mid-run, the run waits for you to sign in
+2026-12-16 · `feea2ec`
 
 - **New:** if SIS signs you out during a run (a session timeout), every patient left used to fail
   one after another. Now, after a failed upload, the program looks for a sign-in page: a password

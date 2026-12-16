@@ -95,13 +95,47 @@ class SettingsMixin:
         except Exception:
             return {}
 
+    @staticmethod
+    def _on_a_screen(x, y, w):
+        """True when the window's title bar at (x, y) is on a connected monitor.
+        A position saved on a monitor that is now unplugged opens off-screen."""
+        try:
+            class POINT(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+            monitor_from_point = ctypes.windll.user32.MonitorFromPoint
+            monitor_from_point.restype = ctypes.c_void_p
+            return bool(monitor_from_point(POINT(x + min(w, 300) // 2, y + 15), 0))  # 0: none if off-screen
+        except Exception:
+            return True
+
+    @classmethod
+    def _checked_geometry(cls, saved, default="950x750"):
+        """The saved 'WxH+X+Y', made safe: at least 600x450, and without the
+        position when that is off every monitor (Windows then places it)."""
+        m = re.fullmatch(r"(\d+)x(\d+)(?:([+-]-?\d+)([+-]-?\d+))?", str(saved or ""))
+        if not m:
+            return default
+        w, h = max(600, int(m.group(1))), max(450, int(m.group(2)))
+        if m.group(3) is None:
+            return f"{w}x{h}"
+        x, y = int(m.group(3).replace("+-", "-").lstrip("+")), int(m.group(4).replace("+-", "-").lstrip("+"))
+        if not cls._on_a_screen(x, y, w):
+            return f"{w}x{h}"
+        return f"{w}x{h}+{x}+{y}".replace("+-", "-")
+
     def _restore_window_geometry(self):
-        """Apply saved window size/position, or fall back to the default."""
+        """Apply saved window size/position (kept on a connected monitor), and
+        maximize it again if it was maximized."""
         default = "950x750"
         try:
-            self.root.geometry(self._settings.get("geometry", default))
+            self.root.geometry(self._checked_geometry(self._settings.get("geometry"), default))
         except Exception:
             self.root.geometry(default)
+        if self._settings.get("maximized"):
+            try:
+                self.root.state("zoomed")
+            except Exception:
+                pass
 
     def _apply_saved_settings(self):
         """Restore the options used last time. Test Mode is deliberately not
@@ -150,8 +184,15 @@ class SettingsMixin:
         """Persist window size/position and the current options."""
         pause = self._pause_secs()
         try:
+            state = self.root.state()
+            # Maximized or minimized: keep the last normal size and position,
+            # and remember "maximized" (Tk reports the full screen at -8,-8).
+            geometry = (self.root.winfo_geometry() if state == "normal"
+                        else self._settings.get("geometry", "950x750"))
+            if state != "iconic":
+                self._settings["maximized"] = state == "zoomed"
             self._settings.update({
-                "geometry":        self.root.winfo_geometry(),
+                "geometry":        geometry,
                 "mode":            self.mode.get(),
                 "auto_close_case": bool(self.auto_close_case.get()),
                 "pause_between":   pause,
