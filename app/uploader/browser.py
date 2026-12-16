@@ -5,9 +5,66 @@ from .reading import *  # noqa: F401,F403  (the OCR text readers)
 
 class BrowserMixin:
 
-    def open_browser(self):
+    @staticmethod
+    def _profile_in_use():
+        """True while a Chrome window is open on this program's Chrome profile.
+        A running Chrome holds the profile's lockfile open, so it can't be opened
+        here; a lockfile left behind by a crash can, and doesn't count."""
+        lock = os.path.join(CHROME_PROFILE_DIR, "lockfile")
+        if not os.path.exists(lock):
+            return False
         try:
-            self.log("Opening Chrome browser...")
+            open(lock, "ab").close()
+            return False
+        except OSError:
+            return True
+
+    def _browser_alive(self):
+        """True when the Chrome this program opened is still open."""
+        if not self.driver:
+            return False
+        # chromedriver gone: asking it would take ~16 s of connection retries
+        # (measured), with the window frozen. Its process says so at once.
+        process = getattr(getattr(self.driver, "service", None), "process", None)
+        if process is not None and process.poll() is not None:
+            return False
+        try:
+            return bool(self.driver.window_handles)
+        except Exception:
+            return False
+
+    def open_browser(self):
+        """Open Chrome on SIS. Chrome starts in the background, so the window
+        keeps responding while it does."""
+        if getattr(self, "_browser_opening", False):
+            self.log("Chrome is already starting…")
+            return
+        if self.driver:
+            if self._browser_alive():
+                self.log("Chrome is already open.")
+                return
+            try:
+                self.driver.quit()          # the window was closed: start a new one
+            except Exception:
+                pass
+            self.driver = None
+        url = self.url_entry.get().strip()
+        if not url:
+            self.log("⚠ No SIS Complete URL. Enter it under ⚙ Show settings, then click Open Browser.")
+            messagebox.showwarning("SIS Complete URL", "Enter the SIS Complete URL under ⚙ Show settings first.")
+            return
+        if self._profile_in_use():
+            self.log("⚠ A Chrome window using this program's profile is already open. Close it: "
+                     "the browser opens by itself once it is closed.")
+            self._watch_profile()
+            return
+        self.log("Opening Chrome browser...")
+        self._browser_opening = True
+        self._browser_thread = threading.Thread(target=self._open_browser_worker, args=(url,), daemon=True)
+        self._browser_thread.start()
+
+    def _open_browser_worker(self, url):
+        try:
             options = webdriver.ChromeOptions()
             options.add_experimental_option("detach", True)
             options.add_experimental_option("excludeSwitches", ["enable-automation"])
@@ -22,21 +79,35 @@ class BrowserMixin:
             options.add_argument("--disable-background-timer-throttling")
             options.add_argument("--disable-backgrounding-occluded-windows")
             options.add_argument("--disable-renderer-backgrounding")
-            
-            url = self.url_entry.get().strip()
-            if not url:
-                self.log("⚠ No SIS Complete URL. Enter it under ⚙ Show settings, then click Open Browser.")
-                messagebox.showwarning("SIS Complete URL", "Enter the SIS Complete URL under ⚙ Show settings first.")
-                return
-            self.driver = webdriver.Chrome(options=options)
-            self.driver.get(url)
+            driver = webdriver.Chrome(options=options)
+            self.driver = driver
+            driver.get(url)
             self.log("Please log in to SIS Complete, Switch to Nursing Mode")
             # Give time to sign in before pointing at the next step.
-            self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin (it runs Check Files first if needed)"))
+            self._ui(self.root.after, 5000,
+                     lambda: self.log("Click 'Start Processing' to begin (it runs Check Files first if needed)"))
         except Exception as e:
-            self.log(f"ERROR: Failed to open browser: {str(e)}")
-            messagebox.showerror("Error", f"Failed to open browser:\n{str(e)}")
-    
+            self.log(f"ERROR: Failed to open browser: {str(e).splitlines()[0] if str(e) else e}")
+            self._ui(messagebox.showerror, "Error", f"Failed to open browser:\n{str(e)}")
+        finally:
+            self._browser_opening = False
+
+    def _watch_profile(self):
+        """While another Chrome has the profile, look every 2 s; once it is
+        closed, open the browser (the startup message promises this)."""
+        if getattr(self, "_profile_watch_on", False):
+            return
+        self._profile_watch_on = True
+        def look():
+            if self.driver or not self._profile_in_use():
+                self._profile_watch_on = False
+                if not self.driver:
+                    self.log("That Chrome window was closed: opening the browser now.")
+                    self.open_browser()
+                return
+            self.root.after(2000, look)
+        self.root.after(2000, look)
+
     def close_browser(self):
         if self.driver:
             self.driver.quit()

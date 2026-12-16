@@ -51,6 +51,7 @@ check("no web address written in the program's code", code and not urls)
 u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
 u.logs = []; u.log = u.logs.append
 u.url_entry = types.SimpleNamespace(get=lambda: "  ")
+u.driver = None
 started, warned = [], []
 m.webdriver.Chrome = lambda options=None: started.append(1)
 m.messagebox.showwarning = lambda *a, **k: warned.append(a)

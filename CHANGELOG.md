@@ -4,8 +4,31 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## An empty pause box no longer ends the run
+## Chrome opens reliably, and never twice
 2026-12-16
+
+- **Fixed: a Chrome window left open from an earlier session.** At startup the program warned
+  "auto-launch skipped" and promised to open the browser once that window was closed. It did
+  neither: it still tried to open Chrome 800 ms later (which fails while the profile is in use),
+  and nothing watched for the window to close. Now auto-launch really waits: the program looks
+  every 2 seconds and opens the browser by itself as soon as that window is closed.
+- **Fixed: a lockfile left by a Chrome crash** counted as "Chrome is open", so the program
+  warned and didn't open the browser. A running Chrome holds the lockfile shut, and the check now
+  tests exactly that. A left-over file no longer blocks anything.
+- **Fixed: Start after the Chrome window was closed by hand.** The program still thought Chrome
+  was open, so the run would have failed every patient. Start now notices, says so, and opens
+  Chrome again (sign in, then click Start). This check is instant. A naive check would have
+  frozen the window for about 16 seconds when chromedriver itself is gone (measured), so it
+  looks at chromedriver's process first.
+- **Open Browser** no longer starts a second Chrome when one is open or still starting. It says
+  "Chrome is already open." If the window was closed, it opens a new one.
+- **Chrome starts in the background**, so the window keeps responding while it starts (about
+  2.5 s, longer when Selenium first has to fetch a driver).
+- New test `test_browser_open.py`. It fakes a running Chrome by holding the lockfile the way
+  Chrome does.
+
+## An empty pause box no longer ends the run
+2026-12-16 · `d812f78`
 
 - **Fixed:** the "Pause between patients" box in Settings takes typed text. If it was empty or
   held letters when a patient finished, the run stopped with "Critical error". The rest of the

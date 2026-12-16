@@ -150,7 +150,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         if self._processed_load_error:
             self.log("WARNING: " + self._processed_load_error.replace("\n\n", " "))
             messagebox.showwarning("Processed History Unreadable", self._processed_load_error)
-        self.close_existing_chrome()
+        profile_busy = self.close_existing_chrome()
         self.show_startup_instructions()
         if getattr(self, "_startup_cleanup_note", ""):
             self.log(self._startup_cleanup_note)
@@ -161,8 +161,12 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.log("  Copy app/site.example.json to app/data/site.json and fill it in.")
         self._apply_saved_settings()
         self._start_poppler_setup()
-        # Auto-launch Chrome 800 ms after the GUI is visible
-        self.root.after(800, self.open_browser)
+        # Auto-launch Chrome 800 ms after the GUI is visible, or, when another
+        # Chrome has the profile, as soon as that one is closed.
+        if profile_busy:
+            self._watch_profile()
+        else:
+            self.root.after(800, self.open_browser)
         # self._start_macro_hotkeys()
         # self.root.after(200, self._poll_macro_queue)
     
@@ -210,23 +214,22 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             pass
 
     def close_existing_chrome(self):
-        """Check for SeleniumProfile lock file and notify user"""
+        """At startup: if a Chrome window already has this program's profile,
+        say so. Returns True then; the browser opens by itself once it closes."""
         try:
-            lock_file = os.path.join(CHROME_PROFILE_DIR, "lockfile")
-            singleton_lock = os.path.join(CHROME_PROFILE_DIR, "Default", "Singleton Lock")
-            
-            found_locks = [lock for lock in [lock_file, singleton_lock] if os.path.exists(lock)]
-            
-            if found_locks:
-                messagebox.showwarning(
-                    "Chrome Profile In Use",
-                    "A Chrome window using the SeleniumProfile is already open.\n\n"
-                    "Please close it — the browser will launch automatically once it is closed."
-                )
-                self.log("WARNING: SeleniumProfile Chrome window is already open — auto-launch skipped.")
-            
+            if not self._profile_in_use():
+                return False
         except Exception as e:
             self.log(f"Note: Could not check profile lock: {str(e)}")
+            return False
+        self.log("WARNING: a Chrome window using this program's profile is already open. "
+                 "The browser opens by itself once it is closed.")
+        messagebox.showwarning(
+            "Chrome Profile In Use",
+            "A Chrome window using this program's profile (SeleniumProfile) is already open.\n\n"
+            "Please close it. The browser opens by itself once it is closed."
+        )
+        return True
 
     def show_startup_instructions(self):
         """Display startup instructions in the log"""
@@ -269,13 +272,16 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             if not self.batch_folder:
                 messagebox.showerror("Error", "Please select a batch folder first")
                 return
-            if not self.driver:
-                messagebox.showerror("Error", "Please open the browser first")
+            if not self._browser_alive():
+                self._browser_closed_at_start()
                 return
             self.log("Start Processing: running Check Files first, so every question comes "
                      "before the run. The run starts by itself afterwards.")
             self._start_after_check = True
             self.check_files()
+            return
+        if not self._browser_alive():
+            self._browser_closed_at_start()
             return
         self.processing = True
         if not self.check_files_complete:
@@ -288,6 +294,17 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             threading.Thread(target=self.process_path_batch, daemon=True).start()
         else:
             threading.Thread(target=self.process_batch, daemon=True).start()
+
+    def _browser_closed_at_start(self):
+        """Start with no Chrome open (never opened, or its window was closed):
+        open it now instead of starting a run that would fail every patient."""
+        was_open = self.driver is not None
+        self.log(("The Chrome window was closed. " if was_open else "Chrome isn't open. ")
+                 + "Opening it now: sign in to SIS, then click Start Processing again.")
+        messagebox.showinfo("Browser",
+                            ("The Chrome window was closed. " if was_open else "Chrome isn't open. ")
+                            + "It is opening now.\n\nSign in to SIS, then click Start Processing again.")
+        self.open_browser()
 
     def _check_is_current(self):
         """Check Files has finished for this folder, mode and Test Mode setting."""

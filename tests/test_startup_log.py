@@ -25,8 +25,15 @@ later = []
 u.root = types.SimpleNamespace(after=lambda ms, fn: later.append((ms, fn)))
 u.url_entry = types.SimpleNamespace(get=lambda: "https://example.test/")
 m.webdriver.Chrome = lambda options=None: types.SimpleNamespace(get=lambda url: None)
+u.driver = None
+u._ui = lambda f, *a, **k: f(*a, **k)
+u._profile_in_use = lambda: False
+def open_and_wait():
+    u.open_browser()
+    t = getattr(u, "_browser_thread", None)
+    if t: t.join(10)
 u.logs.clear()
-u.open_browser()
+open_and_wait()
 check("sign-in message logged right away", "Please log in to SIS Complete, Switch to Nursing Mode" in u.logs)
 check("Start hint not logged yet", not any("Start Processing" in l for l in u.logs))
 check("Start hint scheduled 5 seconds later", len(later) == 1 and later[0][0] == 5000)
@@ -39,6 +46,7 @@ later.clear()
 def boom(options=None): raise RuntimeError("chrome missing")
 m.webdriver.Chrome = boom
 m.messagebox.showerror = lambda *a, **k: None
-u.open_browser()
+u.driver = None; u._browser_thread = None
+open_and_wait()
 check("Chrome failed to open -> no Start hint scheduled", not later)
 print("\nALL PASS" if ok else "\nSOME FAILED")

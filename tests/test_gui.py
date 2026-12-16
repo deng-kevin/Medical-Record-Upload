@@ -1,7 +1,7 @@
 """GUI checks for items 1-8. Args: <path to uploader.py>
 Runs a COPY of the script from a scratch folder so the real logs/history/config
 are untouched. Browser, uploads and OCR are faked; no beeps."""
-import os, importlib.util, sys, os, shutil, json, threading, time, tempfile
+import os, importlib.util, sys, os, shutil, json, threading, time, tempfile, types
 SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -233,7 +233,7 @@ def start_run():
     app.check_files_complete = True
     app._checked_for = (app.mode.get(), bool(app.test_mode.get()), app.batch_folder)
     app.start_processing()
-app.driver = object()
+app.driver = types.SimpleNamespace(window_handles=['main'])   # an open Chrome
 app.pause_between.set(0); app.auto_close_case.set(False)
 app.extract_mrn_from_pdf = lambda path: "12345"
 app._extract_date_of_service = lambda: None
@@ -442,17 +442,30 @@ check("Check Files stopped: the run does not start", not pcalls and not getattr(
       and str(app.start_btn["state"]) == "normal")
 app._pathology_search_from_pdf = slow
 
-# No browser: nothing starts, the user is told
-shown = []
+# No browser: nothing starts, the user is told and Chrome is opened for them
+shown, opened = [], []
 real_box, saved_driver = mod.messagebox, app.driver
 class RecordingBox:
     def __getattr__(self, name): return getattr(real_box, name)
     def showerror(self, *a, **k): shown.append(a)
+    def showinfo(self, *a, **k): shown.append(a)
 set_everywhere("messagebox", RecordingBox())
+app.open_browser = lambda: opened.append(1)
 app.driver = None
 app.start_processing(); pump(root, 0.3)
-check("Start with no browser open: error shown, nothing runs", shown and "open the browser" in shown[0][1]
+check("Start with no browser open: told, Chrome opened, nothing runs",
+      shown and "isn't open" in shown[0][1] and opened
       and not getattr(app, "_checking", False) and not pcalls)
+class ClosedChrome:
+    @property
+    def window_handles(self): raise RuntimeError("no such window")
+shown.clear(); opened.clear()
+app.driver = ClosedChrome()
+app.start_processing(); pump(root, 0.3)
+check("Start after the Chrome window was closed: told, Chrome reopened, nothing runs",
+      shown and "was closed" in shown[0][1] and opened
+      and not getattr(app, "_checking", False) and not pcalls)
+del app.open_browser
 app.driver = saved_driver
 set_everywhere("messagebox", real_box)
 
