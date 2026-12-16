@@ -11,16 +11,27 @@ class GuiMixin:
         main_frame = ttk.Frame(self.root, padding="10")
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        # Settings toggle — the URL and Tesseract path rarely change, so they
-        # stay folded away unless opened (or Tesseract can't be found).
+        # Settings: their own window, so opening them never squeezes the log.
+        # The URL and Tesseract path rarely change; the window opens by itself
+        # when Tesseract can't be found.
         self._settings_visible = False
-        self.settings_toggle_btn = ttk.Button(main_frame, text="⚙ Show settings ▸",
-                                              command=self._toggle_settings)
-        self.settings_toggle_btn.grid(row=0, column=0, sticky=tk.W)
+        top_row = ttk.Frame(main_frame)
+        top_row.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E))
+        self.settings_toggle_btn = ttk.Button(top_row, text="⚙ Settings", command=self._toggle_settings)
+        self.settings_toggle_btn.pack(side=tk.LEFT)
+        # Test Mode warning on the main window, so it can't be left on unseen
+        self.test_mode_label = ttk.Label(top_row, text="", foreground="#b26a00", font=("Segoe UI", 9, "bold"))
+        self.test_mode_label.pack(side=tk.LEFT, padx=(10, 0))
 
-        # Configuration section (hidden by default)
-        config_frame = ttk.LabelFrame(main_frame, text="Settings", padding="10")
-        config_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=5)
+        self._settings_win = win = tk.Toplevel(self.root)
+        win.withdraw()
+        win.title("Settings")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.protocol("WM_DELETE_WINDOW", lambda: self._toggle_settings(show=False))
+        win.bind("<Escape>", lambda e: self._toggle_settings(show=False))
+        config_frame = ttk.LabelFrame(win, text="Connection and testing", padding="10")
+        config_frame.pack(fill=tk.X, padx=12, pady=(12, 6))
         self._config_frame = config_frame
 
         ttk.Label(config_frame, text="SIS Complete URL:").grid(row=0, column=0, sticky=tk.W)
@@ -51,6 +62,17 @@ class GuiMixin:
         pause_spin = ttk.Spinbox(pause_frame, from_=0, to=30, textvariable=self.pause_between, width=10)
         pause_spin.pack(side=tk.LEFT, padx=5)
         ttk.Label(pause_frame, text="(0 = no pause, useful for watching)").pack(side=tk.LEFT)
+
+        # Rarely used, and Clear History can't be undone: kept away from Start
+        tools = ttk.LabelFrame(win, text="History and help", padding="10")
+        tools.pack(fill=tk.X, padx=12, pady=6)
+        ttk.Button(tools, text="Clear History…", command=self._confirm_clear_history).pack(side=tk.LEFT)
+        ttk.Button(tools, text="Troubleshooting Guide",
+                   command=self.show_troubleshooting).pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Label(win, text="Changes are saved when you start a run or close the program.",
+                  foreground="#666666").pack(anchor=tk.W, padx=14)
+        ttk.Button(win, text="Close", command=lambda: self._toggle_settings(show=False)).pack(
+            anchor=tk.E, padx=12, pady=(6, 12))
         
         # Processing Options
         options_frame = ttk.LabelFrame(main_frame, text="Processing Options", padding="10")
@@ -89,23 +111,19 @@ class GuiMixin:
         self.check_status_label = ttk.Label(folder_frame, text="Pre-scan: not run", foreground="gray")
         self.check_status_label.grid(row=1, column=2, columnspan=2, sticky=tk.W, padx=5)
 
-        # Control buttons
+        # Control buttons: Start is the big one; Stop turns red while it can be used
         button_frame = ttk.Frame(main_frame)
-        button_frame.grid(row=4, column=0, columnspan=2, pady=10)
-
-        self.start_btn = ttk.Button(button_frame, text="Start Processing", command=self.start_processing)
-        self.start_btn.grid(row=0, column=0, padx=5)
-
-        self.stop_btn = ttk.Button(button_frame, text="Stop", command=self.stop_processing, state='disabled')
-        self.stop_btn.grid(row=0, column=1, padx=5)
-
-        ttk.Button(button_frame, text="Open Browser", command=self.open_browser).grid(row=0, column=2, padx=5)
-
-        ttk.Button(button_frame, text="Clear History", command=self.clear_processed_history).grid(row=0, column=3, padx=5)
-
-        # Troubleshooting button
-        ttk.Button(button_frame, text="Troubleshooting Guide", command=self.show_troubleshooting).grid(row=0, column=4, padx=5)
-        ttk.Button(button_frame, text="Copy OCR Debug", command=self._copy_ocr_debug).grid(row=0, column=5, padx=5)
+        button_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=10)
+        big = ("Segoe UI", 11, "bold")
+        self.start_btn = tk.Button(button_frame, text="▶  Start Processing", command=self.start_processing,
+                                   font=big, relief=tk.FLAT, cursor="hand2", padx=22, pady=7, borderwidth=0)
+        self.start_btn.pack(side=tk.LEFT)
+        self.stop_btn = tk.Button(button_frame, text="Stop", command=self.stop_processing, state='disabled',
+                                  font=big, relief=tk.FLAT, padx=16, pady=7, borderwidth=0)
+        self.stop_btn.pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Button(button_frame, text="Copy OCR Debug", command=self._copy_ocr_debug).pack(side=tk.RIGHT)
+        ttk.Button(button_frame, text="Open Browser", command=self.open_browser).pack(side=tk.RIGHT, padx=(0, 6))
+        self._paint_run_buttons()
 
         # Progress section
         progress_frame = ttk.LabelFrame(main_frame, text="Progress", padding="10")
@@ -140,9 +158,6 @@ class GuiMixin:
                                         font=bold_font, spacing1=6, spacing3=6)
         self.log_text.tag_configure("check", background="#455a64", foreground="white",
                                     font=bold_font, spacing1=6, spacing3=6)
-
-        # Settings start folded away; _apply_saved_settings may open them
-        config_frame.grid_remove()
 
         # Make the window resizable
         self.root.columnconfigure(0, weight=1)
@@ -217,7 +232,8 @@ class GuiMixin:
             return "skip"
         stripped = message.strip()
         if stripped.startswith(("PATIENT ", "--- File ", "RETRY PHASE", "AUTOMATIC RETRY", "PROCESSING COMPLETE",
-                                "PATH PROCESSING COMPLETE", "TEST MODE")):
+                                "PATH PROCESSING COMPLETE", "TEST MODE",
+                                "Medical Records Upload is ready")):
             return "head"
         return None
 
@@ -444,21 +460,58 @@ class GuiMixin:
                 pass
 
     def _toggle_settings(self, show=None):
-        """Fold or unfold the Settings section (SIS URL, Tesseract path, Test Mode, pause)."""
+        """Open or close the Settings window (SIS URL, Tesseract path, Test Mode,
+        pause, Clear History, Troubleshooting Guide). It opens beside the main window."""
         show = (not self._settings_visible) if show is None else show
         self._settings_visible = show
+        win = self._settings_win
         if show:
-            self._config_frame.grid()
+            try:
+                self.root.update_idletasks()
+                x = self.root.winfo_rootx() + 40
+                y = self.root.winfo_rooty() + 40
+                win.geometry(f"+{x}+{y}")
+            except tk.TclError:
+                pass
+            win.deiconify()
+            win.lift()
+            win.focus_force()
         else:
-            self._config_frame.grid_remove()
+            win.withdraw()
         self._refresh_settings_button()
 
     def _refresh_settings_button(self):
-        """Button text; flags Test Mode so it is not left on unseen."""
-        text = "⚙ Hide settings ▾" if self._settings_visible else "⚙ Show settings ▸"
-        if self.test_mode.get():
-            text += "   (Test Mode is ON: first patient only)"
-        self.settings_toggle_btn.config(text=text)
+        """Settings button and the Test Mode warning beside it."""
+        self.settings_toggle_btn.config(text="⚙ Settings (open)" if self._settings_visible else "⚙ Settings")
+        self.test_mode_label.config(
+            text="⚠ Test Mode is ON: first patient only" if self.test_mode.get() else "")
+
+    # Start / Stop colours: green Start and red Stop when they can be used, grey when not
+    _START_COLOURS = ("#1a7f37", "#15692d")   # normal, pressed
+    _STOP_COLOURS = ("#c62828", "#a31f1f")
+    _OFF_COLOURS = ("#d6d6d6", "#d6d6d6")
+
+    def _paint_run_buttons(self):
+        for btn, (bg, active) in ((self.start_btn, self._START_COLOURS), (self.stop_btn, self._STOP_COLOURS)):
+            on = str(btn["state"]) == "normal"
+            bg, active = (bg, active) if on else self._OFF_COLOURS
+            btn.config(background=bg, activebackground=active, foreground="white",
+                       activeforeground="white", disabledforeground="#8a8a8a",
+                       cursor="hand2" if on else "arrow")
+
+    def _confirm_clear_history(self):
+        """Clear History, after saying what it does. It can't be undone."""
+        n = len(getattr(self, "_processed_files", ()) or ())
+        if not n:
+            messagebox.showinfo("Clear History", "The history is already empty.", parent=self._settings_win)
+            return
+        if messagebox.askyesno(
+                "Clear History",
+                f"Forget the {n} file(s) already uploaded?\n\n"
+                "The next run would try to upload them again (files already attached in SIS "
+                "are still skipped by the duplicate check).\n\nThis can't be undone.",
+                icon="warning", default="no", parent=self._settings_win):
+            self.clear_processed_history()
 
     def _show_run_results(self, mode, time_str, counts, rows, stopped, note="",
                           not_reached=0, unit="patient"):

@@ -14,8 +14,10 @@ u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
 u.logs = []; u.log = u.logs.append
 u.show_startup_instructions()
 text = "\n".join(u.logs)
-check("title and Browse instruction shown", "MEDICAL RECORDS UPLOAD AUTOMATION" in text
-      and "  Click 'Browse' to select your batch folder" in u.logs)
+check("short welcome: ready, then what to do (no ===== lines)",
+      u.logs == ["Medical Records Upload is ready.",
+                 "Choose Records or Pathology, pick the folder of scans with Browse, then click Start Processing."]
+      and "=====" not in text)
 check("no TIP, HOW TO USE, or STEP lines", not any(w in text for w in ("TIP:", "HOW TO USE", "STEP ", "Test Mode")))
 
 # Opening Chrome: the sign-in message, then the Start hint scheduled 5 s later

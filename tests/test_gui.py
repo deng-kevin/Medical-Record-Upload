@@ -61,11 +61,24 @@ def new_app():
 
 # ---------- #7 settings section + #5 remembered settings ----------
 root, app = new_app()
-check("#7 settings folded away by default", not app._config_frame.winfo_ismapped() and not app._settings_visible)
+check("#7 settings closed by default", not app._config_frame.winfo_ismapped() and not app._settings_visible
+      and app._settings_win.state() == "withdrawn")
+root.deiconify(); pump(root, 0.3)          # as in real use: the main window is on screen
+log_h = app.log_text.winfo_height()
+app._toggle_settings(); pump(root, 0.3)
+check("#7 Settings button opens the Settings window", app._settings_visible and app._settings_win.state() == "normal"
+      and app._config_frame.winfo_ismapped() and "(open)" in app.settings_toggle_btn.cget("text"))
+check("#9 settings are in their own window, not in the main window",
+      app._settings_win.winfo_toplevel() is not root and str(app._config_frame).startswith(str(app._settings_win)))
+check("#9 opening Settings doesn't shrink the log", app.log_text.winfo_height() == log_h)
+app._settings_win.event_generate("<Escape>"); pump(root, 0.2)
+check("#7 Escape closes the Settings window", not app._settings_visible and app._settings_win.state() == "withdrawn")
 app._toggle_settings(); pump(root, 0.1)
-check("#7 toggle shows settings", app._settings_visible and "Hide" in app.settings_toggle_btn.cget("text"))
-app._toggle_settings(); pump(root, 0.1)
-check("#7 toggle hides again", not app._settings_visible)
+app._settings_win.protocol("WM_DELETE_WINDOW")
+root.tk.call(app._settings_win.protocol("WM_DELETE_WINDOW")); pump(root, 0.1)
+check("#7 closing the window with X just hides it (settings kept)", not app._settings_visible
+      and app._settings_win.winfo_exists())
+root.withdraw(); pump(root, 0.1)
 
 def _widgets(w):
     for c in w.winfo_children():
@@ -81,20 +94,53 @@ check("Test Mode checkbox is only in Settings", len(test_boxes) == 1 and inside(
 check("Input Test button is in Settings", len(input_btns) == 1 and inside(input_btns[0]))
 pause_labels = [w for w in _widgets(root) if _text(w).startswith("Pause between patients")]
 check("Pause between patients is only in Settings", len(pause_labels) == 1 and inside(pause_labels[0]))
-check("Test Mode off: settings button has no warning", "ON" not in app.settings_toggle_btn.cget("text"))
+check("Test Mode off: no warning on the main window", app.test_mode_label.cget("text") == "")
 app.test_mode.set(True); pump(root, 0.1)
-check("Test Mode on, settings hidden: button warns 'Test Mode is ON'",
-      not app._settings_visible and "Test Mode is ON" in app.settings_toggle_btn.cget("text")
-      and "Show settings" in app.settings_toggle_btn.cget("text"))
+check("Test Mode on, settings closed: the main window warns 'Test Mode is ON'",
+      not app._settings_visible and "Test Mode is ON" in app.test_mode_label.cget("text")
+      and app.test_mode_label.winfo_toplevel() is root)
 app._toggle_settings(); pump(root, 0.1)
-check("Test Mode on, settings shown: still warns", "Hide settings" in app.settings_toggle_btn.cget("text")
-      and "Test Mode is ON" in app.settings_toggle_btn.cget("text"))
+check("Test Mode on, settings open: still warns", "Test Mode is ON" in app.test_mode_label.cget("text"))
 app.test_mode.set(False); app._toggle_settings(); pump(root, 0.1)
-check("Test Mode off again: warning gone", app.settings_toggle_btn.cget("text") == "⚙ Show settings ▸")
+check("Test Mode off again: warning gone", app.test_mode_label.cget("text") == ""
+      and app.settings_toggle_btn.cget("text") == "⚙ Settings")
+
+# #6 Clear History and the guide live in Settings; Clear History asks first
+for label in ("Clear History…", "Troubleshooting Guide"):
+    found = [w for w in _widgets(root) if _text(w) == label]
+    check(f"#6 '{label}' is only in the Settings window", len(found) == 1 and str(found[0]).startswith(str(app._settings_win)))
+main_btns = [_text(w) for w in _widgets(root) if w.winfo_class() in ("Button", "TButton")
+             and not str(w).startswith(str(app._settings_win))]
+check("#7 main window buttons: Start first, then Stop, the rest small",
+      main_btns[:0] == [] and "▶  Start Processing" in main_btns and "Clear History" not in " ".join(main_btns))
+check("#7 Start is a big green button, Stop grey while nothing runs",
+      app.start_btn.cget("background") == "#1a7f37" and app.stop_btn.cget("background") == "#d6d6d6"
+      and "bold" in str(app.start_btn.cget("font")))
+asked = []
+real_box = mod.messagebox
+class AnswerBox:
+    def __init__(self, answer): self.answer = answer
+    def __getattr__(self, name): return getattr(real_box, name)
+    def askyesno(self, *a, **k): asked.append(a); return self.answer
+    def showinfo(self, *a, **k): asked.append(a)
+app._processed_files = {"a.pdf", "b.pdf"}; cleared = []
+app.clear_processed_history = lambda: cleared.append(True)
+set_everywhere("messagebox", AnswerBox(False))
+[w for w in _widgets(root) if _text(w) == "Clear History…"][0].invoke()
+check("#6 Clear History asks first, says how many, and No keeps the history",
+      len(asked) == 1 and "2 file(s)" in asked[0][1] and "can't be undone" in asked[0][1] and not cleared)
+set_everywhere("messagebox", AnswerBox(True))
+app._confirm_clear_history()
+check("#6 Yes clears it", cleared == [True])
+app._processed_files = set(); asked.clear(); cleared.clear()
+app._confirm_clear_history()
+check("#6 empty history: says so, nothing to confirm", len(asked) == 1 and "already empty" in asked[0][1] and not cleared)
+set_everywhere("messagebox", real_box)
+del app.clear_processed_history
 
 # Troubleshooting Guide: an "in construction" sign
 guide_btns = [w for w in _widgets(root) if _text(w) == "Troubleshooting Guide"]
-check("Troubleshooting Guide button is on the main window", len(guide_btns) == 1)
+check("Troubleshooting Guide button opens the guide", len(guide_btns) == 1)
 guide_btns[0].invoke(); pump(root, 0.2)
 gw = app._troubleshooting_window
 guide = [w for w in gw.winfo_children() if w.winfo_class() == "Text"][0].get("1.0", "end")
@@ -207,7 +253,7 @@ check("automatic retry comes before the retry box, which only gets what still fa
       _t.rfind("AUTOMATIC RETRY: 1 failed upload(s)") < _t.rfind("RETRY PHASE: 1 upload(s) still failing"))
 
 # Results window (#8) from that run
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 print("LOGTAIL:", app.log_text.get("end-40l", "end")); check("#8 results window opened", len(wins) == 1 and "Records run finished" in wins[0].title())
 res_win = wins[0]
 trees = [w for w in res_win.winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if len(res_win.winfo_children()) > 1 else []
@@ -232,7 +278,7 @@ check("#1 after Stop: Start still disabled while patient finishes",
 pump(root, 1.5)
 check("#1 Start unlocks once the run has really ended", str(app.start_btn["state"]) == "normal")
 check("#1 stopped after the current patient", len(calls) == 1)
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 check("#8 stopped run shows 'stopped' + nothing-to-check view", len(wins) == 1 and "stopped" in wins[0].title())
 def all_text(w):
     out = []
@@ -255,7 +301,7 @@ def broken_dialog(*a, **k): raise RuntimeError("simulated dialog crash")
 app._ask_mrn_manually = broken_dialog
 start_run(); pump(root, 1.5)
 check("review: dialog crash -> run ends and Start unlocks", str(app.start_btn["state"]) == "normal")
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 check("review: that run is reported as stopped", len(wins) == 1 and "stopped" in wins[0].title())
 for w in wins: w.destroy()
 
@@ -263,7 +309,7 @@ for w in wins: w.destroy()
 app.clear_processed_history()
 app._ask_mrn_manually = lambda *a, **k: "__STOP__"
 start_run(); pump(root, 1.0)
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 check("review: Stop in retry box -> 'stopped'", len(wins) == 1 and "stopped" in wins[0].title()
       and str(app.start_btn["state"]) == "normal")
 for w in wins: w.destroy()
@@ -280,7 +326,7 @@ U2 = mod.MedicalRecordsUploader
 del app._ask_mrn_manually                      # back to the real dialog
 def close_soon():
     for w in root.winfo_children():
-        if isinstance(w, tk.Toplevel): w.destroy()
+        if isinstance(w, tk.Toplevel) and w is not app._settings_win: w.destroy()
 root.after(400, close_soon)
 app._mrn_request_q.put(("scan_01.pdf", None, "hint", "", None))
 app._dialog_polling_active = False
@@ -306,7 +352,7 @@ app._ask_search_string_manually = lambda *a, **k: None   # retry -> Skip
 start_run(); pump(root, 2.0)
 check("Pathology: all 6 files attempted, the failed one once more, run ended",
       len(pcalls) == 7 and pcalls[-1].endswith("scan_03.pdf") and str(app.start_btn["state"]) == "normal")
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 check("Pathology: results window titled", len(wins) == 1 and wins[0].title() == "Pathology run finished")
 tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if wins else []
 vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []
@@ -322,7 +368,7 @@ def flaky(fp, ss, wait, date_collected=None):
     return not (fp.endswith("scan_02.pdf") and pcalls.count(fp) == 1)    # fails only the first time
 app.process_path_patient = flaky
 start_run(); pump(root, 2.0)
-wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
 _t = app.log_text.get("1.0", "end")
 check("automatic retry fixed it: not asked, nothing left to check",
       not asked and len(pcalls) == 7 and "Automatic retry worked" in _t and "RETRY PHASE" not in _t.split("▌ RUN ")[-1])
@@ -349,7 +395,7 @@ check("... then the run starts by itself and uploads every file",
 check("... and the run used the Check Files results (no reading during the run)",
       "Search string from pre-scan" in text and "Reading chart ID or name" not in text)
 check("... Start is unlocked at the end", str(app.start_btn["state"]) == "normal")
-for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]: w.destroy()
+for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]: w.destroy()
 
 # Already checked for this mode: Start goes straight to the run
 pcalls.clear(); app.clear_processed_history(); app._processed_files = set()
@@ -357,7 +403,7 @@ mark = int(app.log_text.index("end-1c").split(".")[0])
 app.start_processing(); pump(root, 2.0)
 text = app.log_text.get(f"{mark}.0", "end")
 check("Check Files already done: Start goes straight to the run", "CHECK FILES  ·" not in text and len(pcalls) == 6)
-for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]: w.destroy()
+for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]: w.destroy()
 
 # A Check Files for the other mode does not count
 app.mode.set("Records"); pump(root, 0.1)

@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Failed uploads are retried once by themselves before you are asked
+## Clearer window: big Start, Settings in their own window, safer Clear History
 2026-12-15
+
+- **Start Processing stands out.** It is now a big green **▶ Start Processing** button. **Stop**
+  is red while it can be used and grey otherwise, so it's clear at a glance whether something is
+  running. Open Browser and Copy OCR Debug are smaller, on the right.
+- **Settings open in their own window** (⚙ Settings), next to the main window. Opening them no
+  longer squeezes the log down to a few lines. Close with Close, the X or Escape. While Test
+  Mode is on, the main window shows **"⚠ Test Mode is ON: first patient only"**.
+- **Clear History and the Troubleshooting Guide moved into Settings**, away from Start, since
+  they are rarely used.
+- **Clear History now asks first.** Before, one click wiped the list of uploaded files with no
+  warning. It now says how many files it would forget and that it can't be undone.
+- **Shorter welcome in the log.** The `=====` lines and the two-line Browse instruction are
+  replaced by "Medical Records Upload is ready." and one line on what to do.
+
+## Failed uploads are retried once by themselves before you are asked
+2026-12-15 · `97312b5`
 
 - **An automatic retry at the end of every run.** When the run finishes, each failed upload is
   tried once more with the same MRN or search, without asking you. Many failures are SIS being

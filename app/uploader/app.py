@@ -192,11 +192,9 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
 
     def show_startup_instructions(self):
         """Display startup instructions in the log"""
-        self.log("  MEDICAL RECORDS UPLOAD AUTOMATION")
-        self.log("=" * 55)
-        self.log("  Click 'Browse' to select your batch folder")
-        self.log("  containing the scanned PDF files")
-        self.log("-" * 55)
+        self.log("Medical Records Upload is ready.")
+        self.log("Choose Records or Pathology, pick the folder of scans with Browse, "
+                 "then click Start Processing.")
     
     def _set_processing_state(self, active):
         """Enable or disable buttons based on whether processing is running.
@@ -210,6 +208,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.start_btn['state'] = 'normal'
             self.stop_btn.config(state='disabled', text="Stop")
             self.check_btn['state'] = 'normal'
+        self._paint_run_buttons()
 
     def _set_checking_state(self, active):
         """While Check Files is scanning, Start stays off: both share the
@@ -221,6 +220,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             # Stop also ends a Check Files scan (it can take a few minutes now
             # that it looks every patient up in SIS).
             self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
+        self._paint_run_buttons()
 
     def start_processing(self):
         if getattr(self, "_run_active", False) or getattr(self, "_checking", False):
@@ -260,6 +260,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         if getattr(self, "_checking", False) and not getattr(self, "_run_active", False):
             self._check_stop = True
             self.stop_btn.config(state='disabled', text="Stopping…")
+            self._paint_run_buttons()
             self.log("Stopping Check Files after the current file...")
             return
         if not getattr(self, "_run_active", False):
@@ -269,6 +270,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         # block calls _set_processing_state(False)); otherwise a second run
         # could start while this one is still clicking in Chrome.
         self.stop_btn.config(state='disabled', text="Stopping…")
+        self._paint_run_buttons()
         self.log("Stopping after current patient... (Start unlocks when it's finished)")
 
     # ------------------------------------------------------------------

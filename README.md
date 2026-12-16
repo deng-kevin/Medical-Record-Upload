@@ -91,27 +91,32 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 - **Auto-close case after upload** (Records): signs the case once all required files are attached
   (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note).
 
-### Settings (⚙ Show settings)
+### Settings (⚙ Settings)
 
-Folded away by default, since they rarely change:
+A separate window, since these rarely change. It opens next to the main window and never takes
+space from the log. Close it with **Close**, the X, or Escape:
 
 - **SIS Complete URL** (filled in from `app/data/site.json`; a change you make here is remembered)
   and **Tesseract Path**.
-- **Test Mode:** processes only the first patient. Useful after a change. While it's on, the
-  settings button says **"Test Mode is ON"** even when the panel is folded, so it can't be left on
-  unseen. It is always off when the program starts.
+- **Test Mode:** processes only the first patient. Useful after a change. While it's on, the main
+  window shows **"⚠ Test Mode is ON"** next to the Settings button, so it can't be left on unseen.
+  It is always off when the program starts.
 - **Input Test:** opens the manual-entry box with a sample, to try it out.
 - **Pause between patients:** 0 by default. Raise it only to watch the run more slowly. It is
   remembered between sessions.
+- **Clear History…:** forgets which files were already uploaded, so they would be uploaded again.
+  It asks first and says how many files it would forget. The duplicate guard still skips files
+  that are already attached to the case.
+- **Troubleshooting Guide:** in construction. The program now catches most problems itself
+  (Check Files, the SIS check, retries, the results window).
 
 ### Buttons
 
-- **Stop:** stops after the current patient. Also stops a Check Files scan.
+- **▶ Start Processing** (big green): runs Check Files first if needed, then the run. It turns
+  grey while a run or Check Files is going.
+- **Stop** (red while it can be used): stops after the current patient. Also stops a Check Files
+  scan.
 - **Open Browser:** reopens the program's Chrome window.
-- **Clear History:** forgets which files were already uploaded, so they would be uploaded again.
-  The duplicate guard still skips files that are already attached to the case.
-- **Troubleshooting Guide:** in construction. The program now catches most problems itself
-  (Check Files, the SIS check, retries, the results window).
 - **Copy OCR Debug:** copies the OCR debug report, to paste into the chat with Claude when the
   OCR misreads something. For every scanned file it shows what the OCR read, every correction
   (what you typed in Check Files, Check in SIS or a retry, or the spelling SIS found), and the
