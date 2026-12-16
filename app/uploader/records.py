@@ -125,8 +125,13 @@ class RecordsMixin:
                     EC.element_to_be_clickable((By.ID, "unsign_yes_btn"))
                 )
                 yes_btn.click()
-                time.sleep(1)
-                self.log(f"    Step 4b: Un-Sign Department completed.")
+                # Done once the Yes box and the Un-Sign button are gone (was a fixed 1 s).
+                def _unsigned():
+                    return not any(el.is_displayed() for el in
+                                   self.driver.find_elements(By.ID, "unsign_yes_btn")
+                                   + self.driver.find_elements(By.ID, "router_unsigndep_btn"))
+                took = self._wait_until(_unsigned, 1.0, settle=0.3)
+                self.log(f"    Step 4b: Un-Sign Department completed ({took:.1f}s).")
             except TimeoutException:
                 self.log(f"    Step 4b: \'Un-Sign Department\' not present, skipping.")
 

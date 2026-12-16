@@ -132,6 +132,21 @@ class CasesMixin:
         except Exception:
             return False
 
+    def _wait_until(self, ready, limit, settle=0.2):
+        """Poll ready() until it is True, then wait `settle` s; at most `limit` s in
+        all (the fixed pause this replaces). An error in ready() counts as not yet.
+        Returns the seconds waited."""
+        t0 = time.time()
+        while time.time() - t0 < limit:
+            try:
+                if ready():
+                    time.sleep(min(settle, max(0.0, limit - (time.time() - t0))))
+                    return time.time() - t0
+            except Exception:
+                pass
+            time.sleep(0.1)
+        return time.time() - t0
+
     def _wait_case_summary(self, leaving, limit=1.5, steady=0.4):
         """After the home button: return once the case summary is proven ready (the
         Add Attachment button `leaving` is gone and the case list's dates are
@@ -313,7 +328,9 @@ class CasesMixin:
                         self.log(f"    Close case: Expanding collapsed case panel...")
                         toggle = sign_panel.find_element(By.CSS_SELECTOR, "a.accordion-toggle")
                         self.driver.execute_script("arguments[0].click();", toggle)
-                        time.sleep(1)
+                        # Open once the panel reads open (was a fixed 1 s).
+                        self._wait_until(lambda: bool(sign_panel.find_elements(
+                            By.CSS_SELECTOR, ".panel-collapse.in")), 1.0)
                     # The sign icon lives in the case-details parent component,
                     # NOT inside the accordion panel — walk up to case-details first.
                     case_details_el = self.driver.execute_script(
@@ -453,7 +470,10 @@ class CasesMixin:
                     self.driver.execute_script(
                         "angular.element(arguments[0]).triggerHandler('click');", override_btn
                     )
-                    time.sleep(1.5)
+                    # Saved once the Override box is gone and the case reads "Case
+                    # Signed" (was a fixed 1.5 s; still at most that).
+                    self._wait_until(lambda: not self.driver.find_elements(*override_sel)
+                                     and self._case_shows_signed(case_root, target_date), 1.5, settle=0.3)
                     self.log(f"    ✓ Case signed via override for MRN {mrn}")
                     return True
 

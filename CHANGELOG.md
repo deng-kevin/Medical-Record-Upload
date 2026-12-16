@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Closing a case waits for the case summary, not a fixed 1.5 s
+## The last fixed pauses in Records wait for proof instead
 2026-12-16
+
+The same rule as the case summary wait: go on as soon as the page proves the step is done,
+never later than the old fixed pause.
+
+- **Expanding a collapsed case before closing it** (was 1 s): the panel reads open.
+- **After Override** (was 1.5 s): the Override box is gone and the case reads "Case Signed".
+- **After Un-Sign Department → Yes** (was 1 s): the Yes box and the Un-Sign button are gone.
+  The log says how long it took.
+- The pause between patients you set in Settings is unchanged: it's deliberate.
+- New test `test_wait_until.py`: done 0.5 s after proof at 0.3 s (instead of 1.5 s), and
+  exactly the old pause when there is no proof.
+
+## Closing a case waits for the case summary, not a fixed 1.5 s
+2026-12-16 · `b7d6af1`
 
 - After the home button, closing a case always waited 1.5 s. Now it goes on as soon as the
   page proves the case summary is ready: the Attachments page's Add Attachment button is gone,
