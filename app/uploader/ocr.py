@@ -260,6 +260,59 @@ class OcrMixin:
             lines.extend(self._tesseract_lines(band, psm=6))
         return lines
 
+    _TESSERACT_PLACES = (
+        r"%ProgramFiles%\Tesseract-OCR\tesseract.exe",
+        r"%ProgramFiles(x86)%\Tesseract-OCR\tesseract.exe",
+        r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe",
+        r"%LOCALAPPDATA%\Tesseract-OCR\tesseract.exe",
+    )
+
+    def _find_tesseract(self):
+        """The Tesseract in Settings if it is there; otherwise the usual install
+        folders, then the PATH. None when it can't be found anywhere."""
+        import shutil
+        typed = self.tesseract_entry.get().strip().strip('"')
+        if typed and os.path.isfile(typed):
+            return typed
+        for place in self._TESSERACT_PLACES:
+            path = os.path.expandvars(place)
+            if "%" not in path and os.path.isfile(path):
+                return path
+        return shutil.which("tesseract")
+
+    def _reading_tools_ready(self):
+        """Before Check Files or a run (main thread): Tesseract and Poppler are
+        there. Without them every scan would fail to read and the user would be
+        asked to type every patient by hand. A wrong Tesseract path in Settings
+        is corrected when Tesseract is found elsewhere."""
+        import shutil
+        typed = self.tesseract_entry.get().strip()
+        found = self._find_tesseract()
+        if not found:
+            self.log(f"⚠ Tesseract (the OCR program) was not found at {typed or '(no path)'} "
+                     "or in the usual places. Install it from Setup, or set its path in Settings.")
+            messagebox.showerror(
+                "Tesseract not found",
+                f"Tesseract, which reads the scans, was not found:\n{typed or '(no path set)'}\n\n"
+                "Install it from the Setup folder, or set its path under ⚙ Settings.")
+            return False
+        if found != typed:
+            self.tesseract_entry.delete(0, tk.END)
+            self.tesseract_entry.insert(0, found)
+            self.log(f"Tesseract wasn't at the path in Settings; found it at {found} and saved that.")
+            self._save_settings()
+        ready = self.__dict__.get("_poppler_ready")
+        if (ready is not None and ready.is_set() and not self.__dict__.get("_poppler_bin")
+                and not shutil.which("pdftoppm")):
+            self.log("⚠ Poppler (it turns scans into pictures) is missing. "
+                     "Put Poppler's Release-*.zip in the Setup folder and reopen the program.")
+            messagebox.showerror(
+                "Poppler missing",
+                "Poppler, which turns the scans into pictures for reading, is missing.\n\n"
+                "Put Poppler's Release-*.zip in the Setup folder, then reopen the program.")
+            return False
+        return True
+
     def _read_pdf_lines(self, pdf_path, max_pages):
         """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback."""
         from PIL import ImageOps, ImageEnhance, ImageFilter

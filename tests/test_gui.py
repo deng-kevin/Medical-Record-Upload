@@ -32,6 +32,7 @@ U = mod.MedicalRecordsUploader
 set_everywhere("winsound", None)
 U.open_browser = lambda self: None
 U.close_existing_chrome = lambda self: None
+U._reading_tools_ready = lambda self: True   # tested in test_reading_tools.py
 opened = []
 U._open_pdf_in_chrome = lambda self, p: opened.append(p)
 warned = []

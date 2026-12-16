@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The window always opens where you can see it
+## A wrong Tesseract path is fixed by itself, and a missing one stops before reading
 2026-12-16
+
+- **Fixed:** with a wrong Tesseract path in Settings (or Poppler missing), Check Files tried to
+  read every scan, each one failed, and then you were asked to type every patient by hand.
+- Now Check Files and Start first check that Tesseract and Poppler are there:
+  - **Wrong path, Tesseract installed:** the program looks in the usual install folders and on
+    the PATH. If it finds Tesseract, it puts that path in Settings, saves it, logs it, and goes on.
+  - **Tesseract not installed:** nothing starts. A message says to install it from Setup or set
+    its path. The run that Start would have begun after Check Files doesn't start either.
+  - **Poppler missing:** nothing starts, and a message says to put its zip in Setup.
+- New test `test_reading_tools.py`.
+
+## The window always opens where you can see it
+2026-12-16 · `6adc932`
 
 - **Fixed:** the window opens at the size and place it had last time. If that place was on a
   second monitor that is no longer connected (a laptop taken off its dock, for example), the

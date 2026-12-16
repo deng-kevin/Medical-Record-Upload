@@ -283,6 +283,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         if not self._browser_alive():
             self._browser_closed_at_start()
             return
+        if not self._reading_tools_ready():
+            return
         self.processing = True
         self._stop_reason = ""
         if not self.check_files_complete:
