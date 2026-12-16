@@ -34,8 +34,23 @@ check("starts without a run don't push out run logs",
                "upload_log_20261213_090000.txt"])
 check("logs that recorded no work are deleted", not any(f.startswith("upload_log_202612") and f[17:19] in ("14", "15", "16", "17", "18") for f in left))
 check("a Check Files log counts as work", "upload_log_20261211_090000.txt" in left)
-check("only the 3 newest run logs are kept", "upload_log_20261210_090000.txt" not in left)
+check("only the 3 most recent days with work are kept", "upload_log_20261210_090000.txt" not in left)
 check("other files in the folder are left alone", "notes.txt" in left)
+
+# Restarting several times in one day must not delete yesterday's run log
+d = tempfile.mkdtemp(prefix="logs_days_")
+write("upload_log_20261214_090000.txt", RUN)      # yesterday's run
+for hhmm in ("0900", "1000", "1100", "1200", "1300"):
+    write(f"upload_log_20261215_{hhmm}00.txt", CHECK)   # five starts today with a Check Files
+trim_logs(d)
+left = sorted(os.listdir(d))
+check("five work starts today: yesterday's run log is still kept",
+      "upload_log_20261214_090000.txt" in left and len(left) == 6)
+for i in range(40):
+    write(f"upload_log_20261215_14{i:02d}00.txt", CHECK)
+trim_logs(d)
+left = sorted(os.listdir(d))
+check("at most 30 logs, the newest", len(left) == 30 and left[-1] == "upload_log_20261215_143900.txt")
 
 trim_logs(tempfile.mkdtemp(prefix="logs_empty_"))
 check("an empty logs folder is fine", True)

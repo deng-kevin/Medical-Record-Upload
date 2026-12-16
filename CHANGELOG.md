@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Left open overnight, the program opens the next day's scan folder
+## Restarting the program can no longer delete yesterday's run log
 2026-12-16
+
+- **Fixed:** only the 3 newest logs that recorded a run or Check Files were kept. Starting the
+  program 3 times in one day and running Check Files each time deleted yesterday's run log,
+  with its errors and step timings. Today this happened when Check Files was run several times
+  to test the program, and the earlier run logs were lost.
+- Now every work log from the 3 most recent days with work is kept, at most 30 logs. Logs that
+  recorded nothing are still deleted. Logs name patients, so they still aren't kept for long.
+- New checks in `test_log_retention.py`.
+
+## Left open overnight, the program opens the next day's scan folder
+2026-12-16 · `2c09eae`
 
 - **New:** at startup the program already opens the newest folder of scans when the last one
   is all uploaded. Left open, it didn't notice a new folder until a restart or Browse. Now it

@@ -15,11 +15,12 @@ from .records import RecordsMixin
 from .pathology import PathologyMixin
 
 
-def trim_logs(logs_dir, keep=3):
+def trim_logs(logs_dir, keep=3, most=30):
     """Before a new log starts: delete the logs that recorded no work (the program
-    was only opened and closed), then keep the `keep` newest logs that recorded a
-    run or Check Files. Before, the 3 newest logs of any kind were kept, so a few
-    starts without a run deleted the last run's log (its errors and step timings)."""
+    was only opened and closed), then keep every log that recorded a run or Check
+    Files on the `keep` most recent days with work (at most `most` logs). Counting
+    days, not logs, means restarting the program several times today never deletes
+    yesterday's run log. (Logs name patients, so they are not kept for long.)"""
     logs = sorted(os.path.join(logs_dir, f) for f in os.listdir(logs_dir)
                   if f.startswith("upload_log_") and f.endswith(".txt"))
     worked = []
@@ -36,11 +37,15 @@ def trim_logs(logs_dir, keep=3):
                 os.remove(path)
             except OSError:
                 pass
-    for path in worked[:-keep] if keep else worked:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+    day = lambda p: os.path.basename(p)[len("upload_log_"):len("upload_log_") + 8]
+    recent_days = sorted({day(p) for p in worked})[-keep:] if keep else []
+    kept = [p for p in worked if day(p) in recent_days][-most:]
+    for path in worked:
+        if path not in kept:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin, BrowserMixin, CasesMixin, AttachmentsMixin, RecordsMixin, PathologyMixin):
