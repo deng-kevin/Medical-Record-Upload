@@ -4,8 +4,25 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The program uses its own Poppler 26.09
+## Faster reading of the patient box, same result
 2026-12-16
+
+- **Each scan is read about 0.27 s faster.** Before the patient box is read one column at a
+  time, the table lines around it are whitened, so Tesseract doesn't read them as letters. That
+  step visited the page one pixel at a time in Python (0.36 s per page). It now uses Pillow's
+  built-in operations (0.09 s per page). That's about 8% of a scan's reading time.
+- **The result is exactly the same.** On 12 real scans every whitened page was pixel-for-pixel
+  identical to before. The new test `test_erase_rules.py` keeps the old code as a reference and
+  checks identical output on 28 made-up pages (table lines of every shade and width, noise, odd
+  sizes, all-black and all-white).
+- Also tried and **not** done, because accuracy matters more than a few seconds:
+  - Skipping the column read when the full page already gives a name: on one of the 48 saved
+    reports the full page confidently gives the wrong name, and only the column read gets it
+    right. Nothing in the full-page read tells that report apart from the others.
+  - Reading only the top part of each page: some labels sit halfway down the page.
+
+## The program uses its own Poppler 26.09
+2026-12-16 · `926aca2`
 
 - **Poppler no longer depends on the PATH.** Poppler turns each PDF page into a picture for the
   OCR. The program used to take whichever Poppler it found on the Windows PATH. On this computer

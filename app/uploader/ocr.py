@@ -224,43 +224,27 @@ class OcrMixin:
         gray = image.convert("L")
         if getattr(self, "_ocr_replay", None) is not None:
             return gray            # replay pages are blank; the size is all that matters
+        from PIL import Image
         w, h = gray.size
         small = gray.resize((max(1, w // 3), max(1, h // 3)))
         sw, sh = small.size
-        sp = small.load()
-        horiz = []
-        for y in range(sh):
-            dark = sum(1 for x in range(sw) if sp[x, y] < 100)
-            horiz.append(dark > sw * 0.62)
-        vert = []
-        for x in range(sw):
-            run = best = 0
-            for y in range(sh):
-                if sp[x, y] < 100:
-                    run += 1
-                    best = max(best, run)
-                else:
-                    run = 0
-            vert.append(best > sh * 0.07)
-        px = gray.load()
-        for y, hit in enumerate(horiz):
-            if not hit:
-                continue
-            y0 = int(y * h / sh)
-            y1 = min(h, int((y + 1) * h / sh) + 2)
-            for yy in range(y0, y1):
-                for x in range(w):
-                    if px[x, yy] < 190:
-                        px[x, yy] = 255
-        for x, hit in enumerate(vert):
-            if not hit:
-                continue
-            x0 = int(x * w / sw)
-            x1 = min(w, int((x + 1) * w / sw) + 2)
-            for xx in range(x0, x1):
-                for y in range(h):
-                    if px[xx, y] < 180:
-                        px[xx, y] = 255
+        # Rows and columns are found on a third-size copy; the work runs in
+        # Pillow and in bytes methods (compiled code), not pixel by pixel.
+        dark = bytes(1 if v < 100 else 0 for v in range(256))
+        rows = small.tobytes().translate(dark)
+        horiz = [rows[y * sw:(y + 1) * sw].count(1) > sw * 0.62 for y in range(sh)]
+        cols = small.transpose(Image.Transpose.TRANSPOSE).tobytes().translate(dark)
+        vert = [max(map(len, cols[x * sh:(x + 1) * sh].split(b"\x00"))) > sh * 0.07
+                for x in range(sw)]
+        # Whiten: rows first (pixels darker than 190), then columns (darker than 180)
+        row_white = [255 if v < 190 else v for v in range(256)]
+        col_white = [255 if v < 180 else v for v in range(256)]
+        for y in (y for y, hit in enumerate(horiz) if hit):
+            box = (0, int(y * h / sh), w, min(h, int((y + 1) * h / sh) + 2))
+            gray.paste(gray.crop(box).point(row_white), box)
+        for x in (x for x, hit in enumerate(vert) if hit):
+            box = (int(x * w / sw), 0, min(w, int((x + 1) * w / sw) + 2), h)
+            gray.paste(gray.crop(box).point(col_white), box)
         return gray
 
     def _read_header_columns(self, image):
