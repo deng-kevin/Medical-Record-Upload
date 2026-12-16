@@ -33,11 +33,25 @@ class BrowserMixin:
         except Exception:
             return False
 
+    def _signed_out(self):
+        """True when Chrome shows a sign-in page instead of SIS: a password box
+        showing, and no SIS patient search box (so a password field inside SIS
+        itself never counts)."""
+        try:
+            shown = lambda sel: any(e.is_displayed() for e in
+                                    self.driver.find_elements(By.CSS_SELECTOR, sel))
+            return shown("input[type='password']") and not shown("input[role='searchbox']")
+        except Exception:
+            return False
+
     def _stop_if_browser_gone(self):
         """After a failed upload: when Chrome was closed (or chromedriver
         stopped), stop the run instead of failing every patient left, retrying
-        them all and then asking about each one. True when the run was stopped."""
+        them all and then asking about each one. True when the run was stopped.
+        When SIS signed the user out, the run waits for them to sign in again."""
         if self._browser_alive():
+            if self.processing and self._signed_out():
+                return not self._wait_for_sign_in()
             return False
         if self.processing:
             self.processing = False
@@ -46,6 +60,30 @@ class BrowserMixin:
                      "Nothing not yet done was marked done: click Open Browser, sign in, "
                      "then Start Processing to go on.")
         return True
+
+    def _wait_for_sign_in(self):
+        """SIS signed the user out mid-run (session timeout). Ask them to sign
+        in again and wait; the failed patient gets its automatic retry later.
+        False (run stopped) if they click Cancel."""
+        self.log("⚠ SIS signed you out. The run is waiting: sign in again in Chrome, then click OK.")
+        self._ui(self._set_title_progress, "Sign in to SIS")
+        while True:
+            go_on = self._ui_wait(
+                messagebox.askokcancel, "Signed out of SIS",
+                "SIS signed you out, so the run is waiting.\n\n"
+                "Sign in again in Chrome (and switch to Nursing Mode), then click OK to go on.\n"
+                "Cancel stops the run.")
+            if not go_on:
+                self.processing = False
+                self._stop_reason = "Run stopped: signed out of SIS."
+                return False
+            if not self._browser_alive():
+                self._stop_if_browser_gone()      # Chrome was closed meanwhile: stop
+                return False
+            if not self._signed_out():
+                self.log("Signed in again: the run goes on.")
+                return True
+            self.log("Still on the sign-in page.")
 
     def open_browser(self):
         """Open Chrome on SIS. Chrome starts in the background, so the window

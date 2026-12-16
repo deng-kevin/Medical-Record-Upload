@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A run stops when Chrome is closed, instead of failing every patient
+## When SIS signs you out mid-run, the run waits for you to sign in
 2026-12-16
+
+- **New:** if SIS signs you out during a run (a session timeout), every patient left used to fail
+  one after another. Now, after a failed upload, the program looks for a sign-in page: a password
+  box showing and no SIS patient search box. If it finds one, the run waits and asks you to sign
+  in again in Chrome, then click OK. The failed patient gets its automatic retry later, so
+  nothing is lost.
+- Clicking OK while still on the sign-in page asks again. Cancel stops the run with "Run stopped:
+  signed out of SIS." The window title shows "Sign in to SIS" while it waits.
+- An ordinary failure (still signed in) asks nothing, as before.
+- New checks in `test_browser_open.py`.
+
+## A run stops when Chrome is closed, instead of failing every patient
+2026-12-16 · `ac8da95`
 
 - **Fixed:** if the Chrome window was closed (or chromedriver stopped) during a run, every
   patient left failed one after another. Then the automatic retry failed them all again, and

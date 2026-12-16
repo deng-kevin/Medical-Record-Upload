@@ -125,6 +125,9 @@ space from the log. Close it with **Close**, the X, or Escape:
   of starting a second one). Start Processing also reopens Chrome by itself when its window was
   closed. If a Chrome window from an earlier session still has the program's profile when the
   program opens, the browser opens by itself as soon as that window is closed.
+- **Signed out mid-run:** if SIS signs you out during a run, the run waits and asks you to sign in
+  again, then goes on (the failed patient is retried automatically). If Chrome itself is closed
+  during a run, the run stops and nothing not yet uploaded is marked done.
 - **Copy OCR Debug:** copies the OCR debug report, to paste into the chat with Claude when the
   OCR misreads something. For every scanned file it shows what the OCR read, every correction
   (what you typed in Check Files, Check in SIS or a retry, or the spelling SIS found), and the

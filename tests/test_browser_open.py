@@ -96,4 +96,47 @@ B.messagebox.showwarning = lambda *a, **k: calls.append(a)
 check("startup with the profile in use: warns and reports it", u.close_existing_chrome() is True and calls)
 u._profile_in_use = lambda: False
 check("startup with the profile free: no warning", u.close_existing_chrome() is False and len(calls) == 1)
+
+# ── signed out of SIS mid-run: wait for sign in, then go on ──
+class Pw:
+    def __init__(self, shown=True): self.shown = shown
+    def is_displayed(self): return self.shown
+class SisPage:
+    window_handles = ["main"]
+    def __init__(self): self.signed_out = True
+    def find_elements(self, by, sel):
+        return [Pw()] if self.signed_out and "password" in sel else []
+def run_like(answers, sign_in_after=1):
+    u = make(); u.processing = True
+    u.driver = SisPage()
+    u._set_title_progress = lambda t: None
+    asked = []
+    def box(*a, **k):
+        asked.append(a)
+        if len(asked) >= sign_in_after: u.driver.signed_out = False
+        return answers[len(asked) - 1]
+    u._ui_wait = lambda f, *a, **k: box(*a, **k)
+    return u, asked, u._stop_if_browser_gone()
+u, asked, stopped = run_like([True])
+check("signed out: the run waits, the user signs in and clicks OK, the run goes on",
+      not stopped and u.processing and len(asked) == 1 and "Signed in again: the run goes on." in u.logs)
+u, asked, stopped = run_like([True, True], sign_in_after=2)
+check("OK while still on the sign-in page: asked again", not stopped and len(asked) == 2
+      and "Still on the sign-in page." in u.logs)
+u, asked, stopped = run_like([False])
+check("Cancel: the run stops with the reason", stopped and not u.processing
+      and u._stop_reason == "Run stopped: signed out of SIS.")
+u = make(); u.processing = True; u.driver = SisPage(); u.driver.signed_out = False
+u._ui_wait = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked"))
+check("signed in (an ordinary failure): nothing asked, the run goes on",
+      u._stop_if_browser_gone() is False and u.processing)
+u = make(); u.processing = True; u.driver = SisPage()
+u.driver.find_elements = lambda by, sel: [Pw(shown=False)]
+u._ui_wait = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked"))
+check("a hidden password box doesn't count as signed out", u._stop_if_browser_gone() is False)
+u = make(); u.processing = True; u.driver = SisPage()
+u.driver.find_elements = lambda by, sel: [Pw()]      # a password box AND the SIS search box
+u._ui_wait = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked"))
+check("a password box inside SIS (search box showing) doesn't count as signed out",
+      u._stop_if_browser_gone() is False)
 print("\nALL PASS" if ok else "\nSOME FAILED")
