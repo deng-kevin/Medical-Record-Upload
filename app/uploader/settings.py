@@ -212,6 +212,49 @@ class SettingsMixin:
                f"opened: {os.path.basename(pick)}")
         return pick, why
 
+    def _sibling_names(self, folder):
+        try:
+            parent = os.path.dirname(folder)
+            return {n for n in os.listdir(parent) if os.path.isdir(os.path.join(parent, n))}
+        except OSError:
+            return set()
+
+    def _switch_to_new_folder(self):
+        """Main thread, when nothing runs: the open folder is all uploaded (or gone)
+        and a NEW folder of scans has appeared beside it since it was chosen (the
+        next day's scans, with the program left open): open that one, as at
+        startup. A folder that was already there (one you browsed back to on
+        purpose) never takes over. Returns the folder opened, or None."""
+        folder = self.batch_folder
+        if (not folder or self.__dict__.get("_run_active") or self.__dict__.get("_checking")
+                or self.__dict__.get("processing")):
+            return None
+        try:
+            if self.root.grab_current() is not None:      # a question box is open
+                return None
+        except Exception:
+            pass
+        pick, why = self._pick_start_folder(folder)
+        seen = self.__dict__.get("_siblings_seen")
+        if not pick or pick == folder or seen is None or os.path.basename(pick) in seen:
+            return None
+        self.log("")
+        self.log("New scans: " + why.replace("was opened", "is opened now"))
+        self._select_batch_folder(pick)
+        self._save_settings()
+        return pick
+
+    def _new_folder_tick(self):
+        """Every minute: _switch_to_new_folder (never raises, keeps ticking)."""
+        try:
+            self._switch_to_new_folder()
+        except Exception:
+            pass
+        try:
+            self.root.after(60000, self._new_folder_tick)
+        except Exception:
+            pass
+
     def _apply_saved_settings(self):
         """Restore the options used last time. Test Mode is deliberately not
         remembered: it should be switched on on purpose each time."""

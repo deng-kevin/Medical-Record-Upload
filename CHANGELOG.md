@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A SIS address without https:// still opens
+## Left open overnight, the program opens the next day's scan folder
 2026-12-16
+
+- **New:** at startup the program already opens the newest folder of scans when the last one
+  is all uploaded. Left open, it didn't notice a new folder until a restart or Browse. Now it
+  looks once a minute, and right after a run ends. When the open folder is all uploaded (or
+  gone), nothing is running, no question box is open, and a new folder with scans to upload
+  has appeared beside it, it opens that folder. The log says "New scans: …".
+- Only a folder that appeared after the current one was chosen can take over. If you browse
+  back to an older, finished folder on purpose, it stays open even if a newer folder with
+  scans to upload was already there.
+- New test `test_new_folder.py`: run going, question open, folder not finished, a folder you
+  browsed back to, the switch itself.
+- Checked: replaying the 48 saved real readings with today's code gives the same 48 results.
+
+## A SIS address without https:// still opens
+2026-12-16 · `1f8e952`
 
 - **Fixed:** a SIS Complete URL entered in Settings without `https://` (for example
   `sis.example.test/home`) opened an empty Chrome window, then showed "Failed to open browser",

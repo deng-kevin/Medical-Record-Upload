@@ -163,6 +163,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.log(f"⚠ app/data/site.json (this center's SIS address and doctors) is {SITE_PROBLEM}.")
             self.log("  Copy app/site.example.json to app/data/site.json and fill it in.")
         self._apply_saved_settings()
+        self.root.after(60000, self._new_folder_tick)
         self._start_poppler_setup()
         # Auto-launch Chrome 800 ms after the GUI is visible, or, when another
         # Chrome has the profile, as soon as that one is closed.
@@ -320,9 +321,20 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.start_btn['state'] = 'normal'
             self.stop_btn.config(state='disabled', text="Stop")
             self.check_btn['state'] = 'normal'
+            # The run may have finished this folder: tomorrow's may be waiting.
+            try:
+                self.root.after(1500, self._safe_switch_to_new_folder)
+            except Exception:
+                pass
         self._paint_run_buttons()
         self._keep_awake()
         self._lock_mode()
+
+    def _safe_switch_to_new_folder(self):
+        try:
+            self._switch_to_new_folder()
+        except Exception:
+            pass
 
     def _lock_mode(self):
         """Records / Pathology can't be switched while a run or Check Files is going:
