@@ -4,8 +4,31 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases says it lists every open case, from every run
+## The attachment list is read in one go: about 3 s less per Records patient
 2026-12-16
+
+- **Found in the log of a real Records run** (10 patients, 3 min 44 s, about 22 s each). Reading
+  the case's attachment list took 0.8 to 1.2 s each time. The program asked Chrome for each row's
+  text separately, one round trip per row (two for the check before closing: shown? and text).
+  A chart with about 20 attachments meant 20 to 40 round trips per read, and the list is read
+  about 8 times per patient:
+  - for the duplicate check, repeated until the list stops changing;
+  - before each of the 3 uploads;
+  - after each Done, to confirm the upload arrived;
+  - for the check before closing.
+- Now one browser call returns the text of every row. An element that isn't shown reads as
+  empty, as before. If that call ever fails, the program reads row by row as before.
+- **Measured on the made-up SIS page,** with a chart of 21 attachments: 10.6 s → 7.4 s per
+  patient. Real SIS answers each round trip more slowly, so the saving there should be at least
+  as large. The rows and types read are identical both ways, including a hidden row; the
+  end-to-end test now checks that.
+- Also from that log, unchanged:
+  - The 1.3 to 3.9 s after each Done is SIS saving the file and closing its window, which the
+    program waits for to prove the upload arrived.
+  - Check Files' SIS check took about 5 s per patient.
+
+## Close Unclosed Cases says it lists every open case, from every run
+2026-12-16 · `7a251c6`
 
 - The list of unclosed cases was already kept apart from the upload history: Clear History
   never emptied it, and every run added to it instead of replacing it. Nothing on screen said

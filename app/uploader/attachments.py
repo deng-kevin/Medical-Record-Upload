@@ -5,6 +5,38 @@ from .reading import *  # noqa: F401,F403  (the OCR text readers)
 
 class AttachmentsMixin:
 
+    # One browser call for all rows. Asking Selenium for each row's text is one
+    # round trip per row: on a chart with ~20 attachments a live run spent 0.8-1.2 s
+    # per read of the list, and the list is read about 8 times per patient.
+    # Only shown elements count, and an element that isn't shown reads as "",
+    # as with Selenium's .text.
+    _VISIBLE_TEXTS_JS = """
+        var how = arguments[0], sel = arguments[1], els = [];
+        if (how === 'xpath') {
+            var r = document.evaluate(sel, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+            for (var i = 0; i < r.snapshotLength; i++) els.push(r.snapshotItem(i));
+        } else {
+            els = Array.prototype.slice.call(document.querySelectorAll(sel));
+        }
+        return els.map(function (e) {
+            if (!e.getClientRects().length) return '';
+            var st = window.getComputedStyle(e);
+            if (st.visibility === 'hidden' || st.display === 'none') return '';
+            return e.innerText || '';
+        });
+    """
+
+    def _visible_texts(self, how, selector):
+        """Text of every matching element in one call ('' for one not shown), or
+        None when the page can't be asked that way (then read element by element)."""
+        try:
+            got = self.driver.execute_script(self._VISIBLE_TEXTS_JS, how, selector)
+        except Exception:
+            return None
+        if not isinstance(got, list) or not all(isinstance(t, str) for t in got):
+            return None
+        return got
+
     def _attachment_rows_text(self, settle=0.4, timeout=2.0):
         """Text of each row in the case's attachment list, once the list stops
         changing (or after `timeout`). [] if the list can't be read."""
@@ -12,9 +44,11 @@ class AttachmentsMixin:
         deadline = time.time() + timeout
         last, since, rows = -1, time.time(), []
         while True:
+            texts = self._visible_texts("xpath", xpath)
             try:
-                rows = [re.sub(r"\s+", " ", el.text or "").strip()
-                        for el in self.driver.find_elements(By.XPATH, xpath)]
+                if texts is None:
+                    texts = [el.text or "" for el in self.driver.find_elements(By.XPATH, xpath)]
+                rows = [re.sub(r"\s+", " ", t).strip() for t in texts]
             except StaleElementReferenceException:
                 rows = []
             except Exception:
@@ -37,6 +71,10 @@ class AttachmentsMixin:
                          re.IGNORECASE) is not None
 
     def _visible_attachment_types(self):
+        css = "td.attached-value.file-type span.ng-binding.ng-isolate-scope"
+        texts = self._visible_texts("css", css)
+        if texts is not None:
+            return {t.strip() for t in texts if t.strip()}
         found = set()
         try:
             spans = self.driver.find_elements(

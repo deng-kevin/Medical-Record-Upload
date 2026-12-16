@@ -164,6 +164,25 @@ try:
     check("no case on the scan's date: nothing uploaded",
           r is not True and not any(e.startswith("upload") for e in events(d)))
 
+    # 8b. The attachment list is read in one browser call: the same rows and types
+    #     as reading row by row, with a hidden row reading as "" both ways.
+    load(d, [{"name": "TESTER, IDA", "mrn": "70011", "dob": "08/09/1975",
+              "cases": [case("11/27/2099", rows=[{"type": t, "file": f"older_{i}"} for i, t in
+                        enumerate(["Admission Order", "Authorization", "H & P", "Consent"] * 4)])]}])
+    u = make(auto_close=False)
+    u.upload_patient_files("70011", scan("20991127_001.pdf"), scan("20991127_002.pdf"),
+                           scan("20991127_003.pdf"), date_of_service="11/27/2099")
+    d.execute_script("document.querySelectorAll('#att tr')[2].style.display = 'none';")
+    def both(fn):
+        v = make(auto_close=False); one = fn(v)
+        v._visible_texts = lambda how, sel: None          # the row-by-row way
+        return one, fn(v)
+    rows_one, rows_each = both(lambda v: v._attachment_rows_text(settle=0, timeout=0))
+    types_one, types_each = both(lambda v: v._visible_attachment_types())
+    check("attachment list read in one call = row by row (19 rows, one hidden)",
+          rows_one == rows_each and len(rows_one) == 19 and rows_one.count("") == 1
+          and types_one == types_each and len(types_one) == 7)
+
     # ── Pathology ──────────────────────────────────────────────────────────
     # 9. A report: found by name + DOB, put on the case nearest its collected
     #    date (within 7 days), uploaded to Specimen Results and marked Reviewed.
