@@ -284,6 +284,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self._browser_closed_at_start()
             return
         self.processing = True
+        self._stop_reason = ""
         if not self.check_files_complete:
             self._ocr_stories = {}       # no Check Files: the report starts with this run
         self._tesseract_cmd = self.tesseract_entry.get()

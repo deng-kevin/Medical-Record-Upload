@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Chrome opens reliably, and never twice
+## A run stops when Chrome is closed, instead of failing every patient
 2026-12-16
+
+- **Fixed:** if the Chrome window was closed (or chromedriver stopped) during a run, every
+  patient left failed one after another. Then the automatic retry failed them all again, and
+  then a retry box came up for each one.
+- Now, after a failed upload, the program checks whether Chrome is still open. If it isn't, the
+  run stops there with "Run stopped: Chrome was closed." and says what to do: Open Browser, sign
+  in, Start Processing. Nothing that wasn't uploaded is marked done, so the next run picks up
+  where this one stopped. The same check runs in the automatic retry. The check is instant (see
+  the previous entry).
+- New checks in `test_gui.py`.
+
+## Chrome opens reliably, and never twice
+2026-12-16 · `cbf6a54`
 
 - **Fixed: a Chrome window left open from an earlier session.** At startup the program warned
   "auto-launch skipped" and promised to open the browser once that window was closed. It did

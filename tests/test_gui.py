@@ -285,6 +285,31 @@ for b in res_win.winfo_children()[-1].winfo_children():
 check("#8 Open PDF opens that scan", opened == [os.path.join(batch, "scan_04.pdf")])
 res_win.destroy()
 
+# Chrome closed mid-run: the run stops at the first failure, no retries, no boxes
+app.clear_processed_history()
+calls.clear()
+open_chrome = app.driver
+class ClosedMidRun:
+    @property
+    def window_handles(self): raise RuntimeError("no such window")
+def fails_chrome_gone(*a, **k):
+    calls.append(1); app.driver = ClosedMidRun(); return False
+app.upload_patient_files = fails_chrome_gone
+asked = []
+app._ask_mrn_manually = lambda *a, **k: asked.append(1)
+start_run()
+pump_until(root, lambda: str(app.start_btn["state"]) == "normal" and calls, timeout=10)
+pump(root, 0.3)
+_t = app.log_text.get("1.0", "end")
+check("Chrome closed mid-run: stops after the first failure, no automatic retry, no retry box",
+      len(calls) == 1 and not asked and "Run stopped: Chrome was closed." in _t
+      and "AUTOMATIC RETRY" not in _t[_t.rfind("▌ RUN"):])
+check("Chrome closed mid-run: the patient left is not marked done",
+      not any(f.endswith("scan_04.pdf") for f in app._processed_files))
+for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]: w.destroy()
+app.driver = open_chrome
+app._ask_mrn_manually = lambda *a, **k: None
+
 # Stop mid-run
 app.clear_processed_history()
 calls.clear()

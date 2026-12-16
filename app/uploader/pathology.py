@@ -312,7 +312,7 @@ class PathologyMixin:
             reached = 0
             for idx, filename in enumerate(pdf_files, 1):
                 if not self.processing:
-                    self.log("Processing stopped by user")
+                    self.log(self.__dict__.pop("_stop_reason", "") or "Processing stopped by user")
                     break
                 reached = idx
                 live()
@@ -396,6 +396,7 @@ class PathologyMixin:
                     failure_hints[file_path] = getattr(self, "_last_failure_hint", "") or ""
                     self._note_fix(file_path, f"Run: '{search_string}' failed"
                                               + (f": {failure_hints[file_path]}" if failure_hints[file_path] else ""))
+                    self._stop_if_browser_gone()
 
                 # Update running average from actual elapsed time
                 file_elapsed = time.time() - file_start
@@ -450,6 +451,9 @@ class PathologyMixin:
                         self._note_fix(fp, "Automatic retry failed"
                                        + (f": {failure_hints[fp]}" if failure_hints[fp] else ""))
                         still_failed.append(item)
+                        if self._stop_if_browser_gone():
+                            still_failed.extend(failed_path_items[n + 1:])
+                            break
                 failed_path_items = still_failed
 
             live()

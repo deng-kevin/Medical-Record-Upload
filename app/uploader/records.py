@@ -278,7 +278,7 @@ class RecordsMixin:
             # Process in groups of 3
             for i in range(0, len(pdf_files), 3):
                 if not self.processing:
-                    self.log("Processing stopped by user")
+                    self.log(self.__dict__.pop("_stop_reason", "") or "Processing stopped by user")
                     break
 
                 patient_num = (i // 3) + 1
@@ -360,6 +360,7 @@ class RecordsMixin:
                     failure_hints[demo_file] = getattr(self, "_last_failure_hint", "") or ""
                     self._note_fix(demo_file, f"Run: upload with MRN {mrn} failed"
                                               + (f": {failure_hints[demo_file]}" if failure_hints[demo_file] else ""))
+                    self._stop_if_browser_gone()
 
                 # Update running average from actual elapsed time
                 patient_elapsed = time.time() - patient_start
@@ -415,6 +416,9 @@ class RecordsMixin:
                         self._note_fix(p_demo, "Automatic retry failed"
                                        + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
                         still_failed.append(item)
+                        if self._stop_if_browser_gone():
+                            still_failed.extend(failed_upload_items[n + 1:])
+                            break
                 failed_upload_items = still_failed
 
             live()

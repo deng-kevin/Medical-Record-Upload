@@ -33,6 +33,20 @@ class BrowserMixin:
         except Exception:
             return False
 
+    def _stop_if_browser_gone(self):
+        """After a failed upload: when Chrome was closed (or chromedriver
+        stopped), stop the run instead of failing every patient left, retrying
+        them all and then asking about each one. True when the run was stopped."""
+        if self._browser_alive():
+            return False
+        if self.processing:
+            self.processing = False
+            self._stop_reason = "Run stopped: Chrome was closed."
+            self.log("⚠ Chrome was closed (or stopped answering), so the run stopped here. "
+                     "Nothing not yet done was marked done: click Open Browser, sign in, "
+                     "then Start Processing to go on.")
+        return True
+
     def open_browser(self):
         """Open Chrome on SIS. Chrome starts in the background, so the window
         keeps responding while it does."""
