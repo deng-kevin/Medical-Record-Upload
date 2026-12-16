@@ -235,9 +235,17 @@ class GuiMixin:
     def _on_main_thread(self):
         return threading.current_thread() is self._main_thread
 
+    def _held_log(self):
+        """Per-thread holder for log lines (see CheckFilesMixin._scan_one)."""
+        return self.__dict__.setdefault("_log_hold", threading.local())
+
     def log(self, message):
         """Write a line to the log file and the on-screen log. Safe from any thread:
         worker threads queue the line, and the main thread adds it in a batch."""
+        held = getattr(self._held_log(), "lines", None)
+        if held is not None:        # a Check Files reading thread: kept until its file is shown
+            held.append(message)
+            return
         now = time.time()
         timestamp = time.strftime("%H:%M:%S", time.localtime(now))
         formatted = f"[{timestamp}] {message}\n"

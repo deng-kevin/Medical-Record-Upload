@@ -227,6 +227,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.processing = True
         if not self.check_files_complete:
             self._ocr_stories = {}       # no Check Files: the report starts with this run
+        self._tesseract_cmd = self.tesseract_entry.get()
         self._set_processing_state(True)
         self._set_title_progress("Starting")
         self._save_settings()

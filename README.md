@@ -60,7 +60,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    - Choose **Records** or **Pathology**.
    - Click **Browse** and pick the folder of scans.
 4. **Click Check Files.** This does two things before anything is uploaded:
-   - It reads every scan. If a name, MRN or date can't be read, it asks you to type it.
+   - It reads every scan, three at a time, so this part takes less than half as long as
+     before. The log still lists the files one by one, in folder order. If a name, MRN or date
+     can't be read, it asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. If a patient can't be
      found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you
      about it now, not halfway through the run.

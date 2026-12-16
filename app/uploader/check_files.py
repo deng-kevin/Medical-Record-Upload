@@ -21,6 +21,7 @@ class CheckFilesMixin:
         self._check_left_out = set()
         self._check_stop = False
         self._ocr_stories = {}
+        self._tesseract_cmd = self.tesseract_entry.get()
         self._set_checking_state(True)
         self.check_status_label.config(text="Scanning…", foreground="blue")
 
@@ -61,51 +62,53 @@ class CheckFilesMixin:
             failed_items = []
 
             # ── Phase 1: scan everything, no blocking prompts ─────────────
-            for idx, filename in enumerate(scan_files, 1):
-                full_path = os.path.join(self.batch_folder, filename)
-                if self._check_stop:
-                    return self._end_check_stopped()
+            # Several files are read at once (see _ocr_workers); the log still
+            # shows them one after another, in folder order.
+            from concurrent.futures import ThreadPoolExecutor
+            self.__dict__.setdefault("_ocr_tapes", {})
+            self.__dict__.setdefault("_ocr_reads", {})
+            workers = self._ocr_workers()
+            if workers > 1 and len(scan_files) > 1:
+                self.log(f"Reading {workers} files at a time")
+            pool = ThreadPoolExecutor(max_workers=workers)
+            try:
+                jobs = []
+                for filename in scan_files:
+                    full_path = os.path.join(self.batch_folder, filename)
+                    job = None
+                    if full_path not in self._processed_files:
+                        job = pool.submit(self._scan_one, mode, full_path)
+                    jobs.append((filename, full_path, job))
 
-                if full_path in self._processed_files:
-                    self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ already processed — skipping")
-                    success_count += 1
-                    continue
+                for idx, (filename, full_path, job) in enumerate(jobs, 1):
+                    if self._check_stop:
+                        return self._end_check_stopped()
+                    if job is None:
+                        self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ already processed — skipping")
+                        success_count += 1
+                        continue
+                    got = job.result()
+                    if got is None or self._check_stop:
+                        return self._end_check_stopped()
 
-                self.log(f"  [{idx}/{len(scan_files)}] {filename}")
+                    self.log(f"  [{idx}/{len(scan_files)}] {filename}")
+                    for line in got["lines"]:
+                        self.log(line)
+                    result, date = got["result"], got["date"]
+                    if date:
+                        (self.dos_cache if mode == "Records" else self.date_collected_cache)[full_path] = date
+                    if got["report_date"]:
+                        self.report_date_cache[full_path] = got["report_date"]
 
-                if mode == "Records":
-                    result = self.extract_mrn_from_pdf(full_path)
-                    # Always extract date of service right after OCR (whether MRN found or not)
-                    dos = self._extract_date_of_service()
-                    if dos:
-                        self.dos_cache[full_path] = dos
-                    found = bool(result)
-                    display = f"MRN: {result}" if result else None
-                else:
-                    result = self._pathology_search_from_pdf(full_path)
-                    # Always extract date collected right after OCR (whether the ID was found or not)
-                    dc = self._extract_date_collected()
-                    if dc:
-                        self.date_collected_cache[full_path] = dc
-                    if getattr(self, "_structured_report_date", None):
-                        self.report_date_cache[full_path] = self._structured_report_date
-                    found = bool(result)
-                    display = f"Search: {result}" if result else None
-
-                self._record_ocr_debug(
-                    full_path, result if found else None,
-                    self.date_collected_cache.get(full_path) or self.dos_cache.get(full_path),
-                )
-                self._note_ocr_read(full_path, result if found else None,
-                                    self.date_collected_cache.get(full_path) or self.dos_cache.get(full_path))
-
-                if found:
-                    self.mrn_cache[full_path] = result
-                    self.log(f"    ✓ {display}")
-                    success_count += 1
-                else:
-                    self.log(f"    ✗ Could not extract — will prompt after scan")
-                    failed_items.append((filename, full_path, self._last_ocr_text_raw))
+                    if result:
+                        self.mrn_cache[full_path] = result
+                        self.log(f"    ✓ {'MRN' if mode == 'Records' else 'Search'}: {result}")
+                        success_count += 1
+                    else:
+                        self.log(f"    ✗ Could not extract — will prompt after scan")
+                        failed_items.append((filename, full_path, got["raw"]))
+            finally:
+                pool.shutdown(wait=True, cancel_futures=True)
 
             # ── Phase 2: report all failures, then prompt one by one ──────
             skipped = []
@@ -192,6 +195,37 @@ class CheckFilesMixin:
             self._ui(lambda: self.check_status_label.config(
                 text="Check failed — see log", foreground="red"))
             self._ui(self._set_checking_state, False)
+
+    @staticmethod
+    def _ocr_workers():
+        """How many scans Check Files reads at once: one per core, keeping one
+        core free for the window and Chrome; at most 3 (a 4th barely helps)."""
+        return max(1, min(3, (os.cpu_count() or 2) - 1))
+
+    def _scan_one(self, mode, full_path):
+        """Read one scan. Runs on a reading thread, beside others. Its log lines
+        are held and handed back, so the log shows each file in one piece.
+        Returns None when Check Files was stopped before this file began."""
+        hold = self._held_log()
+        hold.lines = []
+        try:
+            if self._check_stop:
+                return None
+            if mode == "Records":
+                result = self.extract_mrn_from_pdf(full_path)
+                # Date read right after the OCR, whether the MRN was found or not
+                date = self._extract_date_of_service()
+                report_date = None
+            else:
+                result = self._pathology_search_from_pdf(full_path)
+                date = self._extract_date_collected()
+                report_date = getattr(self, "_structured_report_date", None)
+            self._record_ocr_debug(full_path, result or None, date)
+            self._note_ocr_read(full_path, result or None, date)
+            return {"result": result, "date": date, "report_date": report_date,
+                    "raw": self._last_ocr_text_raw, "lines": hold.lines}
+        finally:
+            hold.lines = None
 
     def _end_check_stopped(self):
         self.log("  — Check Files stopped by user")

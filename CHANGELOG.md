@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Commits show the username, not a real name
+## Check Files reads three scans at a time
 2026-12-15
+
+- **Check Files reads scans more than twice as fast.** It now reads three files at the same time
+  (one per processor core, keeping one free for the window and Chrome). On a real folder of 30
+  pathology reports, reading went from 3 min 45 s to 1 min 40 s, and every name, MRN and date
+  came out exactly the same as before.
+- **The log looks the same as before.** Each file's lines are kept together and shown in folder
+  order, even when a later file finishes first.
+- **Each reading keeps its own results.** The text, dates and IDs found while reading one file
+  can never end up attached to another file. A new test (`test_parallel_check.py`) reads six
+  made-up reports, with the first one slowest, and checks that every result stays with its own
+  file; it fails if this protection is removed.
+- **Stop** still stops after the current file, and files not yet started are not read.
+
+## Commits show the username, not a real name
+2026-12-15 · `6462603`
 
 - **Every commit now shows the GitHub username `deng-kevin` as its author,** instead of a real
   name, ready for a public repository. The email was already GitHub's private no-reply address.

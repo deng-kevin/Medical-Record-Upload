@@ -3,8 +3,48 @@ from .shared import *  # noqa: F401,F403  (imports and constants, as in the sing
 from .reading import *  # noqa: F401,F403  (the OCR text readers)
 
 
+class _PerThread:
+    """A value that belongs to the thread that set it.
+
+    Check Files reads several scans at once. Each reading keeps its in-between
+    results here (the text it saw, the dates and IDs it found), so readings
+    running side by side never overwrite each other. A run reads and uses
+    them on its own single thread, exactly as before."""
+
+    def __init__(self, default=None):
+        self.default = default
+
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    @staticmethod
+    def _store(obj):
+        return obj.__dict__.setdefault("_per_thread_ocr", threading.local())
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        return getattr(self._store(obj), self.name, self.default)
+
+    def __set__(self, obj, value):
+        setattr(self._store(obj), self.name, value)
+
+
 class OcrMixin:
-    
+
+    # One copy per reading thread (see _PerThread)
+    _ocr_pdf_path = _PerThread()
+    _ocr_tape = _PerThread()
+    _last_ocr_text = _PerThread("")
+    _last_ocr_text_raw = _PerThread("")
+    _ocr_column_notes = _PerThread()
+    _structured_dos = _PerThread()
+    _dos_ranked = _PerThread()
+    _structured_chart_id = _PerThread()
+    _structured_collected = _PerThread()
+    _collected_ranked = _PerThread()
+    _structured_report_date = _PerThread()
+
     def extract_mrn_from_pdf(self, pdf_path):
         """Read the MRN that sits next to an MRN label. Returns None rather than a guess."""
         self._structured_dos = None
@@ -77,15 +117,12 @@ class OcrMixin:
         if getattr(self, "_ocr_replay", None) is not None:
             return
         self._ocr_tape = {"pages": [], "ocr": []}
-        if not hasattr(self, "_ocr_tapes"):
-            self._ocr_tapes, self._ocr_reads = {}, {}
-        self._ocr_tapes[pdf_path] = self._ocr_tape
+        # setdefault: several reading threads may get here at the same moment
+        self.__dict__.setdefault("_ocr_tapes", {})[pdf_path] = self._ocr_tape
 
     def _note_ocr_read(self, pdf_path, result, date):
         """What the OCR read for this file, before any correction."""
-        if not hasattr(self, "_ocr_reads"):
-            self._ocr_reads = {}
-        self._ocr_reads[pdf_path] = {"result": result, "date": date}
+        self.__dict__.setdefault("_ocr_reads", {})[pdf_path] = {"result": result, "date": date}
         story = self._story(pdf_path)
         story["read"], story["read_date"] = result, date
         story["current"] = story["current"] or result
@@ -238,7 +275,9 @@ class OcrMixin:
     def _read_pdf_lines(self, pdf_path, max_pages):
         """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback."""
         from PIL import ImageOps, ImageEnhance, ImageFilter
-        pytesseract.pytesseract.tesseract_cmd = self.tesseract_entry.get()
+        # Read on the main thread (Check Files / Start) so reading threads don't touch the window
+        pytesseract.pytesseract.tesseract_cmd = (self.__dict__.get("_tesseract_cmd")
+                                                 or self.tesseract_entry.get())
         images = self._pdf_pages(pdf_path, first_page=1, last_page=max_pages, dpi=300)
         if not images:
             self._last_ocr_text = ""
