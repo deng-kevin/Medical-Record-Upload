@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Every SIS wait looks 5 times as often: about 1.5 s less per patient
+## A sign error is no longer mistaken for "Specimen Results unsigned"
 2026-12-16
+
+- **Fixed (found by the made-up SIS test):** when closing a case brought up an error box with
+  Override, the program read the box's text to see whether it was about unsigned Specimen
+  Results. Those must never be overridden. It started at the Override button and climbed to
+  enclosing parts of the page until the text mentioned "specimen", "mandatory" or "department".
+- If the box itself mentioned none of those (for example "Missing items: nursing notes"), the
+  climb went past the box into the page. Every case panel on the page has a "Specimen Results"
+  button, so the program read "Specimen Results unsigned". It then left the case open instead
+  of closing it with Override, even with every phase time filled.
+- Now the climb stops before it reaches a part of the page that holds a case panel. A real
+  Specimen Results error is still recognized and never overridden; the test checks both.
+
+## Every SIS wait looks 5 times as often: about 1.5 s less per patient
+2026-12-16 · `63cb56c`
 
 - **Faster.** Timing each step on the made-up SIS page showed most waits ending about 0.3 s
   after the page was ready. Selenium's waits (for Done, the patient page, the Yes button, and

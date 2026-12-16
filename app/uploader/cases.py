@@ -196,6 +196,9 @@ class CasesMixin:
                 var node = btn;
                 var best = '';
                 while (node) {
+                    // Past the dialog once a case panel is inside: every panel has a
+                    // "Specimen Results" button, which must not be read as the error.
+                    if (node.querySelector && node.querySelector('case-details, .panel-default')) break;
                     var t = (node.innerText || '').trim();
                     if (/specimen|mandatory|department/i.test(t) && t.length < 900) {
                         best = t;
