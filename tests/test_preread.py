@@ -103,6 +103,40 @@ u = make(); u._run_active = True; u._start_preread(); time.sleep(0.2)
 check("no pre-read while a run is going", not u.reads)
 u = make(); u._find_tesseract = lambda: None; u._start_preread(); time.sleep(0.2)
 check("no Tesseract: no pre-read (Check Files will say so)", not u.reads)
+# ── the mode looks wrong: asked once ──
+def kinds(u, raws):
+    it = iter(raws)
+    def read(md, path):
+        u.reads.append(path)
+        return {"result": None, "date": None, "report_date": None, "raw": next(it, ""), "lines": []}
+    u._read_scan = read
+PATH_TEXT = "Surgical Pathology Report  Specimen: skin  Diagnosis: ..."
+FACE_TEXT = "Patient Information  Insurance: ...  Guarantor: ...  Emergency Contact: ..."
+asked = []
+def run(mode, raws, files=6):
+    for f in os.listdir(folder): os.remove(os.path.join(folder, f))
+    for i in range(files): open(os.path.join(folder, f"scan_{i:02d}.pdf"), "wb").close()
+    u = make(mode=mode); kinds(u, raws); asked.clear()
+    u._ui = lambda f, *a, **k: asked.append(a)
+    u._start_preread(); wait_done(u, len(raws)); time.sleep(0.3)
+    return u
+run("Records", [PATH_TEXT] * 2, files=6)
+check("Records mode, scans are Pathology reports: asked to switch", asked == [("Records", "Pathology", folder)])
+run("Pathology", [FACE_TEXT, "", "MRN 123", FACE_TEXT, "", "MRN 456"])
+check("Pathology mode, scans are a Records folder: asked to switch",
+      len(asked) == 1 and asked[0][1] == "Records")
+run("Pathology", [PATH_TEXT] * 6)
+check("the mode is right: nothing asked", not asked)
+run("Records", [FACE_TEXT, PATH_TEXT], files=6)
+check("mixed signals: nothing asked", not asked)
+run("Records", [PATH_TEXT] * 9, files=27)
+check("many scans read side by side: asked only once", len(asked) == 1)
+u = U.__new__(U)
+u.batch_folder = folder; u.logs = []; u.log = u.logs.append
+u.mode = types.SimpleNamespace(get=lambda: "Pathology", set=lambda v: None)
+check("the question is dropped when the mode was changed meanwhile",
+      u._suggest_mode("Records", "Pathology", folder) is None and not u.logs)
+
 import subprocess
 t = time.time()
 subprocess.run([sys.executable, "-I", os.path.abspath(__file__), SCRIPT],

@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## If the upload history can't be saved, you are told
+## The program notices when the mode doesn't match the scans
 2026-12-16
+
+- **New:** if the folder holds Pathology reports but the mode is Records (or the other way
+  round), Check Files used to fail on every scan, and then ask you about each one. Now the
+  background reading looks at the first scans it reads. When they plainly are the other kind,
+  the program asks once: "The scans in this folder look like Pathology reports, but the mode is
+  Records. Switch to Pathology?" Yes switches, and the reading starts again in the right mode.
+- How it tells them apart, measured on this computer's scans: "specimen" and "pathology" were in
+  all 48 saved Pathology reports and in no facesheet. Two of insurance / guarantor / emergency
+  contact were in every facesheet and in no Pathology report. It never switches by itself, asks
+  at most once per folder and mode, and asks nothing when the signs are mixed.
+- On the real Records folder: Records mode asked nothing (decided after 8 s), and Pathology mode
+  suggested Records after 17 s.
+- New checks in `test_preread.py`.
+
+## If the upload history can't be saved, you are told
+2026-12-16 · `0030d5f`
 
 - The upload history (which files are already uploaded) is saved after every upload. If saving
   failed (a full disk, for example), only a log line said so. The session still remembered the

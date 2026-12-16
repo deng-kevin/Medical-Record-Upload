@@ -312,6 +312,7 @@ class CheckFilesMixin:
             return
         cache = self.__dict__.setdefault("_preread", {})
         busy = self.__dict__.setdefault("_preread_busy", {})
+        votes = []      # what each scan read looks like, for _judge_mode
 
         def work(path):
             if self._preread_gen != gen:
@@ -322,6 +323,8 @@ class CheckFilesMixin:
                 if self._preread_gen != gen:
                     return 0
                 got = self._read_scan(mode, path)
+                votes.append(self._looks_like(got.get("raw")))
+                self._judge_mode(mode, folder, votes)
                 got["keep"] = {"story": self.__dict__.get("_ocr_stories", {}).get(path),
                                "tape": self.__dict__.get("_ocr_tapes", {}).get(path),
                                "read": self.__dict__.get("_ocr_reads", {}).get(path)}
@@ -341,6 +344,8 @@ class CheckFilesMixin:
                 read = sum(pool.map(work, todo))
             if read and self._preread_gen == gen:
                 self.log(f"{read} scan(s) read in the background. Check Files will use them.")
+            if self._preread_gen == gen:
+                self._judge_mode(mode, folder, votes, final=True)
         threading.Thread(target=run, daemon=True).start()
 
     def _schedule_preread(self, delay=1500):
@@ -357,6 +362,49 @@ class CheckFilesMixin:
             self._preread_after = None
             self._start_preread()
         self._preread_after = self.root.after(delay, go)
+
+    @staticmethod
+    def _looks_like(raw):
+        """'Pathology' or 'Records' (a facesheet) from a scan's OCR text, or None.
+        Measured: 'specimen' and 'pathology' were in all 48 saved Pathology
+        reports and in no facesheet; insurance / guarantor / emergency contact
+        in every facesheet and in no Pathology report."""
+        text = (raw or "").lower()
+        if "specimen" in text and "pathology" in text:
+            return "Pathology"
+        if sum(w in text for w in ("insurance", "guarantor", "emergency contact")) >= 2:
+            return "Records"
+        return None
+
+    def _judge_mode(self, mode, folder, votes, final=False):
+        """After the background reading of a few scans: when they plainly are the
+        other kind, ask once per folder whether to switch mode (reading
+        threads call this side by side: the lock makes it one question)."""
+        with self.__dict__.setdefault("_mode_lock", threading.Lock()):
+            if self.__dict__.get("_mode_judged") == (folder, mode):
+                return
+            seen = [v for v in votes if v]
+            if len(votes) < (2 if final else 6) and not (final and seen):
+                return
+            other = "Pathology" if mode == "Records" else "Records"
+            if seen and seen.count(other) >= 2 and mode not in seen:
+                self._mode_judged = (folder, mode)
+                self._ui(self._suggest_mode, mode, other, folder)
+            elif len(votes) >= 6 or final:
+                self._mode_judged = (folder, mode)
+
+    def _suggest_mode(self, mode, other, folder):
+        """Main thread. Ask; switching mode starts the reading again for it."""
+        if self.batch_folder != folder or self.mode.get() != mode:
+            return              # already changed meanwhile
+        what = "Pathology reports" if other == "Pathology" else "Records scans (facesheets)"
+        self.log(f"⚠ These scans look like {what}, but the mode is {mode}.")
+        if messagebox.askyesno(
+                "Check the mode",
+                f"The scans in this folder look like {what}, but the mode is {mode}.\n\n"
+                f"Switch to {other}?", icon="warning"):
+            self.mode.set(other)
+            self.log(f"Mode switched to {other}.")
 
     def _stop_preread(self):
         """Check Files or a run begins: the pre-read takes no new files (a file

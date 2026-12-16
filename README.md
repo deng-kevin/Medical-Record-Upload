@@ -60,7 +60,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    `app/data/logs/startup_error.txt`.
 2. **In Chrome:** sign in to SIS if asked, and switch to Nursing.
 3. **In the program:**
-   - Choose **Records** or **Pathology**.
+   - Choose **Records** or **Pathology**. If the scans plainly are the other kind (a few seconds
+     after the folder opens), the program asks whether to switch.
    - Click **Browse** and pick the folder of scans. The program reopens the last folder by
      itself. Once that folder is all uploaded, it opens the newest folder beside it that still
      has scans to upload (each day's scans arrive as a new folder), and the log says so. Check
