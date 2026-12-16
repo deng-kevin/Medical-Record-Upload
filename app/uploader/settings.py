@@ -206,6 +206,8 @@ class SettingsMixin:
                 self.mode.set(s["mode"])
             if self.mode.get() == "Records" and "auto_close_case" in s:
                 self.auto_close_case.set(bool(s["auto_close_case"]))
+            if isinstance(s.get("sis_check"), bool):
+                self.sis_check.set(s["sis_check"])
             if isinstance(s.get("pause_between"), int):
                 pause = s["pause_between"]
                 # The old default was 1 s; the script now waits for SIS itself.
@@ -224,6 +226,68 @@ class SettingsMixin:
         # can't be found (so the wrong path is visible right away).
         if s.get("show_settings") or not os.path.isfile(self.tesseract_entry.get()):
             self._toggle_settings(show=True)
+
+    def _sis_check_enabled(self):
+        """The Settings box 'SIS check' (on when there is no box, as before it existed)."""
+        var = self.__dict__.get("sis_check")
+        try:
+            return True if var is None else bool(var.get())
+        except Exception:
+            return True
+
+    # ── Cases a run couldn't close ─────────────────────────────────────
+    def _unclosed_path(self):
+        return os.path.join(self._data_dir, "unclosed_cases.json")
+
+    def _load_unclosed(self):
+        """[{mrn, date, file, reason, when}] — [] when there is none or it can't be read."""
+        try:
+            with open(self._unclosed_path(), encoding="utf-8") as f:
+                data = json.load(f)
+            return [e for e in data if isinstance(e, dict) and e.get("mrn") and e.get("date")]
+        except Exception:
+            return []
+
+    def _save_unclosed(self, items):
+        try:
+            tmp = self._unclosed_path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(items, f, indent=1)
+            os.replace(tmp, self._unclosed_path())
+        except Exception as e:
+            self.log(f"⚠ Could not save the list of unclosed cases: {e}")
+        self._ui(self._refresh_close_cases_btn)
+
+    def _note_unclosed(self, mrn, date, file_path, reason):
+        """A run left this case open: keep it for Close Unclosed Cases (one entry per
+        MRN + case date; a newer reason replaces the old one)."""
+        with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
+            items = [e for e in self._load_unclosed()
+                     if (e["mrn"], e["date"]) != (mrn, date)]
+            items.append({"mrn": mrn, "date": date, "file": os.path.basename(file_path or ""),
+                          "reason": reason, "when": time.strftime("%Y-%m-%d %H:%M")})
+            self._save_unclosed(items)
+
+    def _forget_unclosed(self, mrn, date):
+        """The case is closed now (by a run or by Close Unclosed Cases)."""
+        with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
+            items = self._load_unclosed()
+            keep = [e for e in items if (e["mrn"], e["date"]) != (mrn, date)]
+            if len(keep) != len(items):
+                self._save_unclosed(keep)
+
+    def _refresh_close_cases_btn(self):
+        """Main thread: 'Close Unclosed Cases (N)', usable when N > 0 and nothing runs."""
+        btn = self.__dict__.get("close_cases_btn")
+        if btn is None:
+            return
+        n = len(self._load_unclosed())
+        busy = bool(self.__dict__.get("_run_active") or self.__dict__.get("_checking"))
+        try:
+            btn.config(text=f"Close Unclosed Cases ({n})" if n else "Close Unclosed Cases")
+            btn.state(["disabled"] if busy or not n else ["!disabled"])
+        except Exception:
+            pass
 
     def _pause_secs(self):
         """Pause between patients, in seconds (0 to 30). The box takes typed text:
@@ -252,6 +316,7 @@ class SettingsMixin:
                 "mode":            self.mode.get(),
                 "auto_close_case": bool(self.auto_close_case.get()),
                 "pause_between":   pause,
+                "sis_check":       self._sis_check_enabled(),
                 "batch_folder":    self.batch_folder or self._settings.get("batch_folder", ""),
                 "url":             self.url_entry.get().strip(),
                 "tesseract_path":  self.tesseract_entry.get().strip(),

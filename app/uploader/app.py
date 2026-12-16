@@ -69,6 +69,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.mode.trace_add("write", lambda *_: (self._update_files_label(), self._update_mode_ui()))
         self.test_mode = tk.BooleanVar(value=False)
         self.auto_close_case = tk.BooleanVar(value=False)
+        self.sis_check = tk.BooleanVar(value=True)   # look patients up in SIS during Check Files
         self.pause_between = tk.IntVar(value=0)
         self.est_secs_per_patient = tk.IntVar(value=30)
 
@@ -146,6 +147,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.setup_gui()
         self.root.report_callback_exception = self._on_callback_error
         self._boxes_get_attention()
+        self._refresh_close_cases_btn()
         self.root.after(100, self._pump_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         if self._processed_load_error:
@@ -332,6 +334,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
                 radio.state(["disabled"] if busy else ["!disabled"])
             except Exception:
                 pass
+        self._refresh_close_cases_btn()
 
     def _keep_awake(self):
         """While a run or Check Files is going, Windows doesn't go to sleep (a long

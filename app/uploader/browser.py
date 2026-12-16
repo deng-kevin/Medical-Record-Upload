@@ -369,6 +369,7 @@ class BrowserMixin:
             search_box.send_keys(query)
             rows = self._wait_search_rows(20)
             self.log(f"    Step 2: Search '{query}' showed {len(rows)} row(s)")
+            self._log_results([self._row_text(r) for r in rows])
             hits = self._rows_matching_patient(rows, last, first, dob)
             if not hits and rows and len(rows) < 30:
                 # The list can still be redrawing after typing (a short list from a
@@ -426,6 +427,14 @@ class BrowserMixin:
                 hits.append((row, ratio))
         return hits
 
+    def _log_results(self, texts, most=8):
+        """One 'Result:' line per row the search returned (at most `most`)."""
+        self.log(f"    Search returned {len(texts)} row(s)")
+        for text in texts[:most]:
+            self.log(f"    Result: {text}")
+        if len(texts) > most:
+            self.log(f"    … and {len(texts) - most} more")
+
     @staticmethod
     def _row_fits(row_text, must_contain):
         """Loose check for a lone row of a name + DOB search (Pathology): it shows
@@ -463,10 +472,7 @@ class BrowserMixin:
                 texts.append(re.sub(r"\s+", " ", result.text or "").strip())
             except StaleElementReferenceException:
                 texts.append("")
-        self.log(
-            f"    Search returned {len(visible)} row(s): "
-            + " | ".join(text[:60] for text in texts[:5])
-        )
+        self._log_results(texts)
         if len(visible) == 1:
             if not self._row_fits(texts[0], must_contain):
                 # Maybe the list from the last patient, still being redrawn: one more look.

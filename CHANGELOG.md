@@ -4,8 +4,39 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Clear History waits until a run or Check Files has finished
+## Close Unclosed Cases, an SIS check setting, Result lines, Clear History beside Open Browser
 2026-12-16
+
+- **New: Close Unclosed Cases (N)**, beside Auto-close (Records). Some cases stay open after a
+  run: closing failed with an error, or the program found no Signed Op Note attachment although
+  the op note is in SIS's physician section.
+  - Each run now keeps those cases in `app/data/unclosed_cases.json` (git-ignored). That means
+    a close that failed with an error, or a profile whose only missing file is the Signed Op
+    Note.
+  - Left out: cases with other files missing (closing wouldn't fix that), and cases with
+    unsigned Specimen Results (SIS would refuse again).
+  - The button opens a checklist with every case ticked. Untick a case that should stay open
+    (the program can't see the physician section), then **Close ticked cases**.
+  - Each case is opened by MRN, its chart checked against that MRN, and closed with the same
+    rules as a run: Override only when all phase times are filled.
+  - Closed cases leave the list, and so does a case a later run closes. Stop works as in a run,
+    and a summary says how many closed.
+- **New: SIS check setting.** A Settings checkbox, on by default and remembered, turns off the
+  SIS lookup in Check Files. The log then says it was skipped, and the run finds each patient as
+  it goes.
+- **New: `Result:` lines.** After each patient search, the log shows one `Result:` line per row
+  SIS returned (up to 8, then how many more), instead of one line with all rows cut short. The
+  last-name search shows them too.
+- **Moved: Clear History…** is now in the main window beside Open Browser (it was in Settings).
+  It still asks first, and waits until a run or Check Files has finished.
+- Checked in the real window: screenshots of the new button, the checklist and the Settings
+  window. The checklist was tested with a real window (an unticked case is left out). New test
+  `test_unclosed_cases.py`. `test_gui.py` was updated for the moved button.
+- Settings saved by an older test setup without the new box now still save (the SIS check counts
+  as on).
+
+## Clear History waits until a run or Check Files has finished
+2026-12-16 · `fce556b`
 
 - Clear History (in Settings) could be used during a run, while the run was saving each upload
   to that history. Now it says to wait until the run or Check Files has finished.

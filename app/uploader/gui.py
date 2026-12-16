@@ -55,6 +55,12 @@ class GuiMixin:
                    command=self._test_mrn_dialog).pack(side=tk.LEFT, padx=(10, 0))
         self.test_mode.trace_add("write", lambda *_: self._refresh_settings_button())
 
+        # SIS check: Check Files looks every patient up in SIS (nothing uploaded).
+        ttk.Checkbutton(config_frame,
+                        text="SIS check: look patients up in SIS during Check Files",
+                        variable=self.sis_check).grid(row=4, column=0, columnspan=3,
+                                                      sticky=tk.W, pady=(5, 0))
+
         # Pause between patients (0 by default; only for watching a run slowly)
         pause_frame = ttk.Frame(config_frame)
         pause_frame.grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(5, 0))
@@ -64,11 +70,10 @@ class GuiMixin:
         ttk.Label(pause_frame, text="(0 = no pause, useful for watching)").pack(side=tk.LEFT)
 
         # Rarely used, and Clear History can't be undone: kept away from Start
-        tools = ttk.LabelFrame(win, text="History and help", padding="10")
+        tools = ttk.LabelFrame(win, text="Help", padding="10")
         tools.pack(fill=tk.X, padx=12, pady=6)
-        ttk.Button(tools, text="Clear History…", command=self._confirm_clear_history).pack(side=tk.LEFT)
         ttk.Button(tools, text="Troubleshooting Guide",
-                   command=self.show_troubleshooting).pack(side=tk.LEFT, padx=(8, 0))
+                   command=self.show_troubleshooting).pack(side=tk.LEFT)
         ttk.Label(win, text="Changes are saved when you start a run or close the program.",
                   foreground="#666666").pack(anchor=tk.W, padx=14)
         ttk.Button(win, text="Close", command=lambda: self._toggle_settings(show=False)).pack(
@@ -97,6 +102,10 @@ class GuiMixin:
                         text="Auto-close case after upload (checks required files first)",
                         variable=self.auto_close_case)
         self.auto_close_chk.pack(side=tk.LEFT)
+        # Cases a run couldn't close (a close error, or no op note attachment).
+        self.close_cases_btn = ttk.Button(auto_close_frame, text="Close Unclosed Cases",
+                                          command=self._close_unclosed_cases)
+        self.close_cases_btn.pack(side=tk.LEFT, padx=(12, 0))
 
 
         # Batch folder selection
@@ -128,6 +137,8 @@ class GuiMixin:
         self.stop_btn.pack(side=tk.LEFT, padx=(8, 0))
         ttk.Button(button_frame, text="Copy OCR Debug", command=self._copy_ocr_debug).pack(side=tk.RIGHT)
         ttk.Button(button_frame, text="Open Browser", command=self.open_browser).pack(side=tk.RIGHT, padx=(0, 6))
+        ttk.Button(button_frame, text="Clear History…",
+                   command=self._confirm_clear_history).pack(side=tk.RIGHT, padx=(0, 6))
         self._paint_run_buttons()
 
         # Progress section
@@ -533,18 +544,18 @@ class GuiMixin:
         """Clear History, after saying what it does. It can't be undone."""
         if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
             messagebox.showinfo("Clear History", "Wait until the run or Check Files has finished: "
-                                "it is saving to this history.", parent=self._settings_win)
+                                "it is saving to this history.", parent=self.root)
             return
         n = len(getattr(self, "_processed_files", ()) or ())
         if not n:
-            messagebox.showinfo("Clear History", "The history is already empty.", parent=self._settings_win)
+            messagebox.showinfo("Clear History", "The history is already empty.", parent=self.root)
             return
         if messagebox.askyesno(
                 "Clear History",
                 f"Forget the {n} file(s) already uploaded?\n\n"
                 "The next run would try to upload them again (files already attached in SIS "
                 "are still skipped by the duplicate check).\n\nThis can't be undone.",
-                icon="warning", default="no", parent=self._settings_win):
+                icon="warning", default="no", parent=self.root):
             self.clear_processed_history()
 
     def _show_run_results(self, mode, time_str, counts, rows, stopped, note="",
@@ -688,9 +699,12 @@ class GuiMixin:
             self._schedule_preread()          # read this folder again for the new mode
         if self.mode.get() == "Pathology":
             self.auto_close_chk.pack_forget()
+            self.close_cases_btn.pack_forget()
             self.auto_close_case.set(False)
         else:
+            self.close_cases_btn.pack_forget()      # so it comes back after the checkbox
             self.auto_close_chk.pack(side=tk.LEFT)
+            self.close_cases_btn.pack(side=tk.LEFT, padx=(12, 0))
 
     def _update_files_label(self):
         """Refresh the 'Files found' label based on the current folder and mode."""

@@ -113,14 +113,21 @@ app.test_mode.set(False); app._toggle_settings(); pump(root, 0.1)
 check("Test Mode off again: warning gone", app.test_mode_label.cget("text") == ""
       and app.settings_toggle_btn.cget("text") == "⚙ Settings")
 
-# #6 Clear History and the guide live in Settings; Clear History asks first
-for label in ("Clear History…", "Troubleshooting Guide"):
-    found = [w for w in _widgets(root) if _text(w) == label]
-    check(f"#6 '{label}' is only in the Settings window", len(found) == 1 and str(found[0]).startswith(str(app._settings_win)))
+# #6 The guide lives in Settings; Clear History is beside Open Browser (asks first)
+found = [w for w in _widgets(root) if _text(w) == "Troubleshooting Guide"]
+check("#6 'Troubleshooting Guide' is only in the Settings window",
+      len(found) == 1 and str(found[0]).startswith(str(app._settings_win)))
+found = [w for w in _widgets(root) if _text(w) == "Clear History…"]
+browser = [w for w in _widgets(root) if _text(w) == "Open Browser"]
+check("#6 'Clear History…' is in the main window, beside Open Browser (and only there)",
+      len(found) == 1 and not str(found[0]).startswith(str(app._settings_win))
+      and browser and found[0].master is browser[0].master)
+found = [w for w in _widgets(root) if _text(w).startswith("Close Unclosed Cases")]
+check("Close Unclosed Cases button in the main window", len(found) == 1)
 main_btns = [_text(w) for w in _widgets(root) if w.winfo_class() in ("Button", "TButton")
              and not str(w).startswith(str(app._settings_win))]
 check("#7 main window buttons: Start first, then Stop, the rest small",
-      main_btns[:0] == [] and "▶  Start Processing" in main_btns and "Clear History" not in " ".join(main_btns))
+      main_btns[:0] == [] and "▶  Start Processing" in main_btns and "Stop" in main_btns)
 check("#7 Start is a big green button, Stop grey while nothing runs",
       app.start_btn.cget("background") == "#1a7f37" and app.stop_btn.cget("background") == "#d6d6d6"
       and "bold" in str(app.start_btn.cget("font")))

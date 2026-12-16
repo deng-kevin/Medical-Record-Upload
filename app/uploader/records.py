@@ -185,8 +185,12 @@ class RecordsMixin:
 
                 if is_complete:
                     self.log(f"    ✓ All required file types present — attempting to close case")
-                    if not self.sign_department(wait, mrn, target_date=target_date):
+                    if self.sign_department(wait, mrn, target_date=target_date):
+                        self._forget_unclosed(mrn, target_date)
+                    else:
                         reason = getattr(self, "_last_sign_incomplete", None)
+                        if not reason:
+                            self._note_unclosed(mrn, target_date, demo_file, "could not close (error)")
                         if reason:
                             self._incomplete_profiles.append(
                                 (mrn, os.path.basename(demo_file), {reason})
@@ -203,6 +207,10 @@ class RecordsMixin:
                         f"Missing: {', '.join(sorted(missing))}"
                     )
                     self._incomplete_profiles.append((mrn, os.path.basename(demo_file), missing))
+                    if set(missing) == {"Signed Op Note"}:
+                        # The op note may be in SIS's physician section, not an attachment:
+                        # Close Unclosed Cases can close it once that is checked.
+                        self._note_unclosed(mrn, target_date, demo_file, "no op note attachment")
 
             return True
 

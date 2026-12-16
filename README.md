@@ -100,6 +100,14 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 - **Mode:** Records or Pathology.
 - **Auto-close case after upload** (Records): signs the case once all required files are attached
   (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note).
+- **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
+  closing failed with an error, or because the only missing file was the Signed Op Note (it may
+  be in SIS's physician section instead). It opens a checklist, all ticked. Untick any case that
+  should stay open, then **Close ticked cases**. Each case is opened by MRN and closed with the
+  same rules as a run: Override only when all phase times are filled, and a case with unsigned
+  Specimen Results stays open. Closed cases leave the list, and so does a case a later run
+  closes. The list is kept in `app/data/unclosed_cases.json`, so it survives a restart. Stop
+  works as in a run.
 
 ### Settings (⚙ Settings)
 
@@ -116,9 +124,9 @@ space from the log. Close it with **Close**, the X, or Escape:
 - **Input Test:** opens the manual-entry box with a sample, to try it out.
 - **Pause between patients:** 0 by default. Raise it only to watch the run more slowly. It is
   remembered between sessions.
-- **Clear History…:** forgets which files were already uploaded, so they would be uploaded again.
-  It asks first and says how many files it would forget. The duplicate guard still skips files
-  that are already attached to the case.
+- **SIS check:** on by default. Check Files looks every patient up in SIS (nothing is uploaded),
+  so a wrong name or MRN is asked about before the run. Untick it to skip that step; the run
+  still finds each patient as it goes. It is remembered between sessions.
 - **Troubleshooting Guide:** in construction. The program now catches most problems itself
   (Check Files, the SIS check, retries, the results window).
 
@@ -128,6 +136,10 @@ space from the log. Close it with **Close**, the X, or Escape:
   grey while a run or Check Files is going.
 - **Stop** (red while it can be used): stops after the current patient. Also stops a Check Files
   scan.
+- **Clear History…** (beside Open Browser): forgets which files were already uploaded, so they
+  would be uploaded again. It asks first and says how many files it would forget. The duplicate
+  guard still skips files that are already attached to the case. It waits until a run or Check
+  Files has finished.
 - **Open Browser:** reopens the program's Chrome window (if it is already open, it says so instead
   of starting a second one). Start Processing also reopens Chrome by itself when its window was
   closed. If a Chrome window from an earlier session still has the program's profile when the
@@ -151,6 +163,8 @@ space from the log. Close it with **Close**, the X, or Escape:
   - a middle initial printed against the first name;
   - SIS pop-up announcements (WalkMe) that cover the page.
 - **It does not guess between patients.** Two possible matches always means a question for you.
+- **The log shows what SIS found:** after each patient search, one `Result:` line per row SIS
+  returned (up to 8).
 
 ### Leaving it to run
 

@@ -1,0 +1,180 @@
+"""Close Unclosed Cases, the SIS check setting and the 'Result:' log lines.
+Made-up MRNs, dates and file names only."""
+import os, sys, json, types, tempfile, threading, importlib.util
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+sys.excepthook = sys.__excepthook__
+U = m.MedicalRecordsUploader
+
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+def set_everywhere(name, value):
+    for mm in [m] + [v for k, v in sorted(sys.modules.items()) if k.startswith("uploader.")]:
+        if hasattr(mm, name):
+            setattr(mm, name, value)
+
+class El:
+    text = ""
+    def click(self): pass
+    def send_keys(self, *a): pass
+    def is_displayed(self): return True
+    def get_attribute(self, n): return "panel-collapse collapse in"
+    def find_element(self, *a): return El()
+    def find_elements(self, *a): return []
+class Driver:
+    def find_element(self, *a): return El()
+    def find_elements(self, by, sel): return [] if "ancestor::tr" in sel else [El()]
+    def execute_script(self, *a): return None
+class Var:
+    def __init__(s, v): s.v = v
+    def get(s): return s.v
+
+data = tempfile.mkdtemp(prefix="unclosed_")
+def make():
+    u = U.__new__(U)
+    u._data_dir = data
+    u.logs = []; u.log = u.logs.append
+    u._ui = lambda f, *a, **k: None
+    return u
+m.time.sleep = lambda s: None
+set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda c: El()))
+
+def records_patient(missing=frozenset(), signed=True, sign_reason=None, mrn="70001", dos="11/18/2099"):
+    """One Records patient with auto-close on: what the run leaves in the list."""
+    u = make()
+    u.driver = Driver()
+    u._uploaded_parts, u._path_uploaded = {}, {}
+    u._close_case_failures, u._incomplete_profiles = [], []
+    u.auto_close_case = Var(True)
+    for name in ("_dismiss_blockers", "_dismiss_attachment_modal"):
+        setattr(u, name, lambda *a, **k: None)
+    u._find_search_box = lambda w: El()
+    u._click_search_result = lambda w, s: True
+    u._chart_conflicts_with_mrn = lambda mrn: False
+    u._find_panel_by_date = lambda d, closest_fallback=False: El()
+    u._note_failure = lambda step: None
+    u.upload_single_attachment = lambda path, t, w: None
+    req = U.REQUIRED_ATTACHMENT_TYPES
+    u.check_profile_complete = lambda w: (not missing, set(req) - set(missing), set(missing))
+    def sign(w, mrn, target_date=None):
+        u._last_sign_incomplete = sign_reason
+        return signed
+    u.sign_department = sign
+    u.upload_patient_files(mrn, r"C:\scan\20991118_001.pdf", r"C:\scan\20991118_002.pdf",
+                           r"C:\scan\20991118_003.pdf", date_of_service=dos)
+    return make()._load_unclosed()
+
+path = os.path.join(data, "unclosed_cases.json")
+items = records_patient(missing={"Signed Op Note"})
+check("no op note attachment (only that missing): kept for Close Unclosed Cases",
+      [(e["mrn"], e["date"], e["reason"]) for e in items] == [("70001", "11/18/2099", "no op note attachment")])
+items = records_patient(missing={"Signed Op Note", "Medical Record"}, mrn="70002")
+check("other files missing too: not kept (uploads are missing, closing won't help)",
+      [e["mrn"] for e in items] == ["70001"])
+items = records_patient(signed=False, mrn="70003")
+check("closing failed with an error: kept", ("70003", "could not close (error)") in [(e["mrn"], e["reason"]) for e in items])
+items = records_patient(signed=False, sign_reason="Specimen Results", mrn="70004")
+check("Specimen Results unsigned: not kept (closing again gives the same answer)",
+      "70004" not in [e["mrn"] for e in items])
+items = records_patient(signed=False, mrn="70003")
+check("the same case again: one entry, not two", [e["mrn"] for e in items].count("70003") == 1)
+items = records_patient(signed=True, mrn="70003")
+check("a later run closes it: it leaves the list", "70003" not in [e["mrn"] for e in items])
+check("the list is saved in app/data (survives a restart)", os.path.isfile(path))
+
+# The button
+u = make()
+class Btn:
+    def __init__(s): s.text, s.flags = "", set()
+    def config(s, **k): s.text = k.get("text", s.text)
+    def state(s, spec):
+        for f in spec:
+            s.flags.discard("disabled") if f.startswith("!") else s.flags.add(f)
+u.close_cases_btn = Btn()
+u._refresh_close_cases_btn()
+check("button shows how many: 'Close Unclosed Cases (1)', usable",
+      u.close_cases_btn.text == "Close Unclosed Cases (1)" and "disabled" not in u.close_cases_btn.flags)
+u._run_active = True; u._refresh_close_cases_btn()
+check("locked while a run is going", "disabled" in u.close_cases_btn.flags)
+
+# Closing the picked cases
+make()._note_unclosed("70005", "11/19/2099", r"C:\scan\x.pdf", "could not close (error)")
+u = make()
+u.processing = True
+boxes = []
+u._ui = lambda f, *a, **k: boxes.append(a)
+u._log_banner = lambda text: u.logs.append(text)
+u._stop_if_browser_gone = lambda: False
+u._set_processing_state = lambda active: None
+u._close_one_case = lambda mrn, date: mrn == "70001"
+u._close_cases_worker(u._load_unclosed())
+left = [e["mrn"] for e in make()._load_unclosed()]
+check("closed case leaves the list, the one that failed stays", left == ["70005"])
+check("summary says what happened", any("Closed 1 of 2" in str(b) for b in boxes) and u.processing is False)
+u = make(); u.processing = True
+u._ui = lambda f, *a, **k: None
+u._log_banner = lambda text: None
+u._stop_if_browser_gone = lambda: False
+u._set_processing_state = lambda active: None
+tried = []
+def one(mrn, date):
+    tried.append(mrn); u.processing = False      # Stop clicked during the first case
+    return False
+u._close_one_case = one
+u._close_cases_worker([{"mrn": "1", "date": "d"}, {"mrn": "2", "date": "d"}])
+check("Stop: no further cases tried", tried == ["1"])
+
+# SIS check setting
+u = make()
+u._check_folder = data; u._processed_files = set()
+open(os.path.join(data, "a.pdf"), "wb").close()
+u.mrn_cache = {os.path.join(data, "a.pdf"): "70001"}
+u._sis_check_on = False
+u._sis_ready = lambda: (_ for _ in ()).throw(AssertionError("SIS should not be used"))
+note = u._check_patients_in_sis("Records", ["a.pdf"], [])
+check("SIS check off in Settings: patients not looked up, and the log says why",
+      "SIS check is off" in note)
+
+# 'Result:' lines
+u = make()
+u._log_results(["DOE, JANE 01/01/2099", "DOE, JOHN 02/02/2099"])
+check("each search row logged as 'Result: …'",
+      u.logs == ["    Search returned 2 row(s)", "    Result: DOE, JANE 01/01/2099",
+                 "    Result: DOE, JOHN 02/02/2099"])
+u = make(); u._log_results([f"ROW {i}" for i in range(12)])
+check("a long list: 8 rows, then how many more", u.logs[-1] == "    … and 4 more" and len(u.logs) == 10)
+
+# The checklist, with a real window: untick the middle case, then "Close ticked cases".
+import tkinter as tk
+root = tk.Tk(); root.withdraw()
+u = make(); u.root = root
+cases = [{"mrn": m_, "date": "11/18/2099", "file": f"{m_}.pdf", "reason": "no op note attachment"}
+         for m_ in ("71001", "71002", "71003")]
+def drive():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, drive)
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    boxes_ = [w for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton"]
+    boxes_[1].invoke()
+    [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == "Close ticked cases"][0].invoke()
+root.after(200, drive)
+picked = u._pick_unclosed(cases)
+check("checklist: an unticked case is left out, the ticked ones are closed",
+      [e["mrn"] for e in picked] == ["71001", "71003"])
+def cancel():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, cancel)
+    dlg[0].destroy()
+root.after(200, cancel)
+check("checklist closed or cancelled: nothing is closed", u._pick_unclosed(cases) == [])
+root.destroy()
+print("\nALL PASS" if ok else "\nSOME FAILED")

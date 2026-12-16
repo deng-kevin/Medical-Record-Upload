@@ -37,6 +37,7 @@ class CheckFilesMixin:
         self._check_stop = False
         self._ocr_stories = {}
         self._tesseract_cmd = self.tesseract_entry.get()
+        self._sis_check_on = self._sis_check_enabled()   # read here, on the window's thread
         self._set_checking_state(True)
         self.check_status_label.config(text="Scanning…", foreground="blue")
 
@@ -560,6 +561,9 @@ class CheckFilesMixin:
                 if fp in self.mrn_cache and fp not in self._processed_files]
         if not todo:
             return ""
+        if not self.__dict__.get("_sis_check_on", True):
+            return ("Note: the SIS check is off (Settings), so patients were not looked up "
+                    "in SIS. The run will check them as it goes.")
         if not self._sis_ready():
             return ("Note: SIS was not open (or not signed in), so patients were not "
                     "looked up in SIS. The run will check them as it goes.")

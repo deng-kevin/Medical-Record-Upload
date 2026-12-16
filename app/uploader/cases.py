@@ -510,6 +510,142 @@ class CasesMixin:
             self.log(f"    ✗ Close case error for MRN {mrn}: {e}")
             return False
 
+    # ── Close Unclosed Cases ─────────────────────────────────────────────
+    def _close_unclosed_cases(self):
+        """Main thread (the button): pick from the cases runs couldn't close, then
+        close the picked ones in the background, as a run (Stop works)."""
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            return
+        items = self._load_unclosed()
+        if not items:
+            messagebox.showinfo("Close Unclosed Cases", "There are no unclosed cases.")
+            return
+        if not self._browser_alive():
+            self._browser_closed_at_start()
+            return
+        chosen = self._pick_unclosed(items)
+        if not chosen:
+            return
+        self.processing = True
+        self._stop_reason = ""
+        self._set_processing_state(True)
+        threading.Thread(target=self._close_cases_worker, args=(chosen,), daemon=True).start()
+
+    def _pick_unclosed(self, items):
+        """Checklist of unclosed cases, all ticked. Returns the ticked ones ([] = Cancel)."""
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Close Unclosed Cases")
+        dlg.transient(self.root)
+        dlg.grab_set()
+        ttk.Label(dlg, justify=tk.LEFT, wraplength=560, text=(
+            "These cases were left open by a run. Untick any case that should stay open, "
+            "for example one with no op note in SIS's physician section either.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
+        frame = ttk.Frame(dlg)
+        frame.pack(fill=tk.BOTH, expand=True, padx=12)
+        # One checkbox per case, in a scrolling area (a long list stays usable).
+        area = tk.Text(frame, width=88, height=min(14, len(items)) + 1, wrap=tk.NONE,
+                       borderwidth=1, relief=tk.SOLID, background=dlg.cget("background"),
+                       cursor="arrow")
+        bar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=area.yview)
+        area.config(yscrollcommand=bar.set)
+        area.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        bar.pack(side=tk.LEFT, fill=tk.Y)
+        ticks = []
+        count = ttk.Label(dlg)
+        def show_count():
+            count.config(text=f"{sum(v.get() for v in ticks)} of {len(items)} ticked")
+        for e in items:
+            var = tk.BooleanVar(value=True)
+            ticks.append(var)
+            area.window_create(tk.END, window=ttk.Checkbutton(
+                area, variable=var, command=show_count,
+                text=f"MRN {e['mrn']}  ·  case {e['date']}  ·  {e.get('file', '')}  ·  "
+                     f"{e.get('reason', '')}"))
+            area.insert(tk.END, "\n")
+        area.config(state=tk.DISABLED)
+        count.pack(anchor=tk.W, padx=12, pady=(6, 0))
+        show_count()
+        picked = []
+        def go():
+            picked.extend(e for e, v in zip(items, ticks) if v.get())
+            dlg.destroy()
+        def tick(on):
+            for v in ticks:
+                v.set(on)
+            show_count()
+        row = ttk.Frame(dlg)
+        row.pack(fill=tk.X, padx=12, pady=12)
+        ttk.Button(row, text="Tick all", command=lambda: tick(True)).pack(side=tk.LEFT)
+        ttk.Button(row, text="Untick all", command=lambda: tick(False)).pack(side=tk.LEFT, padx=6)
+        ttk.Button(row, text="Cancel", command=dlg.destroy).pack(side=tk.RIGHT)
+        ttk.Button(row, text="Close ticked cases", command=go).pack(side=tk.RIGHT, padx=6)
+        dlg.bind("<Escape>", lambda e: dlg.destroy())
+        dlg.wait_window()
+        return picked
+
+    def _close_cases_worker(self, chosen):
+        """Run thread: close each picked case; closed ones leave the list."""
+        closed, failed = 0, []
+        try:
+            self.log("")
+            self._log_banner(f"CLOSE UNCLOSED CASES  ·  {len(chosen)} case(s)  ·  "
+                             f"started {time.strftime('%H:%M')}")
+            for i, e in enumerate(chosen, 1):
+                if not self.processing:
+                    break
+                self.log(f"\n[{i}/{len(chosen)}] MRN {e['mrn']}  ·  case {e['date']}  ·  "
+                         f"{e.get('file', '')}  ({e.get('reason', '')})")
+                if self._close_one_case(e["mrn"], e["date"]):
+                    closed += 1
+                    self._forget_unclosed(e["mrn"], e["date"])
+                else:
+                    failed.append(e)
+                    if self._stop_if_browser_gone():
+                        break
+            stopped = not self.processing
+            left = len(chosen) - closed - len(failed)
+            text = (f"Closed {closed} of {len(chosen)} case(s)."
+                    + (f"\n{len(failed)} could not be closed (see the log): still in the list."
+                       if failed else "")
+                    + (f"\n{left} not tried ({self.__dict__.get('_stop_reason') or 'stopped'})."
+                       if stopped and left else ""))
+            self.log("\n" + text.replace("\n", " "))
+            self._ui(messagebox.showinfo, "Close Unclosed Cases", text)
+        except Exception as e:
+            self.log(f"ERROR: Close Unclosed Cases stopped: {e}")
+        finally:
+            self.processing = False
+            self._ui(self._set_processing_state, False)
+
+    def _close_one_case(self, mrn, date):
+        """Open the patient by MRN and close the case dated `date`, with the same
+        rules as a run (Override only when all phase times are filled). True when closed."""
+        try:
+            wait = WebDriverWait(self.driver, 15)
+            self._last_failure_hint = ""
+            self._dismiss_blockers()
+            box = self._find_search_box(wait)
+            box.click()
+            box.send_keys(Keys.CONTROL + 'a')
+            box.send_keys(Keys.DELETE)
+            box.send_keys(mrn)
+            if not self._click_search_result(wait, mrn):
+                self.log(f"    ✗ Could not open the patient with MRN {mrn}")
+                return False
+            wait.until(EC.element_to_be_clickable(
+                (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
+            if self._chart_conflicts_with_mrn(mrn):
+                return False
+            if self.sign_department(wait, mrn, target_date=date):
+                return True
+            reason = getattr(self, "_last_sign_incomplete", None)
+            if reason:
+                self.log(f"    ✗ Not closed: {reason} still unsigned in SIS")
+            return False
+        except Exception as e:
+            self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {str(e).splitlines()[0] if str(e) else e}")
+            return False
+
     def _log_open_panel_dates(self):
         dates = []
         try:
