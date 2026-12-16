@@ -342,7 +342,7 @@ class PathologyMixin:
                     date_collected = self._extract_date_collected()
                     if getattr(self, "_structured_report_date", None):
                         self.report_date_cache[file_path] = self._structured_report_date
-                    self._record_ocr_debug(filename, search_string, date_collected)
+                    self._record_ocr_debug(file_path, search_string, date_collected)
                     self._note_ocr_read(file_path, search_string, date_collected)
                     self._write_ocr_debug()
 
@@ -361,9 +361,12 @@ class PathologyMixin:
                             break
                         if search_string:
                             self.log(f"  ✓ Search string (manual): {search_string}")
+                            self._note_fix(file_path, f"Run: OCR found nothing. You typed: {search_string}",
+                                           search_string)
                         else:
                             self.log(f"  — Skipped")
                             skipped_path_files.append(filename)
+                            self._note_outcome(file_path, "skipped", note="Run: OCR found nothing. You chose Skip.")
                             continue
 
                     if date_collected:
@@ -381,6 +384,8 @@ class PathologyMixin:
                 else:
                     failed_path_items.append((file_path, filename, search_string, date_collected))
                     failure_hints[file_path] = getattr(self, "_last_failure_hint", "") or ""
+                    self._note_fix(file_path, f"Run: '{search_string}' failed"
+                                              + (f": {failure_hints[file_path]}" if failure_hints[file_path] else ""))
 
                 # Update running average from actual elapsed time
                 file_elapsed = time.time() - file_start
@@ -444,8 +449,11 @@ class PathologyMixin:
                             self.log(f"  — Skipped (marked as processed)")
                             self._mark_processed(fp)
                             user_skipped_path.append((fn, current_ss))
+                            self._note_outcome(fp, "skipped", note="Retry: you chose Skip")
                             break
 
+                        self._note_fix(fp, f"Retry: you typed '{response}'"
+                                       + (" (same as before)" if response == current_ss else ""), response)
                         current_ss = response
                         self.log(f"  Retrying with: {current_ss}...")
                         if self.process_path_patient(fp, current_ss, wait, date_collected=dc):
@@ -457,6 +465,7 @@ class PathologyMixin:
                         else:
                             failure_hints[fp] = getattr(self, "_last_failure_hint", "") or ""
                             self.log(f"  ✗ Still failed — prompting again...")
+                            self._note_fix(fp, "Retry failed" + (f": {failure_hints[fp]}" if failure_hints[fp] else ""))
                     else:
                         # Main Stop pressed mid-retry: keep this file in the failed list.
                         still_failed.append((fp, fn, current_ss, dc))
@@ -473,6 +482,9 @@ class PathologyMixin:
             self._eta_countdown_secs = 0
             self._eta_prefix = ""
 
+            for item in failed_path_items:
+                self._note_outcome(item[0], "failed")
+            self._report_ocr_debug_after_run()
             self._timing_report()
 
             # Summary

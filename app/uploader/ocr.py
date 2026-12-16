@@ -86,6 +86,9 @@ class OcrMixin:
         if not hasattr(self, "_ocr_reads"):
             self._ocr_reads = {}
         self._ocr_reads[pdf_path] = {"result": result, "date": date}
+        story = self._story(pdf_path)
+        story["read"], story["read_date"] = result, date
+        story["current"] = story["current"] or result
 
     def _replay_dir(self):
         return os.path.join(self._data_dir, "ocr_replay")
@@ -94,6 +97,7 @@ class OcrMixin:
         """After a successful upload: keep this file's recorded OCR with what the
         OCR read and what actually found the patient. Local only (git-ignored),
         newest 500 kept. Never raises."""
+        self._note_outcome(pdf_path, "uploaded", worked, worked_date)
         try:
             tape = getattr(self, "_ocr_tapes", {}).get(pdf_path)
             if not tape or not tape.get("ocr"):
@@ -115,6 +119,7 @@ class OcrMixin:
                 "worked": worked,
                 "worked_date": worked_date,
                 "corrected": bool(worked) and (read.get("result") or "") != worked,
+                "steps": [text for _t, text in self._story(pdf_path)["steps"]],
                 "tape": tape,
             }
             tmp = os.path.join(folder, name + ".tmp")
@@ -284,8 +289,8 @@ class OcrMixin:
             rows.append(f"  {cand['value']}  (score {cand['score']})  near: {cand.get('where', '')}")
         self._last_ocr_text_raw = (self._last_ocr_text_raw or "") + "\n\n" + "\n".join(rows)
 
-    def _record_ocr_debug(self, filename, result, when=None):
-        """Keep a shareable block for this file: the decision, the header, and the candidates."""
+    def _record_ocr_debug(self, pdf_path, result, when=None):
+        """Keep what the OCR saw for this file (header lines and candidates)."""
         raw = self._last_ocr_text_raw or ""
         head, sep, notes = raw.partition("\n\n--- ")
         kept = []
@@ -299,39 +304,187 @@ class OcrMixin:
             if len(kept) >= 40:
                 kept.append("... trimmed ...")
                 break
-        block = [
-            f"======== {filename} ========",
-            f"result: {result or 'FAILED'}",
-            f"chart: {getattr(self, '_structured_chart_id', None) or ''}",
-            f"collected: {when or ''}",
-            "--- ocr ---",
-            *kept,
-        ]
+        chart = getattr(self, "_structured_chart_id", None)
+        evidence = ([f"chart ID read: {chart}"] if chart else []) + kept
         if sep:
-            block.append("--- " + notes)
-        self._ocr_debug.append("\n".join(block))
+            evidence += ("--- " + notes).splitlines()
+        story = self._story(pdf_path)
+        story["evidence"] = evidence
+        if story["read"] is None and result:
+            story["read"], story["read_date"] = result, when
+
+    # ── OCR debug report ────────────────────────────────────────────────
+    # One history per scanned file: what the OCR read, every correction (by
+    # you or by SIS) and what finally worked. Written to data/ocr_debug.txt
+    # after Check Files and again after the run.
+
+    def _story(self, pdf_path):
+        stories = self.__dict__.setdefault("_ocr_stories", {})
+        if pdf_path not in stories:
+            try:
+                mode = self.mode.get()
+            except Exception:
+                mode = ""
+            stories[pdf_path] = {"file": os.path.basename(pdf_path), "mode": mode,
+                                 "read": None, "read_date": None, "current": None,
+                                 "evidence": [], "steps": [], "final": None,
+                                 "final_date": None, "outcome": None}
+        return stories[pdf_path]
+
+    def _note_fix(self, pdf_path, text, value=None):
+        """One step in this file's history. `value` is the search / MRN now in use."""
+        story = self._story(pdf_path)
+        story["steps"].append((time.strftime("%H:%M"), text))
+        if value:
+            story["current"] = value
+
+    def _note_outcome(self, pdf_path, outcome, value=None, date=None, note=None):
+        """uploaded / skipped / left out / failed. An upload is never overwritten."""
+        story = self._story(pdf_path)
+        if note:
+            story["steps"].append((time.strftime("%H:%M"), note))
+        if story["outcome"] == "uploaded" and outcome != "uploaded":
+            return
+        story["outcome"] = outcome
+        if outcome == "uploaded":
+            story["final"], story["final_date"] = value, date
+            story["current"] = value
+            story["steps"].append((time.strftime("%H:%M"), f"Uploaded with: {value}"
+                                   + (f"  (date {date})" if date else "")))
+
+    @staticmethod
+    def _search_parts(text):
+        """'Last, First M 01/02/1950' -> {'last', 'first', 'dob'}; digits -> {'chart'}."""
+        text = (text or "").strip()
+        if re.fullmatch(r"\d+", text):
+            return {"chart": text}
+        m = re.match(r"^([^,]+),\s*(.*?)\s*(\d{1,2}/\d{1,2}/\d{4})?$", text)
+        if not m:
+            return {"text": text}
+        return {"last": m.group(1).strip(), "first": m.group(2).strip(), "dob": m.group(3) or ""}
+
+    @classmethod
+    def _ocr_difference(cls, mode, read, final):
+        """Which part of the reading was wrong, in words."""
+        if not read:
+            return ["OCR found nothing"]
+        if not final or read.strip().casefold() == final.strip().casefold():
+            return []
+        if mode == "Records":
+            return [f"MRN: OCR {read} -> correct {final}"]
+        a, b = cls._search_parts(read), cls._search_parts(final)
+        if "chart" in a and "chart" in b:
+            return [f"chart ID: OCR {a['chart']} -> correct {b['chart']}"]
+        if "chart" in a or "chart" in b:
+            return [f"searched by {'chart ID' if 'chart' in a else 'name'} \"{read}\"; "
+                    f"\"{final}\" worked"]
+        if "text" in a or "text" in b:
+            return [f"\"{read}\" -> \"{final}\""]
+        out = []
+        for key, label in (("last", "last name"), ("first", "first name"), ("dob", "DOB")):
+            if a[key].casefold() != b[key].casefold():
+                out.append(f"{label}: OCR \"{a[key] or '(none)'}\" -> correct \"{b[key] or '(none)'}\"")
+        return out or [f"\"{read}\" -> \"{final}\""]
+
+    def _story_verdict(self, path, story):
+        """(symbol, short label, needs a look?) for one file."""
+        best = story["final"] or story["current"]
+        diff = self._ocr_difference(story["mode"], story["read"], best)
+        picks = getattr(self, "_no_date_picks", {}) or {}
+        outcome = story["outcome"]
+        if outcome in ("skipped", "left out"):
+            return "x", f"{outcome} by you (correct answer unknown)", True
+        if outcome == "failed":
+            return "x", "upload failed", True
+        if diff:
+            when = "uploaded" if outcome == "uploaded" else "corrected, not uploaded yet"
+            return "x", f"{'; '.join(diff)} ({when})", True
+        if path in picks:
+            return "?", "date unreadable: the case was picked by the program", True
+        if (story["read_date"] and story["final_date"]
+                and story["read_date"] != story["final_date"]):
+            return "?", f"date: OCR {story['read_date']} -> used {story['final_date']}", True
+        if outcome == "uploaded":
+            return "ok", "read right, uploaded", False
+        return "ok", "read, not uploaded yet", False
+
+    def _render_ocr_debug(self):
+        stories = getattr(self, "_ocr_stories", {}) or {}
+        if not stories:
+            return ""
+        items = [(p, s, *self._story_verdict(p, s)) for p, s in stories.items()]
+        look = [i for i in items if i[4]]
+        right = [i for i in items if not i[4]]
+        mode = next(iter(stories.values()))["mode"]
+        mark = {"x": "[X]", "?": "[?]", "ok": "[ok]"}
+        bar = "=" * 78
+        line = "-" * 78
+        out = [f"OCR DEBUG  /  {mode}  /  {time.strftime('%Y-%m-%d %H:%M')}  /  {len(items)} file(s)", bar,
+               "For every scanned file: what the OCR read, each correction (by you or by SIS),",
+               "and the answer that finally worked. Files that need a look come first.",
+               "Paste it into the chat with Claude. It has patient details: share it nowhere else.",
+               "", f"NEEDS A LOOK: {len(look)} of {len(items)}"]
+        out += [f"  {mark[sym]:4} {s['file']:<28} {label}" for p, s, sym, label, _ in look] or ["  (none)"]
+        out += ["", f"READ RIGHT: {len(right)}"]
+        for p, s, sym, label, _ in right:
+            date = s["final_date"] or s["read_date"] or ""
+            out.append(f"  {mark[sym]:4} {s['file']:<28} {s['final'] or s['read'] or ''}"
+                       + (f"  /  {date}" if date else "") + f"  /  {label}")
+        for p, s, sym, label, _ in look:
+            best = s["final"] or s["current"]
+            out += ["", line, f"{mark[sym]} {s['file']}   {label}", line,
+                    f"  OCR read:   {s['read'] or '(nothing)'}"
+                    + (f"     date: {s['read_date']}" if s["read_date"] else "     date: (not read)")]
+            if s["outcome"] == "uploaded":
+                out.append(f"  Correct:    {best}" + (f"     date: {s['final_date']}" if s["final_date"] else "")
+                           + "   (uploaded with this)")
+            elif best and best != s["read"]:
+                out.append(f"  Corrected:  {best}   (not uploaded yet)")
+            pick = (getattr(self, "_no_date_picks", {}) or {}).get(p)
+            if pick:
+                out.append(f"  Case used:  {pick[0]}  ({pick[1]} other case(s) were possible)")
+            diff = self._ocr_difference(s["mode"], s["read"], best)
+            if diff and s["read"]:
+                out.append("  Wrong part: " + "; ".join(diff))
+            if s["steps"]:
+                out.append("  What happened:")
+                out += [f"    {t}  {text}" for t, text in s["steps"]]
+            if s["evidence"]:
+                out.append("  What the OCR saw:")
+                out += [f"    {e}" for e in s["evidence"]]
+        return "\n".join(out) + "\n"
 
     def _ocr_debug_path(self):
         """In app/data/, not in the scanned-files folder."""
         return os.path.join(self._data_dir, "ocr_debug.txt")
 
+    def _report_ocr_debug_after_run(self):
+        """End of a run: rewrite the report with how every file went."""
+        stories = getattr(self, "_ocr_stories", {}) or {}
+        if not stories:
+            return
+        path = self._write_ocr_debug()
+        if path:
+            look = sum(1 for p, s in stories.items() if self._story_verdict(p, s)[2])
+            self.log(f"OCR debug updated ({look} file(s) need a look): {path}")
+
     def _write_ocr_debug(self):
         """Write data/ocr_debug.txt. This is the file to attach."""
-        if not self._ocr_debug:
+        text = self._render_ocr_debug()
+        if not text:
             return None
         path = self._ocr_debug_path()
         try:
             with open(path, "w", encoding="utf-8") as fh:
-                fh.write("\n\n".join(self._ocr_debug))
-                fh.write("\n")
+                fh.write(text)
             return path
         except OSError as exc:
             self.log(f"Could not write OCR debug: {exc}")
             return None
 
     def _copy_ocr_debug(self):
-        """Copy the last scan's OCR debug to the clipboard."""
-        text = "\n\n".join(self._ocr_debug)
+        """Copy the OCR debug report to the clipboard."""
+        text = self._render_ocr_debug()
         path = self._ocr_debug_path()
         if not text and os.path.isfile(path):
             with open(path, encoding="utf-8") as fh:
@@ -342,7 +495,7 @@ class OcrMixin:
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
         self.root.update()
-        self.log("OCR debug copied. Paste it into the chat with the filename that was wrong.")
+        self.log("OCR debug copied. Paste it into the chat with Claude.")
 
     # Date patterns tried in priority order for each mode.
     # Each entry is a regex fragment matching the label (before the date digits).

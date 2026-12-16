@@ -316,6 +316,7 @@ class RecordsMixin:
                     self.log(f"  Extracting MRN from demographics file...")
                     mrn = self.extract_mrn_from_pdf(demo_file)
                     date_of_service = self._extract_date_of_service()
+                    self._record_ocr_debug(demo_file, mrn, date_of_service)
                     self._note_ocr_read(demo_file, mrn, date_of_service)
                     if date_of_service:
                         self.log(f"  ✓ Date of Service: {date_of_service}")
@@ -326,6 +327,7 @@ class RecordsMixin:
                     self.log(f"  ✗ ERROR: Could not extract MRN from demographics file")
                     self.log(f"  TIP: Run 'Check Files' first to pre-scan and fix MRN issues")
                     mrn_failed_files.append((patient_num, pdf_files[i]))
+                    self._note_outcome(demo_file, "failed", note="Run: OCR found no MRN")
                     continue
 
                 self.log(f"  ✓ MRN: {mrn}")
@@ -343,6 +345,8 @@ class RecordsMixin:
                     self.log(f"  ✗✗✗ Upload failed for patient {patient_num} — queued for retry")
                     failed_upload_items.append((patient_num, mrn, demo_file, insurance_file, records_file, date_of_service))
                     failure_hints[demo_file] = getattr(self, "_last_failure_hint", "") or ""
+                    self._note_fix(demo_file, f"Run: upload with MRN {mrn} failed"
+                                              + (f": {failure_hints[demo_file]}" if failure_hints[demo_file] else ""))
 
                 # Update running average from actual elapsed time
                 patient_elapsed = time.time() - patient_start
@@ -408,8 +412,11 @@ class RecordsMixin:
                             self.log(f"  — Skipped (marked as processed)")
                             self._mark_processed(p_demo)
                             user_skipped.append((p_num, os.path.basename(p_demo), current_mrn))
+                            self._note_outcome(p_demo, "skipped", note="Retry: you chose Skip")
                             break
 
+                        self._note_fix(p_demo, f"Retry: you typed MRN {response}"
+                                       + (" (same as before)" if response == current_mrn else ""), response)
                         current_mrn = response
                         self.log(f"  Retrying with MRN: {current_mrn}...")
                         if self.upload_patient_files(current_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
@@ -421,6 +428,7 @@ class RecordsMixin:
                         else:
                             failure_hints[p_demo] = getattr(self, "_last_failure_hint", "") or ""
                             self.log(f"  ✗ Still failed — prompting again...")
+                            self._note_fix(p_demo, "Retry failed" + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
                     else:
                         # Main Stop pressed mid-retry: keep this patient in the failed list.
                         still_failed.append((p_num, current_mrn, p_demo, p_ins, p_rec, p_dos))
@@ -437,6 +445,9 @@ class RecordsMixin:
             self._eta_countdown_secs = 0
             self._eta_prefix = ""
 
+            for item in failed_upload_items:
+                self._note_outcome(item[2], "failed")
+            self._report_ocr_debug_after_run()
             self._timing_report()
 
             # Summary

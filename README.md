@@ -100,11 +100,12 @@ Folded away by default, since they rarely change:
   The duplicate guard still skips files that are already attached to the case.
 - **Troubleshooting Guide:** in construction. The program now catches most problems itself
   (Check Files, the SIS check, retries, the results window).
-- **Copy OCR Debug:** copies what the OCR read from the last scan. Send it along when a name or
-  date was read wrong.
-
-## What it will and won't do on its own
-
+- **Copy OCR Debug:** copies the OCR debug report, to paste into the chat with Claude when the
+  OCR misreads something. For every scanned file it shows what the OCR read, every correction
+  (what you typed in Check Files, Check in SIS or a retry, or the spelling SIS found), and the
+  answer that finally uploaded. Files that need a look come first, each naming the part that was
+  wrong (for example the first name or the DOB). Files read right get one line each. The report
+  is saved after Check Files and updated after the run.
 - **It never uploads to a case it isn't sure of.** If the date on the scan doesn't match a case,
   or more than one patient fits, it stops and asks.
 - **It never uploads the same file twice** to a case that already has it.
@@ -131,7 +132,7 @@ Folded away by default, since they rarely change:
 | `app/data/` | **Everything the program writes while it runs.** All of it may contain patient information | **no** |
 | `app/data/site.json` | This center's SIS web address and ordering physicians | **no** |
 | `app/data/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
-| `app/data/ocr_debug.txt` | What the OCR read in the last Check Files | **no** |
+| `app/data/ocr_debug.txt` | The OCR debug report: what was read, every correction, what uploaded | **no** |
 | `app/data/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
 | `app/data/processed_files.json` | Which files were already uploaded | **no** |
 | `app/data/session_data.txt`, `app/data/window_config.json` | Session notes, window size and options | **no** |

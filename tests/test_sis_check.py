@@ -85,6 +85,10 @@ note = u._check_patients_in_sis("Records", names, [])
 fp = os.path.join(u.batch_folder, "a_001.pdf")
 check("MRN not in SIS -> asked during Check Files", len(u.asked) == 1 and "found no patient" in u.asked[0][2])
 check("corrected MRN is checked again and used by the run", u.mrn_cache[fp] == "70001" and "1/1" in note)
+st = [t for _, t in u._ocr_stories[fp]["steps"]]
+check("OCR debug history: SIS problem, then what you typed and that it worked",
+      any("found no patient" in t for t in st) and any("you typed '70001' -> patient and case found" in t for t in st)
+      and u._ocr_stories[fp]["current"] == "70001")
 
 # 3. Patient found but no case on that date; Skip leaves it out of the run
 skipped = []
@@ -95,6 +99,8 @@ check("no case on the date -> asked, with the chart's case dates",
       u.asked and "No case dated 12/01/2026" in u.asked[0][2] and "11/20/2026" in u.asked[0][2])
 check("Skip -> left out of the run, listed as skipped, not marked done",
       fp in u._check_left_out and skipped == ["a_001.pdf"] and fp not in u._processed_files and "left out" in note)
+check("OCR debug history: Skip -> 'left out', correct answer unknown",
+      u._ocr_stories[fp]["outcome"] == "left out" and u._story_verdict(fp, u._ocr_stories[fp])[2])
 
 # 4. Same text again after fixing SIS (case added) -> passes
 u = make("Records", {"70001": ["11/20/2026"]}, answers=["70001"])
@@ -106,6 +112,8 @@ def add_case_then_click(w, t):
 u._click_search_result = add_case_then_click
 note = u._check_patients_in_sis("Records", names, [])
 check("case added in SIS, OK with the same text -> checked again and passes", len(u.asked) == 1 and "1/1" in note)
+check("OCR debug history: OK with the same text is recorded as such",
+      any("same text" in t and "found" in t for _, t in u._ocr_stories[os.path.join(u.batch_folder, "a_001.pdf")]["steps"]))
 
 # 5. Pathology: fallback found the patient -> the run searches the SIS spelling
 u = make("Pathology", {})
@@ -118,6 +126,9 @@ note = u._check_patients_in_sis("Pathology", names, [])
 fp = os.path.join(u.batch_folder, "p_008.pdf")
 check("name fallback found the patient -> run will search 'Vance, Hal G 06/06/1950'",
       u.mrn_cache[fp] == "Vance, Hal G 06/06/1950" and not u.asked)
+check("OCR debug history: SIS's spelling recorded and used",
+      u._ocr_stories[fp]["current"] == "Vance, Hal G 06/06/1950"
+      and any("listed in SIS as 'Vance, Hal G 06/06/1950'" in t for _, t in u._ocr_stories[fp]["steps"]))
 
 # 6. Pathology without a date: chart with cases passes (case worked out, never asked)
 u = make("Pathology", {"Ross, Ida 01/01/1960": ["12/01/2026"]})

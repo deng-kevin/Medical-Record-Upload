@@ -67,7 +67,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.check_files_complete = False
         self._last_ocr_text = ""
         self._last_ocr_text_raw = ""
-        self._ocr_debug = []
+        self._ocr_stories = {}   # OCR debug: one history per scanned file
         # Live countdown state — written by processing thread, read by countdown thread
         self._eta_countdown_secs = 0
         self._eta_prefix = ""
@@ -225,6 +225,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         if getattr(self, "_run_active", False):
             return   # a run is still finishing — never drive Chrome twice
         self.processing = True
+        if not self.check_files_complete:
+            self._ocr_stories = {}       # no Check Files: the report starts with this run
         self._set_processing_state(True)
         self._set_title_progress("Starting")
         self._save_settings()

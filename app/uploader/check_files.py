@@ -20,7 +20,7 @@ class CheckFilesMixin:
         self.check_files_complete = False
         self._check_left_out = set()
         self._check_stop = False
-        self._ocr_debug = []
+        self._ocr_stories = {}
         self._set_checking_state(True)
         self.check_status_label.config(text="Scanning…", foreground="blue")
 
@@ -92,7 +92,7 @@ class CheckFilesMixin:
                     display = f"Search: {result}" if result else None
 
                 self._record_ocr_debug(
-                    filename, result if found else None,
+                    full_path, result if found else None,
                     self.date_collected_cache.get(full_path) or self.dos_cache.get(full_path),
                 )
                 self._note_ocr_read(full_path, result if found else None,
@@ -142,10 +142,13 @@ class CheckFilesMixin:
                                 if d:
                                     self.date_collected_cache[full_path] = d
                         self.log(f"  ✓ Entered manually: {result}")
+                        self._note_fix(full_path, f"Check Files: OCR found nothing. You typed: {result}", result)
                         success_count += 1
                     else:
                         self.log(f"  — Skipped")
                         skipped.append(filename)
+                        self._note_outcome(full_path, "skipped",
+                                           note="Check Files: OCR found nothing. You chose Skip.")
 
             # ── Phase 3: look every patient up in SIS (opens charts, uploads nothing)
             sis_note = self._check_patients_in_sis(mode, scan_files, skipped)
@@ -169,8 +172,10 @@ class CheckFilesMixin:
             self.log(f"{'='*60}")
             debug_path = self._write_ocr_debug()
             if debug_path:
-                self.log(f"OCR debug saved: {debug_path}")
-                self.log("Attach that file, or click Copy OCR Debug, when a name or date is wrong.")
+                look = sum(1 for p, st in self._ocr_stories.items() if self._story_verdict(p, st)[2])
+                self.log(f"OCR debug saved ({look} file(s) need a look): {debug_path}")
+                if look:
+                    self.log("Click Copy OCR Debug and paste it into the chat to improve the reading.")
 
             self.check_files_complete = True
             self._dialog_polling_active = False
@@ -292,13 +297,17 @@ class CheckFilesMixin:
                 unchecked += 1
                 self.log(f"    ⚠ Could not check ({str(e).splitlines()[0][:80]}) — "
                          f"the run will try it as usual")
+                self._note_fix(fp, f"SIS check: could not check ({str(e).splitlines()[0][:80]})")
                 continue
             if better and better != search:
                 self.mrn_cache[fp] = better
                 self.log(f"    ✓ SIS lists this patient as '{better}' — the run will search that")
+                self._note_fix(fp, f"SIS check: '{search}' found nobody; the last name + DOB search "
+                                   f"found the patient, listed in SIS as '{better}'", better)
             if problem:
                 self.log(f"    ✗ {problem}")
                 problems.append((filename, fp, problem))
+                self._note_fix(fp, f"SIS check: {problem}")
             else:
                 self.log("    ✓ Patient and case found")
 
@@ -325,19 +334,27 @@ class CheckFilesMixin:
                     self._check_left_out.add(fp)
                     skipped.append(filename)
                     self.log("  — Skipped: left out of the run (not marked as done)")
+                    self._note_outcome(fp, "left out", note="Check in SIS: you chose Skip")
                     break
+                same = answer.strip() == current
                 current = answer.strip()
                 self.log(f"  Checking again: {current}")
                 try:
                     problem, better = self._sis_check_one(mode, fp, current, date_of(fp))
                 except Exception as e:
                     problem, better = f"Could not check ({str(e).splitlines()[0][:80]})", None
+                you = ("Check in SIS: you clicked OK with the same text (case added in SIS?)"
+                       if same else f"Check in SIS: you typed '{current}'")
                 if not problem:
                     self.mrn_cache[fp] = better or current
                     self.log(f"  ✓ Patient and case found — the run will use '{self.mrn_cache[fp]}'")
+                    self._note_fix(fp, f"{you} -> patient and case found"
+                                       + (f"; SIS lists them as '{better}'" if better and better != current else ""),
+                                   self.mrn_cache[fp])
                     fixed += 1
                     break
                 self.log(f"  ✗ {problem}")
+                self._note_fix(fp, f"{you} -> {problem}")
         ok = len(todo) - len(problems) - unchecked + fixed
         note = f"SIS check: {ok}/{len(todo)} patient(s) and cases found"
         if unchecked:

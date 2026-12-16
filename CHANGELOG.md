@@ -4,8 +4,25 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Troubleshooting Guide: in construction
+## OCR debug report: show every correction and the answer that worked
 2026-12-15
+
+- **The OCR debug report now tells the whole story of each file.** Before, it only showed what
+  the OCR saw during Check Files. Now, for every scanned file, it shows:
+  - what the OCR read;
+  - every correction and who made it: what you typed in Check Files, in Check in SIS (including
+    "OK with the same text" after adding a case) or at a retry, or the spelling SIS found;
+  - the answer that finally uploaded, or that the file was skipped or failed.
+- **Files that need a look come first,** each naming the part that was wrong, for example
+  `first name: OCR "Anna B" -> correct "Anna"` or `MRN: OCR 70010 -> correct 70001`. Reports
+  where the date couldn't be read and the program picked the case are listed too. Files read
+  right get one line each.
+- The report is saved after Check Files and **updated at the end of the run**; the log says how
+  many files need a look. **Copy OCR Debug** copies it, ready to paste into the chat.
+- The OCR replay set keeps the same history for each saved report.
+
+## Troubleshooting Guide: in construction
+2026-12-15 · `cc0393b`
 
 - **The old troubleshooting guide is gone.** It was badly out of date: most of the problems it
   described are now caught by the program itself (Check Files, the SIS check, retries and the
