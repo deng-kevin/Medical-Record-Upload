@@ -50,8 +50,8 @@ class CheckFilesMixin:
                 label = "specimen file(s)"
 
             if self.test_mode.get():
-                scan_files = scan_files[:1]
-                label = f"{label} (TEST MODE — first file only)"
+                scan_files = self._first_not_done(self.batch_folder, scan_files)
+                label = f"{label} (TEST MODE — the first one not uploaded yet)"
 
             self.log("")
             self._log_banner(f"CHECK FILES  ·  {mode}  ·  {os.path.basename(self.batch_folder)}  ·  "
@@ -210,6 +210,16 @@ class CheckFilesMixin:
             self._ui(lambda: self.check_status_label.config(
                 text="Check failed — see log", foreground="red"))
             self._ui(self._set_checking_state, False)
+
+    def _first_not_done(self, folder, names, group=1):
+        """Test Mode: the first file (or patient: a group of 3 files, judged by its
+        first file) that isn't uploaded yet, so a second test run tries the next
+        one instead of skipping the one already done. All done: the first."""
+        done = getattr(self, "_processed_files", None) or set()
+        for i in range(0, len(names), group):
+            if os.path.join(folder, names[i]) not in done:
+                return names[i:i + group]
+        return names[:group]
 
     @staticmethod
     def _ocr_workers():

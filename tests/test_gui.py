@@ -94,7 +94,7 @@ def _widgets(w):
 def _text(w):
     try: return str(w.cget("text"))
     except Exception: return ""
-test_boxes = [w for w in _widgets(root) if "Test Mode (process" in _text(w)]
+test_boxes = [w for w in _widgets(root) if _text(w).startswith("Test Mode (")]
 input_btns = [w for w in _widgets(root) if _text(w) == "Input Test"]
 inside = lambda w: str(w).startswith(str(app._config_frame) + ".")
 check("Test Mode checkbox is only in Settings", len(test_boxes) == 1 and inside(test_boxes[0]))

@@ -238,11 +238,11 @@ class RecordsMixin:
             self._log_banner(f"RUN {run}  ·  Records  ·  {os.path.basename(folder)}  ·  "
                              f"{len(pdf_files) // 3} patient(s)  ·  started {time.strftime('%H:%M')}")
 
-            # Test mode: only process first patient
+            # Test mode: only the first patient not uploaded yet
             if self.test_mode.get():
-                pdf_files = pdf_files[:3]
+                pdf_files = self._first_not_done(folder, pdf_files, 3)
                 self.log("="*60)
-                self.log("TEST MODE: Processing only the first patient")
+                self.log("TEST MODE: Processing only the first patient not uploaded yet")
                 self.log("="*60)
             
             num_patients = len(pdf_files) // 3
@@ -596,7 +596,7 @@ class RecordsMixin:
                       ("Incomplete profiles", len(self._incomplete_profiles)),
                       ("Already processed earlier", len(skipped_patients)),
                       ("Not reached (stopped)", num_patients - reached)]
-            note = "Test mode: only the first patient was processed." if self.test_mode.get() else ""
+            note = "Test mode: only one patient was processed (the first not uploaded yet)." if self.test_mode.get() else ""
             self._log_banner(f"END OF RUN {run}  ·  finished {time.strftime('%H:%M')}  ·  took {time_str}"
                              + ("  ·  stopped" if stopped else ""))
             self.log("")

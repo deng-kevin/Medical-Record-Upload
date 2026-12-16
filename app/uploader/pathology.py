@@ -274,9 +274,9 @@ class PathologyMixin:
                              f"{len(pdf_files)} file(s)  ·  started {time.strftime('%H:%M')}")
 
             if self.test_mode.get():
-                pdf_files = pdf_files[:1]
+                pdf_files = self._first_not_done(folder, pdf_files)
                 self.log("=" * 60)
-                self.log("TEST MODE: Processing only the first path file")
+                self.log("TEST MODE: Processing only the first file not uploaded yet")
                 self.log("=" * 60)
 
             total = len(pdf_files)
@@ -608,7 +608,7 @@ class PathologyMixin:
                       ("Skipped by you", len(user_skipped_path)),
                       ("Already processed earlier", len(already_done_files)),
                       ("Not reached (stopped)", total - reached)]
-            note = "Test mode: only the first file was processed." if self.test_mode.get() else ""
+            note = "Test mode: only one file was processed (the first not uploaded yet)." if self.test_mode.get() else ""
             self._log_banner(f"END OF RUN {run}  ·  finished {time.strftime('%H:%M')}  ·  took {time_str}"
                              + ("  ·  stopped" if stopped else ""))
             self.log("")

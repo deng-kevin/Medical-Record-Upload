@@ -49,7 +49,7 @@ class GuiMixin:
         # While Test Mode is on, the settings button says so even when folded.
         test_row_frame = ttk.Frame(config_frame)
         test_row_frame.grid(row=2, column=0, columnspan=3, sticky=tk.W, pady=(5, 0))
-        ttk.Checkbutton(test_row_frame, text="Test Mode (process first patient only)",
+        ttk.Checkbutton(test_row_frame, text="Test Mode (one patient or file: the first not uploaded yet)",
                         variable=self.test_mode).pack(side=tk.LEFT)
         ttk.Button(test_row_frame, text="Input Test",
                    command=self._test_mrn_dialog).pack(side=tk.LEFT, padx=(10, 0))
@@ -494,7 +494,7 @@ class GuiMixin:
         """Settings button and the Test Mode warning beside it."""
         self.settings_toggle_btn.config(text="⚙ Settings (open)" if self._settings_visible else "⚙ Settings")
         self.test_mode_label.config(
-            text="⚠ Test Mode is ON: first patient only" if self.test_mode.get() else "")
+            text="⚠ Test Mode is ON: one patient or file only" if self.test_mode.get() else "")
 
     _COUNT_STYLE = {   # key: (symbol, word, colour when not zero)
         "uploaded": ("✓", "uploaded", "#1a7f37"),

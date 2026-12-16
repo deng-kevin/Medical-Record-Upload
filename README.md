@@ -102,7 +102,8 @@ space from the log. Close it with **Close**, the X, or Escape:
 
 - **SIS Complete URL** (filled in from `app/data/site.json`; a change you make here is remembered)
   and **Tesseract Path**.
-- **Test Mode:** processes only the first patient. Useful after a change. While it's on, the main
+- **Test Mode:** processes only one patient (Records) or file (Pathology): the first one not
+  uploaded yet, so each test run tries the next one. Useful after a change. While it's on, the main
   window shows **"⚠ Test Mode is ON"** next to the Settings button, so it can't be left on unseen.
   It is always off when the program starts.
 - **Input Test:** opens the manual-entry box with a sample, to try it out.

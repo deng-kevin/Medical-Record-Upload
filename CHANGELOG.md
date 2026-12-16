@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Opening the program no longer deletes the last run's log
+## Test Mode tries the next patient, not the same one again
 2026-12-16
+
+- **Fixed:** Test Mode always took the very first patient (Records) or file (Pathology) in the
+  folder. After a good test run that one is already uploaded, so a second test run only said
+  "already done" and tested nothing. Now Test Mode takes the first one **not uploaded yet**.
+  Check Files in Test Mode reads that same one, so the check and the run agree.
+- When everything in the folder is already uploaded, it takes the first one as before, and the
+  run reports it as already done.
+- The checkbox now reads "Test Mode (one patient or file: the first not uploaded yet)".
+- New test `test_test_mode.py`.
+
+## Opening the program no longer deletes the last run's log
+2026-12-16 · `cb37782`
 
 - **Fixed:** each time the program opens it starts a new log and kept only the 3 newest. So
   opening and closing it three times without a run deleted the log of the last real run, with
