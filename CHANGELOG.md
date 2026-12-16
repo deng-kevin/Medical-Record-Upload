@@ -4,8 +4,14 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Test Mode is read once per run
+## Clear History waits until a run or Check Files has finished
 2026-12-16
+
+- Clear History (in Settings) could be used during a run, while the run was saving each upload
+  to that history. Now it says to wait until the run or Check Files has finished.
+
+## Test Mode is read once per run
+2026-12-16 · `f49870e`
 
 - Test Mode (in Settings) can be switched at any time. A run read it at the start, to take only
   one patient, and again at the end for the results message. Switched during the run, the

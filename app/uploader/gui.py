@@ -531,6 +531,10 @@ class GuiMixin:
 
     def _confirm_clear_history(self):
         """Clear History, after saying what it does. It can't be undone."""
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            messagebox.showinfo("Clear History", "Wait until the run or Check Files has finished: "
+                                "it is saving to this history.", parent=self._settings_win)
+            return
         n = len(getattr(self, "_processed_files", ()) or ())
         if not n:
             messagebox.showinfo("Clear History", "The history is already empty.", parent=self._settings_win)
