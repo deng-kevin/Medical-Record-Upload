@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Scans are read while you sign in, and closing never leaves the program running
+## Errors in the window are shown, not lost, and a missing folder is said plainly
 2026-12-16
+
+- **Fixed: a click that silently did nothing.** When something went wrong inside a button, a
+  timer or a setting of the window, Tk printed the error to a console. The shortcut starts the
+  program without one, so the click just did nothing and nothing was logged. Now the error is
+  written to the log (with full details in the log file) and shown in a box. A repeating error
+  shows at most one box every 5 seconds. The program keeps running.
+- **Fixed: a scan folder that is gone** (moved, renamed, or on a drive that isn't connected) made
+  Check Files and Start do nothing (the error above). Now they say "This folder is no longer
+  there", with what to do. The files label says "Folder not found" instead of failing.
+- Removed old code for a separate Pathology folder box that no longer exists.
+- New test `test_callback_errors.py`.
+
+## Scans are read while you sign in, and closing never leaves the program running
+2026-12-16 · `2df4755`
 
 - **New: reading starts before you click.** Reading the scans is the slow part of Check Files
   (about 100 s for 30 Pathology scans). Now, as soon as the program opens with a folder, or you

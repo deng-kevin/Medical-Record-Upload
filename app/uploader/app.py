@@ -64,7 +64,6 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
 
         self.driver = None
         self.batch_folder = ""
-        self.path_folder = ""
         self.processing = False
         self.mode = tk.StringVar(value="Records")  # "Records" or "Pathology"
         self.mode.trace_add("write", lambda *_: (self._update_files_label(), self._update_mode_ui()))
@@ -145,6 +144,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self._log_file = open(log_file_path, 'a', encoding='utf-8')
         
         self.setup_gui()
+        self.root.report_callback_exception = self._on_callback_error
         self.root.after(100, self._pump_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         if self._processed_load_error:
@@ -170,6 +170,41 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         # self._start_macro_hotkeys()
         # self.root.after(200, self._poll_macro_queue)
     
+
+    def _on_callback_error(self, exc_type, exc, tb):
+        """An error inside a button, menu or timer of the window. Tk's own handler
+        prints it to a console, which the shortcut doesn't have, so the click
+        just did nothing. Now it is logged in full and shown (at most one box
+        every 5 seconds, so a repeating timer can't flood the screen)."""
+        detail = "".join(traceback.format_exception(exc_type, exc, tb))
+        try:
+            self.log(f"ERROR: {exc_type.__name__}: {exc}")
+            self._log_file.write(detail)
+            self._log_file.flush()
+        except Exception:
+            pass
+        now = time.time()
+        if now - self.__dict__.get("_last_error_box", 0) < 5:
+            return
+        self._last_error_box = now
+        try:
+            messagebox.showerror("Something went wrong",
+                                 f"{exc_type.__name__}: {exc}\n\nThe details are in the log file "
+                                 "(app/data/logs). The program keeps running.")
+        except Exception:
+            pass
+
+    def _folder_missing(self):
+        """True (and the user told) when the chosen folder is no longer there."""
+        if self.batch_folder and not os.path.isdir(self.batch_folder):
+            self.log(f"⚠ The folder is no longer there: {self.batch_folder}")
+            messagebox.showerror(
+                "Folder not found",
+                f"This folder is no longer there:\n{self.batch_folder}\n\n"
+                "It may have been moved or renamed, or its drive is not connected. "
+                "Connect it, or pick the folder again with Browse.")
+            return True
+        return False
 
     def _start_poppler_setup(self):
         """Find the program's own Poppler, unpacking it from Setup/ the first time.
@@ -273,6 +308,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             if not self.batch_folder:
                 messagebox.showerror("Error", "Please select a batch folder first")
                 return
+            if self._folder_missing():
+                return
             if not self._browser_alive():
                 self._browser_closed_at_start()
                 return
@@ -284,7 +321,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         if not self._browser_alive():
             self._browser_closed_at_start()
             return
-        if not self._reading_tools_ready():
+        if self._folder_missing() or not self._reading_tools_ready():
             return
         self._stop_preread()
         self.processing = True

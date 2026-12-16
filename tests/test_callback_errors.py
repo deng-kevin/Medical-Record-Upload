@@ -1,0 +1,55 @@
+"""Errors inside the window's buttons and timers are logged and shown (Tk's own
+handler prints to a console the shortcut doesn't have: the click did nothing).
+A folder that is gone is said plainly at Check Files and Start."""
+import io, os, sys, time, types, tempfile, tkinter as tk, importlib.util
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+sys.excepthook = sys.__excepthook__
+A = sys.modules["uploader.app"]
+U = m.MedicalRecordsUploader
+
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+boxes = []
+A.messagebox.showerror = lambda *a, **k: boxes.append(a)
+root = tk.Tk(); root.withdraw()
+u = U.__new__(U)
+u.logs = []; u.log = u.logs.append
+u._log_file = io.StringIO()
+root.report_callback_exception = u._on_callback_error
+def broken():
+    raise ValueError("made-up failure")
+b = tk.Button(root, command=broken)
+b.invoke()
+check("an error in a button is shown in a box", len(boxes) == 1 and "made-up failure" in boxes[0][1])
+check("…and logged, with the full details in the log file",
+      any("ValueError: made-up failure" in l for l in u.logs) and "Traceback" in u._log_file.getvalue())
+b.invoke(); b.invoke()
+check("repeats within 5 s: logged, but no flood of boxes", len(boxes) == 1 and len(u.logs) == 3)
+fired = []
+root.after(10, broken); root.after(30, lambda: fired.append(1))
+t = time.time()
+while not fired and time.time() - t < 3:
+    root.update(); time.sleep(0.01)
+check("an error in a timer doesn't stop the window", fired == [1])
+root.destroy()
+
+boxes.clear()
+gone = os.path.join(tempfile.mkdtemp(), "unplugged")
+u = U.__new__(U)
+u.logs = []; u.log = u.logs.append
+u.batch_folder = gone
+u._start_after_check = True
+started = []
+u._reading_tools_ready = lambda: started.append("tools") or True
+u.check_files()
+check("Check Files on a folder that is gone: told plainly, nothing starts",
+      boxes and "Folder not found" in boxes[0][0] and not started and not u._start_after_check)
+u.batch_folder = tempfile.mkdtemp()
+check("a folder that is there: no message", u._folder_missing() is False and len(boxes) == 1)
+print("\nALL PASS" if ok else "\nSOME FAILED")

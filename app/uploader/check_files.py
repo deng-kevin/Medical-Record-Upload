@@ -11,7 +11,7 @@ class CheckFilesMixin:
         if not self.batch_folder:
             messagebox.showerror("Error", "Please select a batch folder first")
             return
-        if not self._reading_tools_ready():
+        if self._folder_missing() or not self._reading_tools_ready():
             self._start_after_check = False
             return
         self._stop_preread()

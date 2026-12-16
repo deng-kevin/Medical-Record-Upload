@@ -687,6 +687,9 @@ class GuiMixin:
         """Refresh the 'Files found' label based on the current folder and mode."""
         if not self.batch_folder:
             return
+        if not os.path.isdir(self.batch_folder):
+            self.files_label.config(text="Folder not found (moved, or its drive is not connected)")
+            return
         pdf_files = sorted([f for f in os.listdir(self.batch_folder) if f.lower().endswith('.pdf')])
         count = len(pdf_files)
         if self.mode.get() == "Pathology":
@@ -704,16 +707,6 @@ class GuiMixin:
             )
         skip_str = f", {already_done} already processed" if already_done else ""
         self.files_label.config(text=f"Files found: {count} ({patients} patients{skip_str})")
-
-    def browse_path_folder(self):
-        folder = filedialog.askdirectory(title="Select folder with Path/Specimen PDFs")
-        if folder:
-            self.path_folder = folder
-            self.path_folder_entry.delete(0, tk.END)
-            self.path_folder_entry.insert(0, folder)
-            pdf_files = sorted([f for f in os.listdir(folder) if f.lower().endswith('.pdf')])
-            self.path_files_label.config(text=f"Files found: {len(pdf_files)}")
-            self.log(f"Path folder: found {len(pdf_files)} PDF file(s)")
 
     # ------------------------------------------------------------------ #
     #  Check Files — pre-scan all facesheets and build the MRN cache      #
