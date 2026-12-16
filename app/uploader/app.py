@@ -65,6 +65,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self._data_move_notes = _move_old_data(APP_DIR, DATA_DIR)
         self._config_path = os.path.join(self._data_dir, "window_config.json")
         self._settings = self._load_settings()
+        self._look_note = self._apply_look()   # before any widget is built
         self._restore_window_geometry()
 
         self.driver = None
@@ -160,6 +161,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             messagebox.showwarning("Processed History Unreadable", self._processed_load_error)
         profile_busy = self.close_existing_chrome()
         self.show_startup_instructions()
+        if getattr(self, "_look_note", ""):
+            self.log(self._look_note)
         if getattr(self, "_startup_cleanup_note", ""):
             self.log(self._startup_cleanup_note)
         for note in getattr(self, "_data_move_notes", []):

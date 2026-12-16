@@ -187,7 +187,45 @@ check("#5 restored: auto-close, pause, folder",
       app.auto_close_case.get() is True and app.pause_between.get() == 5 and app.batch_folder == batch)
 check("#5 restored folder shows file count", "6 (2 patients" in app.files_label.cget("text"))
 check("#5 test mode starts off", app.test_mode.get() is False)
+from tkinter import ttk
+try:
+    import sv_ttk  # noqa: F401
+    have_sv = True
+except ImportError:
+    have_sv = False
+theme = ttk.Style(root).theme_use()
+check("Windows 11 look on by default (Sun Valley theme, white log)" if have_sv
+      else "sv-ttk not installed: plain look, with a note in the log",
+      (theme == "sun-valley-light" and app.win11_look.get() is True
+       and app.log_text.cget("background") == "#ffffff"
+       # the theme's colours really applied (no grey patches behind labels):
+       and str(ttk.Style(root).lookup(".", "background")) == "#fafafa"
+       and str(root.cget("background")) == "#fafafa") if have_sv
+      else (not theme.startswith("sun-valley") and "sv-ttk" in app.log_text.get("1.0", "end")))
+look_box = [w for w in app._config_frame.winfo_children()
+            if isinstance(w, ttk.Checkbutton) and "Windows 11 look" in str(w.cget("text"))]
+check("Settings has the Windows 11 look checkbox, tied to the setting",
+      len(look_box) == 1 and str(look_box[0].cget("variable")) == str(app.win11_look))
+app.win11_look.set(False)
 app.mode.set("Pathology"); app._save_settings(); root.destroy()
+root, app = new_app()
+check("Windows 11 look switched off: remembered, plain look on the next start",
+      app.win11_look.get() is False and not ttk.Style(root).theme_use().startswith("sun-valley")
+      and app.log_text.cget("background") != "#ffffff")
+app.win11_look.set(True); app._save_settings(); root.destroy()
+saved_mod = sys.modules.get("sv_ttk", "absent")
+sys.modules["sv_ttk"] = None                      # as if the package were not installed
+try:
+    root, app = new_app()
+    check("package missing: plain look and a note naming setup.bat, nothing breaks",
+          not ttk.Style(root).theme_use().startswith("sun-valley")
+          and "setup.bat" in app.log_text.get("1.0", "end"))
+    root.destroy()
+finally:
+    if saved_mod == "absent":
+        del sys.modules["sv_ttk"]
+    else:
+        sys.modules["sv_ttk"] = saved_mod
 root, app = new_app()
 check("#5 Pathology mode restored", app.mode.get() == "Pathology")
 check("folder box is read-only and shows the folder (Browse chooses it)",

@@ -289,6 +289,34 @@ class SettingsMixin:
         except Exception:
             pass
 
+    def _apply_look(self):
+        """The Windows 11 look (the Sun Valley theme, package sv-ttk), unless it
+        is switched off in Settings. Returns a note for the log, or "".
+
+        Called before the window is built: the theme recolours classic Tk
+        widgets that are still on their default colours, so the program's own
+        colours (Start/Stop, the log's run banners) set afterwards stay as they are."""
+        self.win11_look = tk.BooleanVar(value=self._settings.get("win11_look", True) is not False)
+        if not self.win11_look.get():
+            return ""
+        try:
+            import sv_ttk
+            sv_ttk.set_theme("light", self.root)
+            # The theme sets its colours when its "theme changed" event is handled,
+            # which is after the window is built, and that would undo colours the
+            # window sets itself (the white log). Set them now instead, while there
+            # is nothing to recolour. (configure_colors is the theme's own step.)
+            try:
+                self.root.tk.call("configure_colors")
+            except tk.TclError:
+                pass
+            return ""
+        except ImportError:
+            return ("Note: the Windows 11 look needs the sv-ttk package (run Setup\\setup.bat). "
+                    "Using the plain look.")
+        except Exception as e:
+            return f"Note: the Windows 11 look could not be loaded ({e}). Using the plain look."
+
     def _apply_saved_settings(self):
         """Restore the options used last time. Test Mode is deliberately not
         remembered: it should be switched on on purpose each time."""
@@ -431,6 +459,8 @@ class SettingsMixin:
                 "auto_close_case": bool(self.auto_close_case.get()),
                 "pause_between":   pause,
                 "sis_check":       self._sis_check_enabled(),
+                "win11_look":      bool(self.win11_look.get()) if "win11_look" in self.__dict__
+                                   else self._settings.get("win11_look", True),
                 "batch_folder":    self.batch_folder or self._settings.get("batch_folder", ""),
                 "url":             self.url_entry.get().strip(),
                 "tesseract_path":  self.tesseract_entry.get().strip(),

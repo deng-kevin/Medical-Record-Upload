@@ -4,8 +4,28 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology: no fixed pause after the patient page opens
+## The window has a Windows 11 look
 2026-12-16
+
+- **New:** the program uses the Sun Valley theme (package `sv-ttk`, added to `requirements.txt`):
+  rounded buttons and fields, Windows 11 checkboxes and radio buttons, and the Windows 11 font.
+  The program's own colors stay as they were: the green Start button, the colored log lines and
+  run banners, and the colored rows of the results window.
+- A **Windows 11 look** checkbox in Settings (on by default) switches it off. The change shows the
+  next time the program opens. If `sv-ttk` isn't installed, the program uses the plain look and
+  says in the log to run `Setup/setup.bat`.
+- With the theme:
+  - The log stays white, with a light frame like the theme's text boxes.
+  - The Close Unclosed Cases list sizes itself to its rows, which are taller in the new look, so
+    it no longer shows a scrollbar for two cases. It also lost its hard black frame, in both looks.
+  - The results window's title uses Segoe UI instead of the log's typewriter font.
+- The theme sets its colors before the window is built. Otherwise its color step runs later and
+  repaints colors the window set itself (the log went off-white). A test checks the theme's colors
+  really apply, the white log, the Settings checkbox, that switching it off is remembered, and the
+  plain look when the package is missing.
+
+## Pathology: no fixed pause after the patient page opens
+2026-12-16 · `5e98c4b`
 
 - **Faster:** after opening the patient, Pathology always paused 0.5 s "to let the case panels
   finish drawing". Now it goes on once the number of case panels holds steady for 0.25 s,

@@ -61,6 +61,14 @@ class GuiMixin:
                         variable=self.sis_check).grid(row=4, column=0, columnspan=3,
                                                       sticky=tk.W, pady=(5, 0))
 
+        # Look of the window (Sun Valley theme). It is drawn when the window is built.
+        if "win11_look" not in self.__dict__:
+            self.win11_look = tk.BooleanVar(value=True)
+        ttk.Checkbutton(config_frame,
+                        text="Windows 11 look (takes effect the next time the program opens)",
+                        variable=self.win11_look).grid(row=5, column=0, columnspan=3,
+                                                       sticky=tk.W, pady=(5, 0))
+
         # Pause between patients (0 by default; only for watching a run slowly)
         pause_frame = ttk.Frame(config_frame)
         pause_frame.grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(5, 0))
@@ -168,6 +176,11 @@ class GuiMixin:
 
         self.log_text = scrolledtext.ScrolledText(log_frame, height=15, width=90)
         self.log_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        if ttk.Style(self.root).theme_use().startswith("sun-valley"):
+            # Windows 11 look: the log stays white, framed like the theme's text boxes.
+            self.log_text.configure(background="#ffffff", relief=tk.FLAT, borderwidth=0,
+                                    highlightthickness=1, highlightbackground="#d9d9d9",
+                                    highlightcolor="#d9d9d9", padx=4, pady=2)
         # Colours for the log (chosen automatically from the ✓ / ⚠ / ✗ markers)
         base_font = tkfont.nametofont(self.log_text.cget("font"))
         bold_font = base_font.copy()
@@ -583,7 +596,7 @@ class GuiMixin:
         head = ttk.Frame(win, padding=(12, 10, 12, 4))
         head.pack(fill=tk.X)
         ttk.Label(head, text=f"{mode} run {state} in {time_str}",
-                  font=self._log_bold_font).pack(anchor=tk.W)
+                  font=("Segoe UI", 11, "bold")).pack(anchor=tk.W)
         if note:
             ttk.Label(head, text=note, foreground="#b26a00").pack(anchor=tk.W, pady=(2, 0))
         if stopped and not_reached:
@@ -626,7 +639,7 @@ class GuiMixin:
                 paths[iid] = path
         elif not stopped:
             ttk.Label(head, text="✓ Nothing needs attention.", foreground="#1a7f37",
-                      font=self._log_bold_font).pack(anchor=tk.W, pady=(10, 0))
+                      font=("Segoe UI", 11, "bold")).pack(anchor=tk.W, pady=(10, 0))
 
         def open_selected(event=None):
             if not tree:

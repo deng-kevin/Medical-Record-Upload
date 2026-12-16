@@ -555,8 +555,9 @@ class CasesMixin:
         frame.pack(fill=tk.BOTH, expand=True, padx=12)
         # One checkbox per case, in a scrolling area (a long list stays usable).
         area = tk.Text(frame, width=88, height=min(14, len(items)) + 1, wrap=tk.NONE,
-                       borderwidth=1, relief=tk.SOLID, background=dlg.cget("background"),
-                       cursor="arrow")
+                       borderwidth=0, relief=tk.FLAT, highlightthickness=1,
+                       highlightbackground="#d9d9d9", highlightcolor="#d9d9d9",
+                       background=dlg.cget("background"), cursor="arrow")
         bar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=area.yview)
         area.config(yscrollcommand=bar.set)
         area.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -573,6 +574,16 @@ class CasesMixin:
                 text=f"MRN {e['mrn']}  ·  case {e['date']}  ·  {e.get('file', '')}  ·  "
                      f"{e.get('reason', '')}" + (f"  ·  left open {e['when']}" if e.get("when") else "")))
             area.insert(tk.END, "\n")
+        # The height above is in text lines; a checkbox row can be taller (the
+        # Windows 11 look's are about twice as tall). Fit up to 14 rows.
+        try:
+            boxes = area.window_names()
+            row_h = max(area.nametowidget(b).winfo_reqheight() for b in boxes) if boxes else 0
+            line_h = tkfont.nametofont(area.cget("font")).metrics("linespace")
+            if row_h > line_h > 0:
+                area.config(height=-(-min(14, len(items)) * row_h // line_h) + 1)
+        except Exception:
+            pass
         area.config(state=tk.DISABLED)
         count.pack(anchor=tk.W, padx=12, pady=(6, 0))
         show_count()

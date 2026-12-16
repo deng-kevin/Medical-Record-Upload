@@ -36,7 +36,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      github.com/oschwartz10612/poppler-windows/releases in `Setup/`. The program unpacks it at
      the next start and removes the old copy.
 2. Run `Setup/setup.bat`. It installs the Python packages listed in `requirements.txt` (selenium,
-   pytesseract, Pillow and pdf2image, at the versions the program was tested with).
+   pytesseract, Pillow, pdf2image and sv-ttk, at the versions the program was tested with).
+   sv-ttk only gives the window its Windows 11 look; without it the program works with the plain look.
 3. Double-click `Setup/make_shortcut.bat`. It creates the **Medical Records Uploader** shortcut
    in the project folder, pointing at the Python that has those packages. To pin it, right-click
    it, then **Show more options > Pin to taskbar** (or Pin to Start). Run it again after Python is
@@ -135,6 +136,10 @@ space from the log. Close it with **Close**, the X, or Escape:
 - **SIS check:** on by default. Check Files looks every patient up in SIS (nothing is uploaded),
   so a wrong name or MRN is asked about before the run. Untick it to skip that step; the run
   still finds each patient as it goes. It is remembered between sessions.
+- **Windows 11 look:** on by default. Rounded buttons and fields, Windows 11 checkboxes and the
+  Windows 11 font (the Sun Valley theme, package sv-ttk). Untick it for the plain look; the change
+  shows the next time the program opens. If sv-ttk isn't installed, the program uses the plain look
+  and says so in the log (run `Setup/setup.bat`).
 - **Troubleshooting Guide:** in construction. The program now catches most problems itself
   (Check Files, the SIS check, retries, the results window).
 

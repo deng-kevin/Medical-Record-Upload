@@ -4,3 +4,4 @@ selenium==4.43.0
 pytesseract==0.3.13
 Pillow==12.2.0
 pdf2image==1.17.0
+sv-ttk==2.6.1      # Windows 11 look (optional: the program works without it)
