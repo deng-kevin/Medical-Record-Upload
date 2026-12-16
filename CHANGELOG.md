@@ -4,8 +4,32 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The window has a Windows 11 look
+## The Windows 11 look keeps the usual text size
 2026-12-16
+
+- **Fixed:** the theme's own text is 14 pixels, while Windows' usual text (the plain look) is 9
+  point, 12 pixels. Its checkboxes and radio buttons also had 4 pixels of padding on every side.
+  In a narrow window (634 pixels wide) that pushed "Check Files" and "Pre-scan" off the right edge
+  and squeezed "Clear History…" to "Clear Histo".
+- Now the theme uses 12-pixel text and 2-pixel padding. At 634×840 everything fits again, as in
+  the plain look, and the log shows one line more than before. The results table's rows follow
+  the smaller text.
+- **Measured:** the look doesn't slow the work.
+
+  | | Plain look | Windows 11 look |
+  |---|---|---|
+  | Complete Records run, 10 patients (made-up SIS page) | 110 s | 109 s |
+  | Longest window freeze during the run | 222 ms | 232 ms |
+  | 1,000 log lines | the same | the same |
+  | Opening the program | | about 0.5 s more |
+  | Redrawing after a window resize | about 0.12 s | about 0.36 s |
+
+  The theme draws its buttons from pictures. That costs time when the window opens or is
+  resized, not during a run.
+- The test checks the text size and the padding.
+
+## The window has a Windows 11 look
+2026-12-16 · `74facfd`
 
 - **New:** the program uses the Sun Valley theme (package `sv-ttk`, added to `requirements.txt`):
   rounded buttons and fields, Windows 11 checkboxes and radio buttons, and the Windows 11 font.

@@ -137,7 +137,9 @@ space from the log. Close it with **Close**, the X, or Escape:
   so a wrong name or MRN is asked about before the run. Untick it to skip that step; the run
   still finds each patient as it goes. It is remembered between sessions.
 - **Windows 11 look:** on by default. Rounded buttons and fields, Windows 11 checkboxes and the
-  Windows 11 font (the Sun Valley theme, package sv-ttk). Untick it for the plain look; the change
+  Windows 11 font (the Sun Valley theme, package sv-ttk), at Windows' usual text size, so the
+  window holds as much as the plain look. It adds about half a second when the program opens and
+  nothing to a run. Untick it for the plain look; the change
   shows the next time the program opens. If sv-ttk isn't installed, the program uses the plain look
   and says so in the log (run `Setup/setup.bat`).
 - **Troubleshooting Guide:** in construction. The program now catches most problems itself

@@ -202,6 +202,13 @@ check("Windows 11 look on by default (Sun Valley theme, white log)" if have_sv
        and str(ttk.Style(root).lookup(".", "background")) == "#fafafa"
        and str(root.cget("background")) == "#fafafa") if have_sv
       else (not theme.startswith("sun-valley") and "sv-ttk" in app.log_text.get("1.0", "end")))
+if have_sv:
+    import tkinter.font as tkf
+    check("Windows 11 look keeps Windows' usual 9 pt text (12 px), not the theme's 14 px",
+          tkf.nametofont("SunValleyBodyFont", root=root).cget("size") == -12
+          and tkf.nametofont("SunValleyCaptionFont", root=root).cget("size") == -12
+          and [str(x) for x in (lambda p: p if isinstance(p, tuple) else (p,))(
+              ttk.Style(root).lookup("TCheckbutton", "padding"))] == ["2"])
 look_box = [w for w in app._config_frame.winfo_children()
             if isinstance(w, ttk.Checkbutton) and "Windows 11 look" in str(w.cget("text"))]
 check("Settings has the Windows 11 look checkbox, tied to the setting",

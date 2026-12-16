@@ -310,12 +310,28 @@ class SettingsMixin:
                 self.root.tk.call("configure_colors")
             except tk.TclError:
                 pass
+            self._compact_look()
             return ""
         except ImportError:
             return ("Note: the Windows 11 look needs the sv-ttk package (run Setup\\setup.bat). "
                     "Using the plain look.")
         except Exception as e:
             return f"Note: the Windows 11 look could not be loaded ({e}). Using the plain look."
+
+    def _compact_look(self):
+        """The theme's text is 14 px and its checkboxes have wide padding, so the
+        same window held less. Use Windows' usual 9 pt text (12 px, as in the
+        plain look) and closer checkboxes and radio buttons."""
+        try:
+            for name in ("SunValleyBodyFont", "SunValleyBodyStrongFont", "SunValleyCaptionFont"):
+                tkfont.nametofont(name, root=self.root).configure(size=-12)
+            style = ttk.Style(self.root)
+            style.configure("TCheckbutton", padding=2)
+            style.configure("TRadiobutton", padding=2)
+            line = tkfont.nametofont("SunValleyBodyFont", root=self.root).metrics("linespace")
+            style.configure("Treeview", rowheight=line + 5)
+        except Exception:
+            pass   # the theme's own sizes: bigger, but everything still works
 
     def _apply_saved_settings(self):
         """Restore the options used last time. Test Mode is deliberately not
