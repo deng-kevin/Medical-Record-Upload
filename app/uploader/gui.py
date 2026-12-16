@@ -590,7 +590,12 @@ class GuiMixin:
         self._update_files_label()
     
     def _update_mode_ui(self):
-        """Show the auto-close checkbox only in Records mode; hide it in Pathology."""
+        """Show the auto-close checkbox only in Records mode; hide it in Pathology.
+        A Check Files made for the other mode no longer counts."""
+        checked = getattr(self, "_checked_for", None)
+        if self.check_files_complete and checked and checked[0] != self.mode.get():
+            self.check_files_complete = False
+            self.check_status_label.config(text="Pre-scan: not run (mode changed)", foreground="gray")
         if self.mode.get() == "Pathology":
             self.auto_close_chk.pack_forget()
             self.auto_close_case.set(False)

@@ -175,6 +175,11 @@ pump(root, 0.3)
 check("_ui_wait runs on main thread and returns value", res == [(True, 5)])
 
 # ---------- #1 Stop + Check Files lock, via a real run ----------
+def start_run():
+    """Start a run as if Check Files had just finished for this mode."""
+    app.check_files_complete = True
+    app._checked_for = (app.mode.get(), bool(app.test_mode.get()))
+    app.start_processing()
 app.driver = object()
 app.pause_between.set(0); app.auto_close_case.set(False)
 app.extract_mrn_from_pdf = lambda path: "12345"
@@ -187,7 +192,7 @@ def fake_upload(mrn, demo, ins, rec, date_of_service=None):
 app.upload_patient_files = fake_upload
 app._ask_mrn_manually = lambda *a, **k: None   # retry dialog -> Skip
 
-app.start_processing(); pump(root, 0.3)
+start_run(); pump(root, 0.3)
 check("#1 run started: Start disabled, Stop enabled",
       str(app.start_btn["state"]) == "disabled" and str(app.stop_btn["state"]) == "normal")
 print("TITLE:", root.title()); check("#6 title shows progress", root.title().startswith("1/2"))
@@ -216,7 +221,7 @@ res_win.destroy()
 app.clear_processed_history()
 calls.clear()
 app.upload_patient_files = lambda *a, **k: (calls.append(1), time.sleep(1.0), True)[-1]
-app.start_processing(); pump(root, 0.3)
+start_run(); pump(root, 0.3)
 app.stop_processing(); pump(root, 0.1)
 check("#1 after Stop: Start still disabled while patient finishes",
       str(app.start_btn["state"]) == "disabled" and app.stop_btn.cget("text") == "Stopping…")
@@ -244,7 +249,7 @@ calls.clear()
 app.upload_patient_files = lambda *a, **k: (calls.append(1), False)[-1]     # every upload fails -> retry
 def broken_dialog(*a, **k): raise RuntimeError("simulated dialog crash")
 app._ask_mrn_manually = broken_dialog
-app.start_processing(); pump(root, 1.5)
+start_run(); pump(root, 1.5)
 check("review: dialog crash -> run ends and Start unlocks", str(app.start_btn["state"]) == "normal")
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
 check("review: that run is reported as stopped", len(wins) == 1 and "stopped" in wins[0].title())
@@ -253,7 +258,7 @@ for w in wins: w.destroy()
 # Review: Stop pressed in a retry box counts as stopped
 app.clear_processed_history()
 app._ask_mrn_manually = lambda *a, **k: "__STOP__"
-app.start_processing(); pump(root, 1.0)
+start_run(); pump(root, 1.0)
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
 check("review: Stop in retry box -> 'stopped'", len(wins) == 1 and "stopped" in wins[0].title()
       and str(app.start_btn["state"]) == "normal")
@@ -294,7 +299,7 @@ def fake_path(fp, ss, wait, date_collected=None):
     return not fp.endswith("scan_03.pdf")
 app.process_path_patient = fake_path
 app._ask_search_string_manually = lambda *a, **k: None   # retry -> Skip
-app.start_processing(); pump(root, 2.0)
+start_run(); pump(root, 2.0)
 check("Pathology: all 6 files attempted + run ended", len(pcalls) == 6 and str(app.start_btn["state"]) == "normal")
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
 check("Pathology: results window titled", len(wins) == 1 and wins[0].title() == "Pathology run finished")
@@ -302,6 +307,66 @@ tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class()
 vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []
 check("Pathology: skipped file listed", len(vals) == 1 and vals[0][1] == "scan_03.pdf")
 for w in wins: w.destroy()
+
+# ---------- Start runs Check Files first, then the run by itself ----------
+app.clear_processed_history()
+app.check_files_complete = False
+app._processed_files = set()
+pcalls.clear()
+app._sis_ready = lambda: False
+app._ask_search_string_manually = lambda *a, **k: None
+app.process_path_patient = lambda fp, ss, wait, date_collected=None: (pcalls.append(fp), True)[1]
+mark = int(app.log_text.index("end-1c").split(".")[0])
+app.start_processing(); pump(root, 3.0)
+text = app.log_text.get(f"{mark}.0", "end")
+check("Start without Check Files: Check Files runs first",
+      "running Check Files first" in text and text.find("CHECK FILES  ·") < text.find("Check Files complete"))
+check("... then the run starts by itself and uploads every file",
+      text.find("Check Files complete") < text.find("▌ RUN ") and len(pcalls) == 6)
+check("... and the run used the Check Files results (no reading during the run)",
+      "Search string from pre-scan" in text and "Reading chart ID or name" not in text)
+check("... Start is unlocked at the end", str(app.start_btn["state"]) == "normal")
+for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]: w.destroy()
+
+# Already checked for this mode: Start goes straight to the run
+pcalls.clear(); app.clear_processed_history(); app._processed_files = set()
+mark = int(app.log_text.index("end-1c").split(".")[0])
+app.start_processing(); pump(root, 2.0)
+text = app.log_text.get(f"{mark}.0", "end")
+check("Check Files already done: Start goes straight to the run", "CHECK FILES  ·" not in text and len(pcalls) == 6)
+for w in [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]: w.destroy()
+
+# A Check Files for the other mode does not count
+app.mode.set("Records"); pump(root, 0.1)
+check("changing mode clears the finished Check Files", not app.check_files_complete
+      and "mode changed" in app.check_status_label.cget("text"))
+app.mode.set("Pathology"); pump(root, 0.1)
+
+# Check Files stopped -> the run does not start
+pcalls.clear(); app.clear_processed_history(); app._processed_files = set()
+app.check_files_complete = False
+slow = app._pathology_search_from_pdf
+def stop_during(fp):
+    app.stop_processing(); return slow(fp)
+app._pathology_search_from_pdf = stop_during
+app.start_processing(); pump(root, 2.0)
+check("Check Files stopped: the run does not start", not pcalls and not getattr(app, "_start_after_check", False)
+      and str(app.start_btn["state"]) == "normal")
+app._pathology_search_from_pdf = slow
+
+# No browser: nothing starts, the user is told
+shown = []
+real_box, saved_driver = mod.messagebox, app.driver
+class RecordingBox:
+    def __getattr__(self, name): return getattr(real_box, name)
+    def showerror(self, *a, **k): shown.append(a)
+set_everywhere("messagebox", RecordingBox())
+app.driver = None
+app.start_processing(); pump(root, 0.3)
+check("Start with no browser open: error shown, nothing runs", shown and "open the browser" in shown[0][1]
+      and not getattr(app, "_checking", False) and not pcalls)
+app.driver = saved_driver
+set_everywhere("messagebox", real_box)
 
 # Run banners: every run numbered, a coloured bar at start and end, the number on each heading
 import re as _re

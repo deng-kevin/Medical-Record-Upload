@@ -65,6 +65,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self._ocr_tapes = {}
         self._ocr_reads = {}
         self.check_files_complete = False
+        self._check_left_out = set()   # files left out by Check Files (SIS check)
         self._last_ocr_text = ""
         self._last_ocr_text_raw = ""
         self._ocr_stories = {}   # OCR debug: one history per scanned file
@@ -222,8 +223,22 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
 
     def start_processing(self):
-        if getattr(self, "_run_active", False):
-            return   # a run is still finishing — never drive Chrome twice
+        if getattr(self, "_run_active", False) or getattr(self, "_checking", False):
+            return   # a run or Check Files is still going — never drive Chrome twice
+        if not self._check_is_current():
+            # Check Files first, then the run starts by itself: every question
+            # (unreadable scans, patients SIS can't find) comes before the run.
+            if not self.batch_folder:
+                messagebox.showerror("Error", "Please select a batch folder first")
+                return
+            if not self.driver:
+                messagebox.showerror("Error", "Please open the browser first")
+                return
+            self.log("Start Processing: running Check Files first, so every question comes "
+                     "before the run. The run starts by itself afterwards.")
+            self._start_after_check = True
+            self.check_files()
+            return
         self.processing = True
         if not self.check_files_complete:
             self._ocr_stories = {}       # no Check Files: the report starts with this run
@@ -235,6 +250,11 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             threading.Thread(target=self.process_path_batch, daemon=True).start()
         else:
             threading.Thread(target=self.process_batch, daemon=True).start()
+
+    def _check_is_current(self):
+        """Check Files has finished for this folder, mode and Test Mode setting."""
+        return bool(self.check_files_complete) and getattr(self, "_checked_for", None) == (
+            self.mode.get(), bool(self.test_mode.get()))
 
     def stop_processing(self):
         if getattr(self, "_checking", False) and not getattr(self, "_run_active", False):

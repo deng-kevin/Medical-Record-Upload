@@ -29,8 +29,8 @@ check("sign-in message logged right away", "Please log in to SIS Complete, Switc
 check("Start hint not logged yet", not any("Start Processing" in l for l in u.logs))
 check("Start hint scheduled 5 seconds later", len(later) == 1 and later[0][0] == 5000)
 later[0][1]()
-check("after 5 s: \"Click 'Start Processing' to begin uploads\"",
-      u.logs[-1] == "Click 'Start Processing' to begin uploads")
+check("after 5 s: \"Click 'Start Processing' to begin\" (and it runs Check Files first)",
+      u.logs[-1] == "Click 'Start Processing' to begin (it runs Check Files first if needed)")
 
 # Chrome fails to open: no Start hint
 later.clear()

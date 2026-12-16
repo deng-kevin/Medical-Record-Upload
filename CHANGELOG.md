@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files reads three scans at a time
+## Start runs Check Files first, then the run by itself
 2026-12-15
+
+- **One click to start.** If Check Files hasn't been run for this folder and mode, Start
+  Processing runs it first and then starts the run by itself. Every question (a scan that can't
+  be read, a patient SIS can't find) now comes before the run, so once the run starts you can
+  leave it. If Check Files was already run, Start goes straight to the run as before.
+- If Check Files is stopped, or leaves nothing to upload, the run does not start.
+- Start now says so right away if the browser isn't open, before reading any scans.
+- **Fixed:** running Check Files in one mode and then switching mode used the other mode's
+  results (a name and birth date could be used as an MRN). Changing the mode now clears them and
+  shows "Pre-scan: not run (mode changed)", and Start checks that the results match the current
+  mode and Test Mode setting.
+
+## Check Files reads three scans at a time
+2026-12-15 · `a73f264`
 
 - **Check Files reads scans more than twice as fast.** It now reads three files at the same time
   (one per processor core, keeping one free for the window and Chrome). On a real folder of 30

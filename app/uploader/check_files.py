@@ -39,6 +39,7 @@ class CheckFilesMixin:
         Phase 2 — report every failure at once, then prompt for manual input."""
         try:
             mode = self.mode.get()
+            self._checked_for = (mode, bool(self.test_mode.get()))
             pdf_files = sorted([f for f in os.listdir(self.batch_folder) if f.lower().endswith('.pdf')])
 
             if mode == "Records":
@@ -126,6 +127,7 @@ class CheckFilesMixin:
 
                     if result == "__STOP__":
                         self.log(f"  — Check Files stopped by user")
+                        self._start_after_check = False
                         self._dialog_polling_active = False
                         self._ui(self._set_checking_state, False)
                         self._ui(lambda: self.check_status_label.config(
@@ -189,8 +191,21 @@ class CheckFilesMixin:
             self._ui(lambda: self.check_status_label.config(text=status_text, foreground=color))
             self._ui(self._set_checking_state, False)
 
+            # Started from Start Processing: go straight on to the run
+            if self.__dict__.pop("_start_after_check", False):
+                to_upload = [f for f in scan_files
+                             if os.path.join(self.batch_folder, f) in self.mrn_cache
+                             and os.path.join(self.batch_folder, f) not in self._check_left_out
+                             and os.path.join(self.batch_folder, f) not in self._processed_files]
+                if to_upload:
+                    self.log("Check Files is done. Starting the run.")
+                    self._ui(self.start_processing)
+                else:
+                    self.log("Nothing is left to upload, so the run was not started.")
+
         except Exception as e:
             self.log(f"ERROR in Check Files: {str(e)}")
+            self._start_after_check = False
             self._dialog_polling_active = False
             self._ui(lambda: self.check_status_label.config(
                 text="Check failed — see log", foreground="red"))
@@ -229,6 +244,7 @@ class CheckFilesMixin:
 
     def _end_check_stopped(self):
         self.log("  — Check Files stopped by user")
+        self._start_after_check = False
         self._dialog_polling_active = False
         self._ui(self._set_checking_state, False)
         self._ui(lambda: self.check_status_label.config(text="Stopped by user", foreground="orange"))

@@ -32,7 +32,7 @@ class BrowserMixin:
             self.driver.get(url)
             self.log("Please log in to SIS Complete, Switch to Nursing Mode")
             # Give time to sign in before pointing at the next step.
-            self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin uploads"))
+            self.root.after(5000, lambda: self.log("Click 'Start Processing' to begin (it runs Check Files first if needed)"))
         except Exception as e:
             self.log(f"ERROR: Failed to open browser: {str(e)}")
             messagebox.showerror("Error", f"Failed to open browser:\n{str(e)}")

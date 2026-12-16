@@ -59,14 +59,17 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 3. **In the program:**
    - Choose **Records** or **Pathology**.
    - Click **Browse** and pick the folder of scans.
-4. **Click Check Files.** This does two things before anything is uploaded:
+4. **Click Check Files** (or go straight to Start Processing, which runs Check Files first when
+   it hasn't been run for this folder and mode). This does two things before anything is uploaded:
    - It reads every scan, three at a time, so this part takes less than half as long as
      before. The log still lists the files one by one, in folder order. If a name, MRN or date
      can't be read, it asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. If a patient can't be
      found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you
      about it now, not halfway through the run.
-5. **Click Start Processing.** The program goes through each patient on its own. You can minimize
+5. **Click Start Processing.** If Check Files hasn't run yet, it runs first and the run then
+   starts by itself, so every question comes at the beginning and you can walk away once the
+   run has started. The program goes through each patient on its own. You can minimize
    Chrome; it keeps working. Each run is numbered: it starts and ends with a coloured bar in the
    log (**RUN 2 · Pathology · folder · started 15:46** ... **END OF RUN 2**), each run in a
    different colour, and every patient heading says which run it belongs to. Check Files has its
