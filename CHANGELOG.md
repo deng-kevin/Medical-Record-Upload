@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The program notices when the mode doesn't match the scans
+## Check Files stops when a scan is missing or extra in Records
 2026-12-16
+
+- **New safety check.** In Records, the scans go in groups of 3 per patient, facesheet first. If
+  one scan is missing or extra, every group after it shifts, and the patient before that point
+  and every patient after it would get the wrong files, on the wrong chart. When the total
+  isn't a multiple of 3 this was already caught. But a missing scan and an extra scan elsewhere
+  (or two missing) keep the total right and went unnoticed.
+- Now Check Files looks at each patient's first scan. If most look like facesheets and some
+  don't, it names the first odd one and asks to stop (Yes is the default) before any question
+  or upload. You can still choose to go on.
+- Measured on the real Records folder: all 10 first scans looked like facesheets, and none of
+  the 20 other scans did. So a shift shows up plainly, and the current folder asks nothing.
+- It stays quiet when too few patients (under 3) or too few facesheets can be read to judge.
+- New test `test_shifted_groups.py`.
+
+## The program notices when the mode doesn't match the scans
+2026-12-16 · `db3f0d6`
 
 - **New:** if the folder holds Pathology reports but the mode is Records (or the other way
   round), Check Files used to fail on every scan, and then ask you about each one. Now the

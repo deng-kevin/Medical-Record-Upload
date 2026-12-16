@@ -76,6 +76,7 @@ class CheckFilesMixin:
             success_count = 0
             # (filename, full_path, ocr_hint) for every file that failed OCR
             failed_items = []
+            kinds = []      # (position, file, what it looks like), for _groups_shifted
 
             # ── Phase 1: scan everything, no blocking prompts ─────────────
             # Several files are read at once (see _ocr_workers); the log still
@@ -106,6 +107,7 @@ class CheckFilesMixin:
                     got = job.result()
                     if got is None or self._check_stop:
                         return self._end_check_stopped()
+                    kinds.append((idx, filename, self._looks_like(got.get("raw"))))
 
                     self.log(f"  [{idx}/{len(scan_files)}] {filename}")
                     for line in got["lines"]:
@@ -125,6 +127,16 @@ class CheckFilesMixin:
                         failed_items.append((filename, full_path, got["raw"]))
             finally:
                 pool.shutdown(wait=True, cancel_futures=True)
+
+            # Records: a facesheet slot that isn't a facesheet means the groups of 3
+            # have shifted (a scan missing or extra), before anything is asked or uploaded.
+            if mode == "Records" and self._groups_shifted(kinds):
+                self._start_after_check = False
+                self._dialog_polling_active = False
+                self._ui(self._set_checking_state, False)
+                self._ui(lambda: self.check_status_label.config(
+                    text="Stopped: check the folder", foreground="orange"))
+                return
 
             # ── Phase 2: report all failures, then prompt one by one ──────
             skipped = []
@@ -362,6 +374,35 @@ class CheckFilesMixin:
             self._preread_after = None
             self._start_preread()
         self._preread_after = self.root.after(delay, go)
+
+    def _groups_shifted(self, kinds):
+        """Records: every first scan of 3 should be a facesheet. Measured on a real
+        folder: all 10 facesheets looked like one, and none of the 20 other scans
+        did. When most do and some don't, a scan is probably missing or extra:
+        the patient before the odd one and everyone after would get the wrong
+        files. Asks to stop; True when Check Files should stop."""
+        if len(kinds) < 3:
+            return False
+        faces = [k for k in kinds if k[2] == "Records"]
+        odd = [k for k in kinds if k[2] != "Records"]
+        if not odd or len(faces) < max(2, (len(kinds) + 1) // 2):
+            return False
+        first = odd[0]
+        self.log(f"\n⚠ {len(odd)} of the {len(kinds)} first-of-three scans don't look like a facesheet: "
+                 + ", ".join(f"{fn} (patient {pos})" for pos, fn, _ in odd[:6])
+                 + (" …" if len(odd) > 6 else ""))
+        stop = self._ui_wait(
+            messagebox.askyesno, "Check the folder",
+            f"{first[1]} should be a facesheet (the first scan of a patient), but it doesn't look "
+            f"like one, while {len(faces)} other first scans do.\n\n"
+            "A scan is probably missing or extra just before it. Then the patient before it and "
+            "every patient after it would get the wrong files, on the wrong chart.\n\n"
+            "Stop Check Files so you can check the folder?", icon="warning", default="yes")
+        if stop:
+            self.log("Check Files stopped: check the folder's scans are in groups of 3, in order.")
+        else:
+            self.log("You chose to go on although the groups of 3 may have shifted.")
+        return bool(stop)
 
     @staticmethod
     def _looks_like(raw):
