@@ -40,12 +40,15 @@ class Radio:
         for f in spec:
             self.flags.discard("disabled") if f.startswith("!") else self.flags.add(f)
 u._mode_radios = [Radio(), Radio()]
+u.browse_btn = Radio()
 u._set_processing_state(False); u._set_checking_state(False)
 check("idle: mode buttons enabled", all("disabled" not in r.flags for r in u._mode_radios))
 u._set_checking_state(True)
 check("Check Files: mode buttons locked", all("disabled" in r.flags for r in u._mode_radios))
+check("Check Files: folder Browse locked too", "disabled" in u.browse_btn.flags)
 u._set_processing_state(True); u._set_checking_state(False)
 check("run after Check Files: still locked", all("disabled" in r.flags for r in u._mode_radios))
 u._set_processing_state(False)
-check("run over: unlocked", all("disabled" not in r.flags for r in u._mode_radios))
+check("run over: unlocked", all("disabled" not in r.flags for r in u._mode_radios)
+      and "disabled" not in u.browse_btn.flags)
 print("\nALL PASS" if ok else "\nSOME FAILED")

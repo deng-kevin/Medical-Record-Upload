@@ -4,8 +4,26 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The SIS check knows at once when Chrome isn't on SIS
+## The folder can't be changed mid-run; the MRN box takes pasted MRNs
 2026-12-16
+
+- **Fixed: Browse during a run or Check Files.** The folder Browse button stayed usable while
+  busy. Picking another folder mid-run emptied the MRNs Check Files had read, including the ones
+  you typed in. The rest of the run then read every scan again and could ask for those MRNs a
+  second time. Browse is now greyed out while busy, like the Records / Pathology buttons, and
+  comes back when the run ends.
+- **Fixed: a typed folder path was ignored.** You could type in the Batch Folder box, but only
+  Browse changed the folder, so the run used the old one without saying so. The box is now
+  read-only. Its text can still be selected and copied.
+- **Easier MRN entry.** The MRN box now takes `12 345`, `12-345`, `MRN: 12345` or `#12345` as
+  12345, instead of asking whether to use a value that isn't 5 digits. Anything less clear,
+  such as 4 or 6 digits or an MRN with a date, still asks.
+- Code comments brought up to date (Clear History moved and can be undone).
+- New test `test_typed_mrn.py`. New checks in `test_keep_awake.py` (Browse locked while busy)
+  and `test_gui.py` (the read-only folder box).
+
+## The SIS check knows at once when Chrome isn't on SIS
+2026-12-16 · `644f437`
 
 - **Faster:** before looking patients up, the SIS check waited up to 3 seconds for SIS's search
   box. When Chrome showed a blank page or a Chrome error page, it waited all 3 seconds for a

@@ -190,6 +190,8 @@ check("#5 test mode starts off", app.test_mode.get() is False)
 app.mode.set("Pathology"); app._save_settings(); root.destroy()
 root, app = new_app()
 check("#5 Pathology mode restored", app.mode.get() == "Pathology")
+check("folder box is read-only and shows the folder (Browse chooses it)",
+      str(app.folder_entry.cget("state")) == "readonly" and app.folder_entry.get() == batch)
 root.update()
 check("started in Pathology: Auto-close and Close Unclosed Cases hidden",
       not app.auto_close_chk.winfo_manager() and not app.close_cases_btn.winfo_manager())

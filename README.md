@@ -65,7 +65,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    - Click **Browse** and pick the folder of scans. The program reopens the last folder by
      itself. Once that folder is all uploaded, it opens the newest folder beside it that still
      has scans to upload (each day's scans arrive as a new folder), and the log says so. Check
-     the folder name before you start.
+     the folder name before you start. The folder can only be changed with Browse, and not
+     while a run or Check Files is going.
 4. **Click Check Files** (or go straight to Start Processing, which runs Check Files first when
    it hasn't been run for this folder and mode). This does two things before anything is uploaded:
    - It reads every scan, three at a time, so this part takes less than half as long as

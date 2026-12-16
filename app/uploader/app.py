@@ -329,9 +329,11 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         the input boxes and the upload history would follow the new mode while
         the scans were read and uploaded in the old one."""
         busy = bool(self.__dict__.get("_run_active") or self.__dict__.get("_checking"))
-        for radio in self.__dict__.get("_mode_radios", []):
+        # The folder too: choosing another one mid-run emptied the MRNs read (and
+        # typed) in Check Files, so the rest of the run read them all again.
+        for widget in self.__dict__.get("_mode_radios", []) + [self.__dict__.get("browse_btn")]:
             try:
-                radio.state(["disabled"] if busy else ["!disabled"])
+                widget.state(["disabled"] if busy else ["!disabled"])
             except Exception:
                 pass
         self._refresh_close_cases_btn()

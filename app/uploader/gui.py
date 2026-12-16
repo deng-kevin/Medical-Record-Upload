@@ -69,7 +69,6 @@ class GuiMixin:
         pause_spin.pack(side=tk.LEFT, padx=5)
         ttk.Label(pause_frame, text="(0 = no pause, useful for watching)").pack(side=tk.LEFT)
 
-        # Rarely used, and Clear History can't be undone: kept away from Start
         tools = ttk.LabelFrame(win, text="Help", padding="10")
         tools.pack(fill=tk.X, padx=12, pady=6)
         ttk.Button(tools, text="Troubleshooting Guide",
@@ -113,9 +112,11 @@ class GuiMixin:
         folder_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=5)
         
         ttk.Label(folder_frame, text="Batch Folder:").grid(row=0, column=0, sticky=tk.W)
-        self.folder_entry = ttk.Entry(folder_frame, width=50)
+        # Read-only: the folder is chosen with Browse (a typed path was ignored).
+        self.folder_entry = ttk.Entry(folder_frame, width=50, state="readonly")
         self.folder_entry.grid(row=0, column=1, padx=5)
-        ttk.Button(folder_frame, text="Browse", command=self.browse_folder).grid(row=0, column=2)
+        self.browse_btn = ttk.Button(folder_frame, text="Browse", command=self.browse_folder)
+        self.browse_btn.grid(row=0, column=2)
         self.check_btn = ttk.Button(folder_frame, text="Check Files", command=self.check_files)
         self.check_btn.grid(row=0, column=3, padx=(5, 0))
 
@@ -487,7 +488,7 @@ class GuiMixin:
 
     def _toggle_settings(self, show=None):
         """Open or close the Settings window (SIS URL, Tesseract path, Test Mode,
-        pause, Clear History, Troubleshooting Guide). It opens beside the main window."""
+        pause, SIS check, Troubleshooting Guide). It opens beside the main window."""
         show = (not self._settings_visible) if show is None else show
         self._settings_visible = show
         win = self._settings_win
@@ -670,6 +671,8 @@ class GuiMixin:
             self.tesseract_entry.insert(0, filename)
     
     def browse_folder(self):
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            return      # locked while busy (the button is greyed out; this is a backstop)
         # Start one level above the last folder used: each day's scans arrive
         # as a new sibling folder there.
         last = self.batch_folder or self._settings.get("batch_folder", "")
@@ -683,8 +686,10 @@ class GuiMixin:
     def _select_batch_folder(self, folder, announce=True):
         """Make `folder` the batch folder and reset everything tied to the old one."""
         self.batch_folder = folder
+        self.folder_entry.config(state="normal")
         self.folder_entry.delete(0, tk.END)
         self.folder_entry.insert(0, folder)
+        self.folder_entry.config(state="readonly")
 
         # Reset MRN cache whenever the folder changes
         self.mrn_cache = {}
@@ -883,7 +888,7 @@ class GuiMixin:
         validation_label.pack()
 
         def on_ok(event=None):
-            val = mrn_var.get().strip()
+            val = self._clean_typed_mrn(mrn_var.get())
             if val and not re.fullmatch(r'\d{5}', val):
                 validation_label.config(text="MRN must be exactly 5 digits")
                 if not messagebox.askyesno(
@@ -916,6 +921,22 @@ class GuiMixin:
             entry.focus_set()
         dialog.wait_window()
         return result[0]
+
+    @staticmethod
+    def _clean_typed_mrn(text):
+        """What was typed or pasted in the MRN box, as an MRN when it clearly is one:
+        '12 345', '12-345' and 'MRN: 12345' all give '12345'. Anything else is
+        returned as typed (trimmed), so the 'not 5 digits' question still comes up."""
+        val = (text or "").strip()
+        if re.fullmatch(r"\d{5}", val):
+            return val
+        joined = re.sub(r"[\s\-]", "", val)
+        if re.fullmatch(r"\d{5}", joined):
+            return joined
+        runs = re.findall(r"\d+", val)
+        if len(runs) == 1 and len(runs[0]) == 5 and re.fullmatch(r"(?i)\s*(mrn|#|no\.?)?\s*[:#]?\s*\d{5}\s*", val):
+            return runs[0]
+        return val
 
     def _eta_str(self, remaining):
         """Return a human-readable ETA string based on patients/files still to go."""
