@@ -42,9 +42,9 @@ check("same name, not listed -> can be a patient", not r._is_ordering_physician(
 r._ORDERING_PHYSICIANS = saved
 
 # No web address in the program's code
-code = [f for f in subprocess.run(["git", "ls-files", "app"], capture_output=True, text=True,
-                                  cwd=os.path.join(here, "..")).stdout.split() if f.endswith(".py")]
-urls = [f for f in code if re.search(r"https?://[a-z0-9-]+(\.[a-z0-9-]+)+", open(os.path.join(here, "..", f), encoding="utf-8").read())]
+app_dir = os.path.dirname(os.path.abspath(SCRIPT))       # works without git (e.g. an unzipped release)
+code = glob.glob(os.path.join(app_dir, "*.py")) + glob.glob(os.path.join(app_dir, "uploader", "*.py"))
+urls = [f for f in code if re.search(r"https?://[a-z0-9-]+(\.[a-z0-9-]+)+", open(f, encoding="utf-8").read())]
 check("no web address written in the program's code", code and not urls)
 
 # Blank URL: a clear message, Chrome is not started

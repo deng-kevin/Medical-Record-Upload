@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Move the SIS address and doctor list out of the code
+## Prepare the first release zip
 2026-12-15
+
+- **Releases.** The program can now be downloaded as one zip from the repository's Releases page:
+  the program files plus the Python, Tesseract and Poppler installers in `Setup/`. The README's
+  new "Getting the program" section and the Setup steps say how to use it.
+- A test that listed the program's files through git now lists them directly, so all tests also
+  run in an unzipped copy.
+
+## Move the SIS address and doctor list out of the code
+2026-12-15 · `b927dd9`
 
 - **This center's details are no longer in the code on GitHub.** The SIS Complete web address and
   the list of ordering physicians moved to `app/data/site.json`, a file that stays on this computer.

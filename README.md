@@ -14,14 +14,23 @@ It has two modes:
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 
+## Getting the program
+
+On GitHub, open the repository's **Releases** page and download the newest
+`Medical-Record-Upload-<version>.zip`. Unzip it where you want the program to live (for example
+in your Videos or Documents folder), then follow Setup below. The zip has the program and, in
+`Setup/`, the installers for Python, Tesseract and Poppler. It does not have `app/data/site.json`
+(this center's details), your logs or your upload history: those stay on each computer.
+
 ## Setup (once per computer)
 
-1. Install:
-   - **Python 3.8 or newer** (python.org)
+1. Install (the release zip has the installers in `Setup/`):
+   - **Python 3.8 or newer** (python.org; `Setup/python-manager-*.msix`)
    - **Google Chrome**
-   - **Tesseract OCR**, the Windows build from UB Mannheim (github.com/UB-Mannheim/tesseract/wiki)
-   - **Poppler** for Windows (github.com/oschwartz10612/poppler-windows/releases), with its `bin`
-     folder on the PATH
+   - **Tesseract OCR**, the Windows build from UB Mannheim (github.com/UB-Mannheim/tesseract/wiki;
+     `Setup/tesseract-ocr-w64-setup-*.exe`)
+   - **Poppler** for Windows (github.com/oschwartz10612/poppler-windows/releases;
+     `Setup/Release-*.zip`): unzip it, and put its `Library\bin` folder on the PATH
 2. Run `Setup/setup.bat`. It installs the Python packages listed in `requirements.txt` (selenium,
    pytesseract, Pillow and pdf2image, at the versions the program was tested with).
 3. Double-click `Setup/make_shortcut.bat`. It creates the **Medical Records Uploader** shortcut
