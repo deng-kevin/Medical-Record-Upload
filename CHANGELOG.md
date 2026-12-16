@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## README: leaving it to run
+## Pathology never opens a lone search row that is another patient
 2026-12-16
+
+- **Fixed:** when SIS showed exactly one patient for a search, the program clicked it without
+  looking. In Records, the chart's MRN is checked after opening it. In Pathology there was no
+  such check: if the list still showed the previous patient's row while SIS redrew it, or
+  SIS returned one unrelated patient, the report could go to that chart and be marked
+  Reviewed.
+- Now, for a name + DOB search, the lone row must show the DOB or the last name, as SIS rows
+  do. If it doesn't, the program looks once more after a second (the list may still be
+  redrawing). If it still doesn't match, it doesn't open the chart, and the file goes to the
+  usual retry and failure list.
+- A name spelled differently in SIS still works when the DOB matches. ID searches work as
+  before: what SIS shows of an ID in a row isn't known, so it isn't assumed.
+- New checks in `test_search_rows.py`.
+
+## README: leaving it to run
+2026-12-16 · `4fcb10a`
 
 - New README section "Leaving it to run": the PC stays awake during a run, and questions
   bring the window back. This entry also records the commit before it, which went out

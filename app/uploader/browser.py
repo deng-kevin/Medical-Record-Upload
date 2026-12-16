@@ -426,6 +426,25 @@ class BrowserMixin:
                 hits.append((row, ratio))
         return hits
 
+    @staticmethod
+    def _row_fits(row_text, must_contain):
+        """Loose check for a lone row of a name + DOB search (Pathology): it shows
+        the DOB or the last name, as SIS rows do ("LAST, FIRST … MM/DD/YYYY").
+        Anything else is plainly another patient, or the previous patient's list
+        not yet redrawn. ID searches pass: what SIS shows of an ID in a row isn't
+        known, and Records checks the chart's MRN after opening it."""
+        text = re.sub(r"\s+", " ", row_text or "").lower()
+        want = re.sub(r"\s+", " ", must_contain or "").strip().lower()
+        if not want:
+            return True
+        dob = re.search(r"\d{1,2}/\d{1,2}/\d{4}", want)
+        if dob:
+            if dob.group(0) in text:
+                return True
+            last = want.split(",")[0].strip()
+            return len(last) >= 2 and last in text
+        return True
+
     def _click_search_result(self, wait, must_contain):
         """Click the patient row that matches. One row is clicked. Several rows require a unique match."""
         # Wait for VISIBLE result rows, and for the list to stop changing. Hidden
@@ -449,6 +468,19 @@ class BrowserMixin:
             + " | ".join(text[:60] for text in texts[:5])
         )
         if len(visible) == 1:
+            if not self._row_fits(texts[0], must_contain):
+                # Maybe the list from the last patient, still being redrawn: one more look.
+                time.sleep(1.0)
+                again = self._wait_search_rows(3)
+                if len(again) == 1 and self._row_fits(self._row_text(again[0]), must_contain):
+                    visible, texts = again, [self._row_text(again[0])]
+                else:
+                    self._last_failure_hint = (
+                        f"The only patient SIS showed for '{must_contain}' doesn't match it "
+                        f"(row: {texts[0][:60]}). Not opening that chart.")
+                    self.log("    ✗ The only search row is not this patient (no matching ID, "
+                             "DOB or last name) — not clicking it")
+                    return False
             self.driver.execute_script("arguments[0].click();", visible[0])
             return True
         needle = re.sub(r"\s+", " ", must_contain or "").strip().lower()

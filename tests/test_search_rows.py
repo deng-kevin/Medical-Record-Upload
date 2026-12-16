@@ -29,3 +29,28 @@ print(f"  took {time.time()-t:.1f}s")
 u.driver = Page(0, 0.0, ["DOE, JANE 12345 Female"]); t = time.time()
 r = u._click_search_result(None, "12345")
 chk("normal search -> clicks within ~0.5s", r and time.time() - t < 0.8)
+
+# A lone row is checked before it is clicked (Pathology has no later check).
+class Redraw(Page):
+    """One row of the previous patient, replaced by the right row after `swap` s."""
+    def __init__(s, old_text, new_text, swap):
+        super().__init__(0, 0.0, [old_text]); s.old_text, s.new_text, s.swap = old_text, new_text, swap
+    def find_elements(s, by, v):
+        txt = s.new_text if (s.swap is not None and time.time() - s.t0 > s.swap) else s.old_text
+        return [Row(s, 0, txt)]
+u.driver = Redraw("ROE, RICHARD 02/02/1960 Male", None, None)
+r = u._click_search_result(None, "Doe, Jane 01/01/1970")
+chk("the only row is another patient (no DOB, no last name): not clicked",
+    r is False and u.driver.clicked is None and "doesn't match" in u._last_failure_hint)
+u.driver = Redraw("ROE, RICHARD 02/02/1960 Male", "DOE, JANE 01/01/1970 Female", 0.5)
+r = u._click_search_result(None, "Doe, Jane 01/01/1970")
+chk("the previous patient's row, redrawn in time: the right row is clicked",
+    r is True and u.driver.clicked.startswith("DOE"))
+u.driver = Redraw("DOEE, JAEN 01/01/1970 Female", None, None)
+r = u._click_search_result(None, "Doe, Jane 01/01/1970")
+chk("a lone row with the DOB (name spelled differently in SIS): clicked", r is True)
+u.driver = Redraw("SMITH, ANN 67890 Female", None, None)
+r = u._click_search_result(None, "12345")
+chk("ID search: the lone row is used, as before (Records checks the chart's MRN next)", r is True)
+
+print("\nALL PASS" if ok else "\nSOME FAILED")
