@@ -190,7 +190,14 @@ check("#5 test mode starts off", app.test_mode.get() is False)
 app.mode.set("Pathology"); app._save_settings(); root.destroy()
 root, app = new_app()
 check("#5 Pathology mode restored", app.mode.get() == "Pathology")
-app.mode.set("Records")
+root.update()
+check("started in Pathology: Auto-close and Close Unclosed Cases hidden",
+      not app.auto_close_chk.winfo_manager() and not app.close_cases_btn.winfo_manager())
+app.mode.set("Records"); root.update()
+check("back to Records: both shown, Close Unclosed Cases after the checkbox",
+      app.auto_close_chk.winfo_manager() == "pack" and app.close_cases_btn.winfo_manager() == "pack"
+      and app.close_cases_btn.master.pack_slaves().index(app.close_cases_btn)
+          > app.close_cases_btn.master.pack_slaves().index(app.auto_close_chk))
 
 # ---------- #2 log from a worker thread, #4 colours ----------
 start_lines = int(app.log_text.index('end-1c').split('.')[0])

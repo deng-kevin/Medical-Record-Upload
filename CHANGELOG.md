@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Cases that failed to close are closed once more at the end of a run
+## The checklist shows when each case was left open
 2026-12-16
+
+- Each line of the Close Unclosed Cases checklist now ends with "left open <date time>". An old
+  entry stands out, because that case may since have been closed by hand in SIS. A case that
+  already reads "Case Signed" is not clicked again.
+- New checks in `test_gui.py`. Starting in Pathology mode hides both Auto-close and Close
+  Unclosed Cases. Switching to Records shows them again, with the button after the checkbox.
+
+## Cases that failed to close are closed once more at the end of a run
+2026-12-16 · `3e065b3`
 
 - **New: automatic close retry.** Failed uploads have been tried once more at the end of a run
   for a while. Cases whose closing failed with an error were not: they waited for you. Those

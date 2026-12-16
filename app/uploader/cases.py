@@ -568,7 +568,7 @@ class CasesMixin:
             area.window_create(tk.END, window=ttk.Checkbutton(
                 area, variable=var, command=show_count,
                 text=f"MRN {e['mrn']}  ·  case {e['date']}  ·  {e.get('file', '')}  ·  "
-                     f"{e.get('reason', '')}"))
+                     f"{e.get('reason', '')}" + (f"  ·  left open {e['when']}" if e.get("when") else "")))
             area.insert(tk.END, "\n")
         area.config(state=tk.DISABLED)
         count.pack(anchor=tk.W, padx=12, pady=(6, 0))
