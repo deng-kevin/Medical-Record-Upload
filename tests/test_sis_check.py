@@ -194,4 +194,23 @@ check("full Check Files: wrong MRN asked about, skipped, left out",
       len(u.asked) == 1 and os.path.join(d, "s_004.pdf") in u._check_left_out)
 check("full Check Files: summary counts 1/2 ready and finishes",
       "Check Files complete: 1/2 MRNs ready" in log and u.check_files_complete and states[-1] is False)
+
+# _sis_ready itself: a blank / Chrome page answers at once, without waiting
+import time as _time
+class _Box:
+    def is_displayed(self): return True
+    def is_enabled(self): return True
+class _Drv:
+    def __init__(s, url): s.url = url
+    @property
+    def current_url(s):
+        if s.url is None: raise RuntimeError("chrome gone")
+        return s.url
+    def find_element(s, *a): return _Box()
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+for url, want in (("about:blank", False), ("chrome-error://chromewebdata/", False), (None, False),
+                  ("https://sis.example.test/home", True)):
+    u.driver = _Drv(url)
+    t = _time.time(); r = u._sis_ready(); took = _time.time() - t
+    check(f"_sis_ready on {url}: {want}, in {took:.2f}s", r is want and took < 0.5)
 print("\nALL PASS" if ok else "\nSOME FAILED")

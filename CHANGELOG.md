@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The checklist shows when each case was left open
+## The SIS check knows at once when Chrome isn't on SIS
 2026-12-16
+
+- **Faster:** before looking patients up, the SIS check waited up to 3 seconds for SIS's search
+  box. When Chrome showed a blank page or a Chrome error page, it waited all 3 seconds for a
+  box that couldn't appear. It now looks at the page address first and answers at once. Check
+  Files on the real folder in that state: 3.3 s → about 1 s. On SIS itself nothing changes.
+- New checks in `test_sis_check.py`: blank page, Chrome error page, Chrome gone, SIS page.
+- Behaviour check on the real program and the real scan folder, SIS check on and off: 10/10
+  MRNs ready, no errors or message boxes, the right note in the log each time, and the program
+  ended cleanly.
+
+## The checklist shows when each case was left open
+2026-12-16 · `b21bcbf`
 
 - Each line of the Close Unclosed Cases checklist now ends with "left open <date time>". An old
   entry stands out, because that case may since have been closed by hand in SIS. A case that

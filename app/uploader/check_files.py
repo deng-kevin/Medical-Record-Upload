@@ -487,6 +487,12 @@ class CheckFilesMixin:
         if not self.driver:
             return False
         try:
+            # A blank or Chrome page can't be SIS: no need to wait for its search box.
+            if (self.driver.current_url or "").startswith(("about:", "data:", "chrome:", "chrome-error:")):
+                return False
+        except Exception:
+            return False                      # Chrome is gone
+        try:
             WebDriverWait(self.driver, 3).until(
                 EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
             return True
