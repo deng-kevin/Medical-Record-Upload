@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records / Pathology can't be switched during a run or Check Files
+## Test Mode is read once per run
 2026-12-16
+
+- Test Mode (in Settings) can be switched at any time. A run read it at the start, to take only
+  one patient, and again at the end for the results message. Switched during the run, the
+  results could say "only one patient was processed" after a full run, or the reverse. Now
+  each run reads it once, at the start, and uses that value throughout (Records and
+  Pathology).
+
+## Records / Pathology can't be switched during a run or Check Files
+2026-12-16 · `c2ed49c`
 
 - **Fixed:** the mode buttons stayed clickable while a run or Check Files was going. The folder
   was already fixed when a run started, but the mode wasn't. Switching it partway brought up the
