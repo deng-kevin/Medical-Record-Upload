@@ -238,7 +238,12 @@ def fake_upload(mrn, demo, ins, rec, date_of_service=None):
 app.upload_patient_files = fake_upload
 app._ask_mrn_manually = lambda *a, **k: None   # retry dialog -> Skip
 
+check("#8 counts hidden before the first run", not app._counts_frame.winfo_ismapped())
+counts_text = lambda: "  ".join(l.cget("text") for l in app._count_labels.values())
 start_run(); pump(root, 0.3)
+check("#8 counts appear when the run starts", app._counts_frame.winfo_ismapped()
+      and counts_text() == "✓ 0 uploaded  ✗ 0 failed  ↷ 0 skipped")
+check("#8 zero counts are pale", str(app._count_labels["failed"].cget("foreground")) == "#a8a8a8")
 check("#1 run started: Start disabled, Stop enabled",
       str(app.start_btn["state"]) == "disabled" and str(app.stop_btn["state"]) == "normal")
 print("TITLE:", root.title()); check("#6 title shows progress", root.title().startswith("1/2"))
@@ -247,6 +252,9 @@ pump(root, 0.1)
 check("#1 second Start while running is ignored", len(calls) == 1)
 pump(root, 3.8)           # both patients, one automatic retry of patient 2, then the retry box (skip)
 check("#1 run finished: Start enabled again", str(app.start_btn["state"]) == "normal")
+check("#8 Records counts at the end: 1 uploaded, 1 skipped in the retry box",
+      counts_text() == "✓ 1 uploaded  ✗ 0 failed  ↷ 1 skipped"
+      and str(app._count_labels["uploaded"].cget("foreground")) == "#1a7f37")
 check("automatic retry: the failed patient was tried once more without asking", len(calls) == 3 and calls[1] == calls[2])
 _t = app.log_text.get("1.0", "end")
 check("automatic retry comes before the retry box, which only gets what still fails",
@@ -353,6 +361,7 @@ start_run(); pump(root, 2.0)
 check("Pathology: all 6 files attempted, the failed one once more, run ended",
       len(pcalls) == 7 and pcalls[-1].endswith("scan_03.pdf") and str(app.start_btn["state"]) == "normal")
 wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
+check("#8 Pathology counts at the end: 5 uploaded, 1 skipped", counts_text() == "✓ 5 uploaded  ✗ 0 failed  ↷ 1 skipped")
 check("Pathology: results window titled", len(wins) == 1 and wins[0].title() == "Pathology run finished")
 tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if wins else []
 vals = [tr[0].item(i, "values") for i in tr[0].get_children()] if tr else []

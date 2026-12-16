@@ -135,6 +135,16 @@ class GuiMixin:
         self.progress_bar = ttk.Progressbar(progress_frame, mode='determinate')
         self.progress_bar.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=5)
 
+        # Live counts for the current run (shown once a run starts)
+        self._counts_frame = ttk.Frame(progress_frame)
+        self._counts_frame.grid(row=2, column=0, sticky=tk.W)
+        self._count_labels = {}
+        for key in ("uploaded", "failed", "skipped"):
+            lbl = ttk.Label(self._counts_frame, text="", font=("Segoe UI Symbol", 10, "bold"))
+            lbl.pack(side=tk.LEFT, padx=(0, 18))
+            self._count_labels[key] = lbl
+        self._counts_frame.grid_remove()
+
         # Log section
         log_frame = ttk.LabelFrame(main_frame, text="Log", padding="10")
         log_frame.grid(row=6, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=5)
@@ -485,6 +495,21 @@ class GuiMixin:
         self.settings_toggle_btn.config(text="⚙ Settings (open)" if self._settings_visible else "⚙ Settings")
         self.test_mode_label.config(
             text="⚠ Test Mode is ON: first patient only" if self.test_mode.get() else "")
+
+    _COUNT_STYLE = {   # key: (symbol, word, colour when not zero)
+        "uploaded": ("✓", "uploaded", "#1a7f37"),
+        "failed":   ("✗", "failed", "#c62828"),
+        "skipped":  ("↷", "skipped", "#555555"),
+    }
+
+    def _show_counts(self, uploaded=0, failed=0, skipped=0):
+        """Main thread: the live counts under the progress bar. Zero counts are pale."""
+        values = {"uploaded": uploaded, "failed": failed, "skipped": skipped}
+        for key, (symbol, word, colour) in self._COUNT_STYLE.items():
+            n = values[key]
+            self._count_labels[key].config(text=f"{symbol} {n} {word}",
+                                           foreground=colour if n else "#a8a8a8")
+        self._counts_frame.grid()
 
     # Start / Stop colours: green Start and red Stop when they can be used, grey when not
     _START_COLOURS = ("#1a7f37", "#15692d")   # normal, pressed

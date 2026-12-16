@@ -268,6 +268,12 @@ class RecordsMixin:
             total_elapsed = 0.0
             patients_timed = 0
 
+            def live():
+                """The counts under the progress bar."""
+                self._ui(self._show_counts, successful,
+                         len(failed_upload_items) + len(mrn_failed_files),
+                         len(skipped_patients) + len(user_skipped))
+
             reached = 0
             # Process in groups of 3
             for i in range(0, len(pdf_files), 3):
@@ -277,6 +283,7 @@ class RecordsMixin:
 
                 patient_num = (i // 3) + 1
                 reached = patient_num
+                live()
                 patients_left = num_patients - (patient_num - 1)
                 self._eta_countdown_secs = int(avg_secs * patients_left)
                 self._eta_prefix = f"Patient {patient_num}/{num_patients}"
@@ -376,6 +383,7 @@ class RecordsMixin:
                         self._eta_prefix = f"Next patient in {p_remaining}s"
                         time.sleep(1)
             
+            live()
             # ── Automatic retry: every failed upload once more, without asking ──
             # Most failures are SIS being slow for a moment. Only the parts that
             # are still missing are uploaded again, so nothing is attached twice.
@@ -391,6 +399,7 @@ class RecordsMixin:
                         still_failed.extend(failed_upload_items[n:])
                         break
                     p_num, p_mrn, p_demo, p_ins, p_rec, p_dos = item
+                    live()
                     self.log(f"\n  Automatic retry — Patient {p_num}: {os.path.basename(p_demo)} (MRN {p_mrn})")
                     if self.upload_patient_files(p_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
                         self._note_fix(p_demo, "Automatic retry with the same MRN worked")
@@ -408,6 +417,7 @@ class RecordsMixin:
                         still_failed.append(item)
                 failed_upload_items = still_failed
 
+            live()
             # ── Retry phase: what is still failing goes to you ────────────────────
             if failed_upload_items and self.processing:
                 self.log(f"\n{'='*60}")
@@ -427,6 +437,7 @@ class RecordsMixin:
 
                     fn = os.path.basename(p_demo)
                     current_mrn = p_mrn
+                    live()
                     attempt = 0
 
                     while self.processing:
@@ -479,6 +490,7 @@ class RecordsMixin:
                 self._dialog_polling_active = False
                 failed_upload_items = still_failed
 
+            live()
             # Stop the countdown thread and clear the display
             _eta_stop.set()
             self._eta_countdown_secs = 0

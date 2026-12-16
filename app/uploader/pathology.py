@@ -304,12 +304,18 @@ class PathologyMixin:
 
             self.log(f"Processing {total} specimen result file(s)")
 
+            def live():
+                """The counts under the progress bar."""
+                self._ui(self._show_counts, successful, len(failed_path_items),
+                         len(already_done_files) + len(user_skipped_path) + len(skipped_path_files))
+
             reached = 0
             for idx, filename in enumerate(pdf_files, 1):
                 if not self.processing:
                     self.log("Processing stopped by user")
                     break
                 reached = idx
+                live()
 
                 file_path = os.path.join(folder, filename)
                 files_left_now = total - (idx - 1)
@@ -412,6 +418,7 @@ class PathologyMixin:
                         self._eta_prefix = f"Next file in {p_remaining}s"
                         time.sleep(1)
 
+            live()
             # ── Automatic retry: every failed file once more, without asking ──
             # A report that was already attached is not uploaded again (only
             # Reviewed is retried), so nothing is attached twice.
@@ -427,6 +434,7 @@ class PathologyMixin:
                         still_failed.extend(failed_path_items[n:])
                         break
                     fp, fn, ss, dc = item
+                    live()
                     self.log(f"\n  Automatic retry — {fn}: {ss}")
                     if self.process_path_patient(fp, ss, wait, date_collected=dc):
                         self._note_fix(fp, "Automatic retry with the same search worked")
@@ -444,6 +452,7 @@ class PathologyMixin:
                         still_failed.append(item)
                 failed_path_items = still_failed
 
+            live()
             # ── Retry phase: what is still failing goes to you ────────────────────
             if failed_path_items and self.processing:
                 self.log(f"\n{'='*60}")
@@ -463,6 +472,7 @@ class PathologyMixin:
 
                     current_ss = ss
                     attempt = 0
+                    live()
 
                     while self.processing:
                         attempt += 1
@@ -514,6 +524,7 @@ class PathologyMixin:
                 self._dialog_polling_active = False
                 failed_path_items = still_failed
 
+            live()
             # Stop the countdown thread and clear the display
             _eta_stop.set()
             self._eta_countdown_secs = 0

@@ -69,7 +69,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      about it now, not halfway through the run.
 5. **Click Start Processing.** If Check Files hasn't run yet, it runs first and the run then
    starts by itself, so every question comes at the beginning and you can walk away once the
-   run has started. The program goes through each patient on its own. You can minimize
+   run has started. Under the progress bar, live counts show how many are **✓ uploaded**,
+   **✗ failed** and **↷ skipped** so far. The program goes through each patient on its own. You can minimize
    Chrome; it keeps working. Each run is numbered: it starts and ends with a coloured bar in the
    log (**RUN 2 · Pathology · folder · started 15:46** ... **END OF RUN 2**), each run in a
    different colour, and every patient heading says which run it belongs to. Check Files has its

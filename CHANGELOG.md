@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Clearer window: big Start, Settings in their own window, safer Clear History
+## Live counts under the progress bar
 2026-12-15
+
+- **See how the run is going at a glance.** Under the progress bar, the window now shows
+  **✓ uploaded**, **✗ failed** and **↷ skipped** for the current run, updated at every patient
+  or file and during both retry steps. Counts of zero are pale; the rest are green, red and grey.
+- The counts appear when the first run starts and keep the last run's totals after it ends.
+
+## Clearer window: big Start, Settings in their own window, safer Clear History
+2026-12-15 · `7f7cb2d`
 
 - **Start Processing stands out.** It is now a big green **▶ Start Processing** button. **Stop**
   is red while it can be used and grey otherwise, so it's clear at a glance whether something is
