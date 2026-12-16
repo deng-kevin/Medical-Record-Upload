@@ -319,6 +319,23 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             self.stop_btn.config(state='disabled', text="Stop")
             self.check_btn['state'] = 'normal'
         self._paint_run_buttons()
+        self._keep_awake()
+
+    def _keep_awake(self):
+        """While a run or Check Files is going, Windows doesn't go to sleep (a long
+        run left alone used to stop when the PC slept, and SIS could sign out).
+        The screen may still turn off or lock: Chrome carries on. Called on the
+        window's thread, which Windows ties the request to, for the program's life."""
+        busy = bool(self.__dict__.get("_run_active") or self.__dict__.get("_checking"))
+        if os.name != "nt" or busy == self.__dict__.get("_awake_held", False):
+            return
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        try:
+            ctypes.windll.kernel32.SetThreadExecutionState(
+                ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if busy else 0))
+            self._awake_held = busy
+        except Exception:
+            pass
 
     def _set_checking_state(self, active):
         """While Check Files is scanning, Start stays off: both share the
@@ -331,6 +348,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             # that it looks every patient up in SIS).
             self.stop_btn.config(state='normal' if active else 'disabled', text="Stop")
         self._paint_run_buttons()
+        self._keep_awake()
 
     def start_processing(self):
         if getattr(self, "_run_active", False) or getattr(self, "_checking", False):

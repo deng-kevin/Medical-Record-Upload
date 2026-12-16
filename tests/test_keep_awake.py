@@ -1,0 +1,35 @@
+"""Windows doesn't sleep during a run or Check Files, and may again afterwards."""
+import os, sys, types, importlib.util
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+sys.excepthook = sys.__excepthook__
+A = sys.modules["uploader.app"]
+U = m.MedicalRecordsUploader
+
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+calls = []
+A.ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(
+    kernel32=types.SimpleNamespace(SetThreadExecutionState=calls.append)))
+class B(dict):
+    def config(self, **k): pass
+u = U.__new__(U)
+u.start_btn, u.stop_btn, u.check_btn = B(), B(), B()
+u._paint_run_buttons = lambda: None
+AWAKE, NORMAL = 0x80000001, 0x80000000
+u._set_checking_state(True)
+check("Check Files starts: the PC stays awake", calls == [AWAKE])
+u._set_checking_state(False); u._set_processing_state(True)
+check("Check Files ends and the run starts: still awake", calls == [AWAKE, NORMAL, AWAKE])
+u._set_processing_state(True)
+check("no repeated requests", calls == [AWAKE, NORMAL, AWAKE])
+u._set_processing_state(False)
+check("run ends: sleep allowed again", calls[-1] == NORMAL)
+u._set_checking_state(True); u._set_processing_state(True); u._set_checking_state(False)
+check("run still going after Check Files' state clears: stays awake", calls[-1] == AWAKE)
+print("\nALL PASS" if ok else "\nSOME FAILED")
