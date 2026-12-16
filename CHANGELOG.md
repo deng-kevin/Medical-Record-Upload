@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Restarting the program can no longer delete yesterday's run log
+## Only one copy of the program runs at a time
 2026-12-16
+
+- **Fixed:** the program could be opened twice, for example by double-clicking the shortcut
+  twice. Both copies used the same upload history, settings and logs. Each saved its own view
+  of the history, so a run in one could miss what the other had just uploaded, or overwrite
+  it.
+- Now a second start finds the first through a named Windows mutex, brings its window to the
+  front (restoring it when it's minimized), and closes itself. If the first is still starting
+  and has no window yet, a box says it's already open. Windows releases the mutex when the
+  program ends, even after a crash, so the next start is never blocked.
+- New test `test_single_copy.py`. It runs two real processes, with a test name and a test
+  window, so it doesn't open Chrome.
+
+## Restarting the program can no longer delete yesterday's run log
+2026-12-16 · `bfcf701`
 
 - **Fixed:** only the 3 newest logs that recorded a run or Check Files were kept. Starting the
   program 3 times in one day and running Check Files each time deleted yesterday's run log,

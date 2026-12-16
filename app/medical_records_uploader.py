@@ -49,7 +49,60 @@ from uploader.reading import *  # noqa: F401,F403
 from uploader.app import MedicalRecordsUploader  # noqa: F401
 
 
+_TITLE_START = "Medical Records Upload Automation"
+_MUTEX_NAME = "Local\\MedicalRecordsUploader"
+
+
+def _bring_forward_running_copy():
+    """Show the window of the copy that is already open (its title starts with
+    _TITLE_START; the rest shows its progress). True when one was found."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def look(hwnd, _):
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(hwnd, buf, n + 1)
+            if buf.value.startswith(_TITLE_START):
+                found.append(hwnd)
+                return False
+        return True
+    user32.EnumWindows(look, 0)
+    if found:
+        user32.ShowWindow(found[0], 9)            # SW_RESTORE (it may be minimized)
+        user32.SetForegroundWindow(found[0])
+    return bool(found)
+
+
+def _already_running():
+    """One copy at a time: two copies would share the upload history and settings
+    (a run in the second could upload what the first just uploaded). A named
+    Windows mutex is held for as long as this copy runs."""
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        handle = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
+        if handle and kernel32.GetLastError() == 183:        # ERROR_ALREADY_EXISTS
+            return True
+        sys.modules[__name__]._instance_mutex = handle       # kept until the program ends
+    except Exception:
+        pass                                                 # never stop the program over this
+    return False
+
+
 def main():
+    if _already_running():
+        if not _bring_forward_running_copy():
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(
+                0, "The Medical Records Uploader is already open (it may still be starting). "
+                   "Use that window: two copies would share the upload history.",
+                "Medical Records Uploader", 0x40)
+        return
     root = tk.Tk()
     MedicalRecordsUploader(root)
     root.mainloop()

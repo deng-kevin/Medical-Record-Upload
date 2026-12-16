@@ -175,6 +175,12 @@ space from the log. Close it with **Close**, the X, or Escape:
 - **The log shows what SIS found:** after each patient search, one `Result:` line per row SIS
   returned (up to 8).
 
+### One copy at a time
+
+Only one copy of the program runs. Starting it again (for example by double-clicking the
+shortcut twice) brings the open window to the front instead. Two copies would share the
+upload history, so a run in the second could upload what the first had just uploaded.
+
 ### Leaving it to run
 
 - Windows won't go to sleep while a run or Check Files is going. The screen may still turn off
