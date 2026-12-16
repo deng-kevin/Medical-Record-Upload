@@ -79,14 +79,7 @@ class CasesMixin:
     def _most_recent_case_panel(self):
         """Newest case on screen. Used only when the facesheet has no printed date."""
         try:
-            try:
-                past_toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
-                icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
-                if "glyphicon-plus" in (icon.get_attribute("class") or ""):
-                    self.driver.execute_script("arguments[0].click();", past_toggle)
-                    time.sleep(0.5)
-            except Exception:
-                pass
+            self._open_past_cases()
             newest = None
             newest_dt = None
             newest_text = None
@@ -131,6 +124,23 @@ class CasesMixin:
             return True
         except Exception:
             return False
+
+    def _open_past_cases(self):
+        """Open the patient page's Past cases section if it is closed, and wait until
+        it reads open (its icon turns from + to −), at most the old fixed 0.5 s.
+        Nothing to do when there is no Past section or it is open already."""
+        try:
+            toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
+            icon = toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
+            if "glyphicon-plus" not in (icon.get_attribute("class") or ""):
+                return
+            self.driver.execute_script("arguments[0].click();", toggle)
+        except Exception:
+            return
+        def opened():
+            icon = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title i.glyphicon")
+            return "glyphicon-plus" not in (icon.get_attribute("class") or "")
+        self._wait_until(opened, 0.5, settle=0.15)
 
     def _wait_until(self, ready, limit, settle=0.2):
         """Poll ready() until it is True, then wait `settle` s; at most `limit` s in
@@ -518,14 +528,7 @@ class CasesMixin:
 
     def _case_panels_with_dates(self):
         """Every case panel on the patient page: panel, date, canceled, activity score."""
-        try:
-            past_toggle = self.driver.find_element(By.CSS_SELECTOR, "h4.past-future-title")
-            icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
-            if "glyphicon-plus" in (icon.get_attribute("class") or ""):
-                self.driver.execute_script("arguments[0].click();", past_toggle)
-                time.sleep(0.5)
-        except Exception:
-            pass   # no Past section, or already open
+        self._open_past_cases()
         # One browser call for every panel (a patient may have many past cases, and
         # this runs up to three times per patient); the loop below is the fallback.
         try:

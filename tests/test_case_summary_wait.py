@@ -50,6 +50,26 @@ try:
     check(f"no case dates show: the old 1.5 s, no more ({w:.2f}s)", 1.45 <= w <= 1.8)
     t = time.time(); w = u._wait_case_summary(None)
     check("no button to watch: the old 1.5 s", abs(w - 1.5) < 0.01 and time.time() - t >= 1.45)
+    # The Past cases section: opened, then waited for only until it reads open.
+    def past(d, flips):
+        f = os.path.join(tempfile.mkdtemp(), "past.html")
+        open(f, "w", encoding="utf-8").write(
+            "<html><body><h4 class='past-future-title' onclick=\"" +
+            ("setTimeout(function(){document.getElementById('i').className='glyphicon glyphicon-minus';},100)"
+             if flips else "window.clicked=1") +
+            "\">Past <i id='i' class='glyphicon glyphicon-plus'></i></h4></body></html>")
+        d.get("file:///" + f.replace("\\", "/"))
+    past(d, True); t = time.time(); u._open_past_cases(); w = time.time() - t
+    icon = d.find_element(By.ID, "i").get_attribute("class")
+    check(f"Past cases opened and waited for only until open ({w:.2f}s, was 0.5)",
+          "minus" in icon and w < 0.45)
+    t = time.time(); u._open_past_cases(); w = time.time() - t
+    check(f"already open: not clicked again, no wait ({w:.2f}s)",
+          w < 0.2 and "minus" in d.find_element(By.ID, "i").get_attribute("class"))
+    past(d, False); t = time.time(); u._open_past_cases(); w = time.time() - t
+    check(f"Past section that never reads open: the old 0.5 s, no more ({w:.2f}s)", 0.45 <= w <= 0.75)
+    d.get("about:blank"); t = time.time(); u._open_past_cases(); w = time.time() - t
+    check(f"no Past section on the page: no wait ({w:.2f}s)", w < 0.2)
 finally:
     d.quit()
 print("\nALL PASS" if ok else "\nSOME FAILED")

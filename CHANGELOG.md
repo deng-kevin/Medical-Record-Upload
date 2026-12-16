@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The last fixed pauses in Records wait for proof instead
+## Opening the Past cases section waits only until it is open
 2026-12-16
+
+- On a patient page whose Past cases section is closed, the program opens it before looking
+  for the case, then always waited 0.5 s. This can happen for every patient, in both modes.
+  Now it goes on once the section reads open (its icon turns from + to −), at most the old
+  0.5 s. Already open, or no Past section: no wait.
+- The two copies of that code are now one helper.
+- Headless Chrome: 0.34 s for a section that opens in 0.1 s. The old 0.5 s when it never
+  reads open, and no wait when it is already open.
+- Other pauses of half a second or more were looked at and kept on purpose: the pause after
+  Reviewed (it lets SIS save; a button vanishing doesn't prove that), the 0.5 s after a
+  Pathology patient page loads (at most about 0.15 s to gain), and waits that only happen
+  after a timeout or on error paths.
+
+## The last fixed pauses in Records wait for proof instead
+2026-12-16 · `1e5a06c`
 
 The same rule as the case summary wait: go on as soon as the page proves the step is done,
 never later than the old fixed pause.
