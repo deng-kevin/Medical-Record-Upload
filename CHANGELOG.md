@@ -4,8 +4,26 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology never opens a lone search row that is another patient
+## Pathology checks the opened chart's DOB and which case Specimen Results is open on
 2026-12-16
+
+Two checks that act only when the page itself shows the problem. Otherwise the program works
+as before.
+
+- **DOB check on the opened chart** (like the MRN check Records has). After a name + DOB search
+  opens a chart, the page's DOB labels are read. If there are some and none is the report's
+  DOB, the program stops before uploading, and the file goes to the failure list with the
+  reason. A chart with no DOB label, or an ID search, isn't checked.
+  - A patient with the same name but another DOB is now stopped. If SIS's DOB is right and the
+    report's is wrong, search that patient by chart ID.
+- **Specimen Results open on another case.** Specimen Results is a toggle, so when it was
+  already open the program left it alone, whichever case it was open on. Now, when the page
+  shows it inside another case's block of the same patient, the program opens this case's
+  instead. Inside this case's block, or when that can't be told, it is left alone, as before.
+- Both checked on made-up pages in headless Chrome. New test `test_chart_checks.py`.
+
+## Pathology never opens a lone search row that is another patient
+2026-12-16 · `18a1c12`
 
 - **Fixed:** when SIS showed exactly one patient for a search, the program clicked it without
   looking. In Records, the chart's MRN is checked after opening it. In Pathology there was no

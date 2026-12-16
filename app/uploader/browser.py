@@ -525,6 +525,47 @@ class BrowserMixin:
         )
         return True
 
+    def _chart_conflicts_with_dob(self, search_string):
+        """Pathology, after opening the chart from a 'Last, First MM/DD/YYYY' search:
+        True only when the page shows DOB labels and none is the searched DOB (as
+        the MRN check in Records). No label, or an ID search: nothing to check."""
+        m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})\s*$", search_string or "")
+        if not m:
+            return False
+        want = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        try:
+            text = self.driver.find_element(By.TAG_NAME, "body").text or ""
+        except Exception:
+            return False
+        labeled = []
+        for mm, dd, yy in re.findall(
+                r"\b(?:DOB|D\.O\.B\.?|Date\s+of\s+Birth|Birth\s*Date)\b\s*[:#]?\s*"
+                r"(\d{1,2})/(\d{1,2})/(\d{4})", text, flags=re.IGNORECASE):
+            found = (int(mm), int(dd), int(yy))
+            if found not in labeled:
+                labeled.append(found)
+        if not labeled or want in labeled:
+            return False
+        shown = "%02d/%02d/%04d" % labeled[0]
+        self._last_failure_hint = (f"The chart that opened shows DOB {shown}, not the report's "
+                                   f"{m.group(0).strip()}. Not uploading to it.")
+        self.log(f"    ✗ This chart shows DOB {shown}, not {m.group(0).strip()}. "
+                 "Stopping so nothing is uploaded to the wrong patient.")
+        return True
+
+    def _specimen_results_case(self, panel):
+        """Which case the open Specimen Results belongs to: 'mine' (inside this
+        case's block), 'other' (inside another case's block) or 'unknown'."""
+        try:
+            return self.driver.execute_script(
+                "var b = document.getElementById('sr_add_attachment_btn');"
+                "var open = b && b.closest('case-details');"
+                "var mine = arguments[0].closest('case-details');"
+                "if (!open || !mine) return 'unknown';"
+                "return open === mine ? 'mine' : 'other';", panel) or "unknown"
+        except Exception:
+            return "unknown"
+
     def _scroll_into_panel(self, element):
         """Scroll the inner case panel, not only the window, until element is in view."""
         self.driver.execute_script(

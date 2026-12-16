@@ -42,6 +42,8 @@ class PathologyMixin:
             wait.until(EC.presence_of_element_located(
                 (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
             time.sleep(0.5)  # let Angular finish rendering all panels
+            if self._chart_conflicts_with_dob(search_string):
+                raise Exception("Open chart does not match the report's date of birth")
 
             # Step 3: date-matched panel. The date is the one printed on the
             # report. The file name is the scan day and is never used.
@@ -88,6 +90,12 @@ class PathologyMixin:
                         time.sleep(0.5)
 
             already_open = bool(self.driver.find_elements(By.ID, "sr_add_attachment_btn"))
+            if already_open and best_panel is not None \
+                    and self._specimen_results_case(best_panel) == "other":
+                # SIS kept Specimen Results open from another case of this patient.
+                # Clicking this case's button opens this case's (it isn't the one open).
+                self.log("    Step 3: Specimen Results is open on another case — opening this case's")
+                already_open = False
             if already_open:
                 self.log(f"    Step 3: Specimen Results panel already open — skipping toggle")
             else:
