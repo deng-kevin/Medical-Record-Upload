@@ -85,15 +85,36 @@ class SettingsMixin:
                          "disk). Until then, a new session would not know about them.")
 
     def clear_processed_history(self):
-        """Wipe the processed-files history (called from the GUI button)."""
+        """Forget the processed-files history (the Clear History button). The file is
+        kept aside as processed_files.json.cleared-<date>, so a mistaken clear can be
+        undone by renaming it back; the 3 newest such copies are kept. Returns the
+        copy's path ("" when there was no file), or None when it could not be cleared."""
+        kept = ""
+        if os.path.exists(self._processed_path):
+            kept = self._processed_path + time.strftime(".cleared-%Y%m%d_%H%M%S")
+            try:
+                os.replace(self._processed_path, kept)
+            except Exception as e:
+                try:                              # renaming failed: empty it instead
+                    self._processed_entries = []
+                    self._write_processed_atomic()
+                    kept = ""
+                except Exception:
+                    self.log(f"⚠ Could not clear the history: {e}")
+                    return None
+            folder = os.path.dirname(self._processed_path)
+            base = os.path.basename(self._processed_path) + ".cleared-"
+            old = sorted(f for f in os.listdir(folder) if f.startswith(base))
+            for f in old[:-3]:
+                try:
+                    os.remove(os.path.join(folder, f))
+                except OSError:
+                    pass
         self._processed_files = set()
         self._processed_entries = []
-        try:
-            if os.path.exists(self._processed_path):
-                os.remove(self._processed_path)
-        except Exception:
-            pass
-        self.log("Processed files history cleared — all files will be re-processed.")
+        self.log("Processed files history cleared — all files will be re-processed."
+                 + (f" (A copy was kept: {os.path.basename(kept)})" if kept else ""))
+        return kept
 
     def _load_settings(self):
         """Read window_config.json (window size + remembered options)."""

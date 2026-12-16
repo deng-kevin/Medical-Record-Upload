@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A case that already reads "Case Signed" is never clicked again
+## Clear History keeps a copy, and says when it couldn't clear
 2026-12-16
+
+- **Undo a mistaken Clear History.** The history file is now renamed to
+  `processed_files.json.cleared-<date>` instead of being deleted. Only the 3 newest copies are
+  kept, all in `app/data`, which is never uploaded to GitHub. To undo, close the program and
+  rename the copy back. The question box now says a copy is kept, instead of "This can't be
+  undone".
+- **Fixed: a clear that failed looked like it worked.** When the file couldn't be deleted (open
+  in another program), the error was ignored: the window said it was cleared, but the old
+  history came back at the next start. Now, if the file can't be renamed, it is emptied
+  instead. If it can't be emptied either, an error box says nothing was changed, and the
+  history stays as it was.
+- New checks in `test_history.py` (the copy, at most 3 copies, a locked file, a file that can't
+  be changed at all). `test_gui.py` was updated.
+
+## A case that already reads "Case Signed" is never clicked again
+2026-12-16 · `22a2cee`
 
 - **Fixed (safety):** the sign icon is a sign/un-sign toggle. Closing a case clicked it without
   checking whether the case was already closed. With Close Unclosed Cases that became likely:

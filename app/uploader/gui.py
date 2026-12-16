@@ -554,9 +554,13 @@ class GuiMixin:
                 "Clear History",
                 f"Forget the {n} file(s) already uploaded?\n\n"
                 "The next run would try to upload them again (files already attached in SIS "
-                "are still skipped by the duplicate check).\n\nThis can't be undone.",
+                "are still skipped by the duplicate check).\n\nA copy of the history is "
+                "kept in app/data, so it can be put back if this was a mistake.",
                 icon="warning", default="no", parent=self.root):
-            self.clear_processed_history()
+            if self.clear_processed_history() is None:
+                messagebox.showerror("Clear History", "The history could not be cleared (the "
+                                     "file may be open in another program). Nothing was "
+                                     "changed; see the log.", parent=self.root)
 
     def _show_run_results(self, mode, time_str, counts, rows, stopped, note="",
                           not_reached=0, unit="patient"):

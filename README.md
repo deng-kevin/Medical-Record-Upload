@@ -139,7 +139,9 @@ space from the log. Close it with **Close**, the X, or Escape:
 - **Clear History…** (beside Open Browser): forgets which files were already uploaded, so they
   would be uploaded again. It asks first and says how many files it would forget. The duplicate
   guard still skips files that are already attached to the case. It waits until a run or Check
-  Files has finished.
+  Files has finished. The old history is kept as `app/data/processed_files.json.cleared-<date>`
+  (the 3 newest copies): to undo a clear, close the program and rename that copy back to
+  `processed_files.json`.
 - **Open Browser:** reopens the program's Chrome window (if it is already open, it says so instead
   of starting a second one). Start Processing also reopens Chrome by itself when its window was
   closed. If a Chrome window from an earlier session still has the program's profile when the

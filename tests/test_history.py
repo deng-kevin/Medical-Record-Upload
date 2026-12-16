@@ -79,4 +79,38 @@ check("once saving works again, every upload of the session is saved",
       saved == [r"C:\scans\a.pdf", r"C:\scans\c.pdf", r"C:\scans\d.pdf", r"C:\scans\e.pdf"]
       and any("saved again" in m for m in u4.logs))
 
+
+# Clear History keeps a copy (a mistaken clear can be undone), at most 3 copies
+import time as _t
+d = tempfile.mkdtemp(); hp = os.path.join(d, "processed_files.json")
+u = make(hp); u._mark_processed(r"C:\scans\x.pdf")
+kept = u.clear_processed_history()
+check("Clear History: history forgotten, the file kept aside as a dated copy",
+      u._processed_files == set() and not os.path.exists(hp) and kept and os.path.isfile(kept)
+      and [e["filepath"] for e in json.load(open(kept, encoding="utf-8"))] == [r"C:\scans\x.pdf"])
+check("…and a new session starts empty", make(hp)._processed_files == set())
+for i in range(4):
+    open(hp + f".cleared-2099010{i}_000000", "w").write("[]")
+u = make(hp); u._mark_processed(r"C:\scans\y.pdf"); u.clear_processed_history()
+check("only the 3 newest copies are kept", len(glob.glob(hp + ".cleared-*")) == 3)
+u = make(hp)
+check("nothing to clear: no copy made, no error", u.clear_processed_history() == "")
+u._mark_processed(r"C:\scans\z.pdf")
+real_replace = os.replace
+def locked(a, b):
+    if a == hp: raise PermissionError("in use")
+    return real_replace(a, b)
+os.replace = locked
+r = u.clear_processed_history()
+os.replace = real_replace
+check("file can't be renamed: emptied instead (still cleared)",
+      r == "" and make(hp)._processed_files == set())
+mod_os_replace = os.replace
+os.replace = lambda a, b: (_ for _ in ()).throw(PermissionError("in use"))
+u = make(hp); u._processed_entries = [{"filepath": "q"}]; u._processed_files = {"q"}
+open(hp, "w").write(json.dumps(u._processed_entries))
+r = u.clear_processed_history()
+os.replace = mod_os_replace
+check("can't be cleared at all: says so (None), history kept in memory",
+      r is None and u._processed_files == {"q"} and any("Could not clear" in m for m in u.logs))
 print("\nALL PASS" if ok else "\nSOME FAILED")

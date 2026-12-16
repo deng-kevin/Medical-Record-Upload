@@ -139,11 +139,11 @@ class AnswerBox:
     def askyesno(self, *a, **k): asked.append(a); return self.answer
     def showinfo(self, *a, **k): asked.append(a)
 app._processed_files = {"a.pdf", "b.pdf"}; cleared = []
-app.clear_processed_history = lambda: cleared.append(True)
+app.clear_processed_history = lambda: cleared.append(True) or ""
 set_everywhere("messagebox", AnswerBox(False))
 [w for w in _widgets(root) if _text(w) == "Clear History…"][0].invoke()
 check("#6 Clear History asks first, says how many, and No keeps the history",
-      len(asked) == 1 and "2 file(s)" in asked[0][1] and "can't be undone" in asked[0][1] and not cleared)
+      len(asked) == 1 and "2 file(s)" in asked[0][1] and "copy of the history is kept" in asked[0][1] and not cleared)
 set_everywhere("messagebox", AnswerBox(True))
 app._confirm_clear_history()
 check("#6 Yes clears it", cleared == [True])
