@@ -330,6 +330,8 @@ class CheckFilesMixin:
             if self._preread_gen != gen:
                 return 0
             key = self._scan_key(mode, path)
+            if key is None:         # the file is gone (moved or renamed meanwhile)
+                return 0
             event = busy[path] = threading.Event()
             try:
                 if self._preread_gen != gen:
@@ -438,6 +440,9 @@ class CheckFilesMixin:
         """Main thread. Ask; switching mode starts the reading again for it."""
         if self.batch_folder != folder or self.mode.get() != mode:
             return              # already changed meanwhile
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            self._mode_judged = None    # never switch mode under a run or Check Files
+            return
         what = "Pathology reports" if other == "Pathology" else "Records scans (facesheets)"
         self.log(f"⚠ These scans look like {what}, but the mode is {mode}.")
         if messagebox.askyesno(

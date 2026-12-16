@@ -136,6 +136,14 @@ u.batch_folder = folder; u.logs = []; u.log = u.logs.append
 u.mode = types.SimpleNamespace(get=lambda: "Pathology", set=lambda v: None)
 check("the question is dropped when the mode was changed meanwhile",
       u._suggest_mode("Records", "Pathology", folder) is None and not u.logs)
+switched = []
+u.mode = types.SimpleNamespace(get=lambda: "Records", set=switched.append)
+for busy in ("_checking", "_run_active"):
+    setattr(u, busy, True)
+    u._suggest_mode("Records", "Pathology", folder)
+    check(f"no mode question while {busy[1:].replace('_', ' ')} (the mode never changes under it)",
+          not switched and not u.logs)
+    setattr(u, busy, False)
 
 import subprocess
 t = time.time()

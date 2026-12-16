@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files stops when a scan is missing or extra in Records
+## The mode question never comes during Check Files or a run
 2026-12-16
+
+- QA fix for the mode question added two commits ago. If you clicked Check Files or Start just
+  as the background reading decided the scans looked like the other kind, the question could
+  still show, and Yes would have switched the mode in the middle of Check Files or the run. It
+  is now dropped when either is busy (and can be asked again later).
+- A scan that is moved or renamed while it is read in the background is skipped cleanly.
+- New checks in `test_preread.py`.
+
+## Check Files stops when a scan is missing or extra in Records
+2026-12-16 · `109c8a2`
 
 - **New safety check.** In Records, the scans go in groups of 3 per patient, facesheet first. If
   one scan is missing or extra, every group after it shifts, and the patient before that point
