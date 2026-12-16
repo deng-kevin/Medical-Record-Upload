@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Closing a case only ever acts on that case
+## Every question brings the window back
 2026-12-16
+
+- During a run the window is often minimized or behind Chrome. Some questions brought it
+  back (manual MRN entry, results), but the newer ones didn't: signed out of SIS, a scan
+  missing or extra, the wrong mode, history not saved, Chrome closed. They could wait unseen
+  while the run stood still.
+- Now every message box restores the window and flashes its taskbar button first, when the
+  window isn't already in front. There's no extra beep: the box makes its own sound. New boxes
+  are covered automatically.
+- New test `test_box_attention.py`, with a real window.
+
+## Closing a case only ever acts on that case
+2026-12-16 · `1b95968`
 
 Two safety fixes in auto-close (Records):
 

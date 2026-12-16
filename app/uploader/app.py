@@ -145,6 +145,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         
         self.setup_gui()
         self.root.report_callback_exception = self._on_callback_error
+        self._boxes_get_attention()
         self.root.after(100, self._pump_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         if self._processed_load_error:
@@ -170,6 +171,38 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         # self._start_macro_hotkeys()
         # self.root.after(200, self._poll_macro_queue)
     
+
+    _BOX_FUNCS = ("showinfo", "showwarning", "showerror", "askyesno", "askokcancel",
+                  "askyesnocancel", "askretrycancel", "askquestion")
+
+    def _boxes_get_attention(self):
+        """Every message box brings the window back first. During a run the window
+        is often minimized or behind Chrome, and a question (signed out of SIS, a
+        scan missing, the wrong mode) waited there unseen while the run stood
+        still. Now the window is restored and its taskbar button flashes."""
+        for name in self._BOX_FUNCS:
+            orig = getattr(messagebox, name)
+            if getattr(orig, "_gets_attention", False):
+                continue
+            def box(*args, _orig=orig, **kwargs):
+                app = getattr(messagebox, "_attention_app", None)
+                if app is not None:
+                    app._attention_before_box()
+                return _orig(*args, **kwargs)
+            box._gets_attention = True
+            setattr(messagebox, name, box)
+        messagebox._attention_app = self
+
+    def _attention_before_box(self):
+        """Main thread only. Restore and flash when the window isn't in front (the
+        box makes its own sound, so no beep)."""
+        try:
+            if not self._on_main_thread():
+                return
+            if self.root.state() == "iconic" or self.root.focus_displayof() is None:
+                self._get_attention(sound=False)
+        except Exception:
+            pass
 
     def _on_callback_error(self, exc_type, exc, tb):
         """An error inside a button, menu or timer of the window. Tk's own handler
