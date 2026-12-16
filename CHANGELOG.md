@@ -4,8 +4,27 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The Windows 11 look keeps the usual text size
+## Check Files looks a patient up twice before asking you
 2026-12-16
+
+- **Changed:** when Check Files looked patients up in SIS, any patient it couldn't confirm
+  brought up the "Check in SIS" box at once. That happened when the patient wasn't found, more
+  than one matched, or the case was missing. The automatic retry only covered uploads that fail
+  during the run, so a slow SIS search could still ask you to fix a patient who was fine.
+- Now every patient not confirmed is looked up once more, automatically, after the others
+  ("AUTOMATIC RECHECK" in the log). A patient found on the second look needs nothing from you.
+  Only a patient that fails both times brings up the box, with what the second look found.
+- A lookup that ran into an error is looked up again too. If it works then, the patient counts
+  as found. If it errors again, the run tries it as usual, as before.
+- An unreadable MRN, name or date is still asked about at once. Reading the same scan again gives
+  the same result.
+- New tests:
+  - found on the second look: nothing asked;
+  - wrong both times: asked once, after the recheck;
+  - an error, then found: counted as found.
+
+## The Windows 11 look keeps the usual text size
+2026-12-16 · `3964736`
 
 - **Fixed:** the theme's own text is 14 pixels, while Windows' usual text (the plain look) is 9
   point, 12 pixels. Its checkboxes and radio buttons also had 4 pixels of padding on every side.

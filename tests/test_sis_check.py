@@ -162,6 +162,46 @@ u._find_search_box = boom
 note = u._check_patients_in_sis("Records", names, [])
 check("lookup error -> not asked, counted as not checked", not u.asked and "could not be checked" in note)
 
+# 10b. Not found on the first look (SIS slow), found on the automatic recheck: never asked
+u = make("Records", {"70001": ["12/01/2026"], "70002": ["12/02/2026"]})
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026"), ("a_004.pdf", "70002", "12/02/2026")])
+real_click, calls = u._click_search_result, []
+def slow_first(w, text):
+    calls.append(text)
+    if text == "70002" and calls.count("70002") == 1:      # first look: dropdown still empty
+        u._last_failure_hint = "The search dropdown opened but had no visible patient."
+        return False
+    return real_click(w, text)
+u._click_search_result = slow_first
+note = u._check_patients_in_sis("Records", names, [])
+log = "\n".join(u.logs)
+check("not found at first, found on the automatic recheck -> nothing asked, 2/2",
+      not u.asked and "2/2" in note and "AUTOMATIC RECHECK: 1 patient(s)" in log
+      and "Found on the second look" in log and calls.count("70002") == 2 and calls.count("70001") == 1)
+
+# 10c. Wrong in SIS on both looks: asked once, only after the recheck
+u = make("Records", {"70001": ["12/01/2026"]})
+names = files(u, "Records", [("a_001.pdf", "70010", "12/01/2026")])
+note = u._check_patients_in_sis("Records", names, [])
+log = "\n".join(u.logs)
+check("fails twice -> asked once, after the automatic recheck",
+      len(u.asked) == 1 and log.index("AUTOMATIC RECHECK") < log.index("Asking about")
+      and "Still: SIS found no patient" in log)
+
+# 10d. A lookup error, then the recheck works: counted as found, nothing asked
+u = make("Records", {"70001": ["12/01/2026"]})
+names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
+box_calls = []
+def flaky_box(w):
+    box_calls.append(1)
+    if len(box_calls) == 1:
+        raise m.TimeoutException("search box not ready")
+    return Box(u.driver)
+u._find_search_box = flaky_box
+note = u._check_patients_in_sis("Records", names, [])
+check("lookup error, then the recheck works -> 1/1, nothing asked",
+      not u.asked and "1/1" in note and "could not be checked" not in note)
+
 # 11. Row text -> search text
 check("SIS row -> 'Last, First M DOB'",
       U._search_from_row("O'NEIL, MARY ANN 12345 Female, 02/03/1944 (82 yrs)") == "O'Neil, Mary Ann 02/03/1944")

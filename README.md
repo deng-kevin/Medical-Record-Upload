@@ -79,9 +79,11 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      (or you pick a folder or mode), it reads the scans in the background while you sign in to
      SIS, and Check Files uses those readings. The log still lists the files one by one, in folder order. If a name, MRN or date
      can't be read, it asks you to type it.
-   - It looks up every patient in SIS and finds the case the run will use. If a patient can't be
-     found, more than one matches, or the case is missing, a **"Check in SIS"** box asks you
-     about it now, not halfway through the run.
+   - It looks up every patient in SIS and finds the case the run will use. A patient it can't
+     confirm (not found, more than one match, or the case missing) is looked up **once more
+     automatically** at the end, because SIS is sometimes slow to list a patient or draw a case.
+     Only a patient that fails both times brings up a **"Check in SIS"** box, which asks you about
+     it now, not halfway through the run.
 5. **Click Start Processing.** If Check Files hasn't run yet, it runs first and the run then
    starts by itself, so every question comes at the beginning and you can walk away once the
    run has started. Under the progress bar, live counts show how many are **✓ uploaded**,

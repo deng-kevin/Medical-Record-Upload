@@ -577,7 +577,7 @@ class CheckFilesMixin:
         self.log(f"CHECKING {len(todo)} PATIENT(S) IN SIS (nothing is uploaded)")
         self.log(f"{'='*60}")
         date_of = (self.dos_cache if mode == "Records" else self.date_collected_cache).get
-        problems, unchecked = [], 0
+        problems, unchecked = [], []
         for idx, (filename, fp) in enumerate(todo, 1):
             if self._check_stop:
                 return self._end_check_stopped() or "__STOP__"
@@ -586,9 +586,9 @@ class CheckFilesMixin:
             try:
                 problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
             except Exception as e:
-                unchecked += 1
+                unchecked.append((filename, fp))
                 self.log(f"    ⚠ Could not check ({str(e).splitlines()[0][:80]}) — "
-                         f"the run will try it as usual")
+                         f"it is looked up once more at the end")
                 self._note_fix(fp, f"SIS check: could not check ({str(e).splitlines()[0][:80]})")
                 continue
             if better and better != search:
@@ -602,6 +602,45 @@ class CheckFilesMixin:
                 self._note_fix(fp, f"SIS check: {problem}")
             else:
                 self.log("    ✓ Patient and case found")
+
+        # ── Automatic recheck: each patient not confirmed is looked up once more
+        # before you're asked. SIS can be slow to list a patient or draw a case,
+        # so a second look often finds it. Only what fails twice comes to you.
+        if problems or unchecked:
+            again = [(fn, fp) for fn, fp, _ in problems] + unchecked
+            self.log(f"\n{'='*60}")
+            self.log(f"AUTOMATIC RECHECK: {len(again)} patient(s) looked up once more "
+                     f"before you're asked")
+            self.log(f"{'='*60}")
+            first = {fp: problem for _, fp, problem in problems}
+            problems, unchecked = [], []
+            for n, (filename, fp) in enumerate(again):
+                if self._check_stop:
+                    return self._end_check_stopped() or "__STOP__"
+                search = self.mrn_cache[fp]
+                self.log(f"  {filename}: {search}")
+                try:
+                    problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
+                except Exception as e:
+                    why = str(e).splitlines()[0][:80]
+                    if fp in first:       # failed before with a real answer: ask about that
+                        problems.append((filename, fp, first[fp]))
+                        self.log(f"    ⚠ Could not check again ({why}) — you'll be asked")
+                    else:
+                        unchecked.append((filename, fp))
+                        self.log(f"    ⚠ Could not check again ({why}) — the run will try it as usual")
+                    continue
+                if problem:
+                    problems.append((filename, fp, problem))
+                    self.log(f"    ✗ Still: {problem}")
+                    self._note_fix(fp, f"SIS check, automatic recheck: {problem}")
+                    continue
+                if better and better != search:
+                    self.mrn_cache[fp] = better
+                    self.log(f"    SIS lists this patient as '{better}' — the run will search that")
+                self.log("    ✓ Found on the second look — nothing to ask")
+                self._note_fix(fp, "SIS check, automatic recheck: patient and case found",
+                               self.mrn_cache[fp] if better and better != search else None)
 
         if problems:
             self.log(f"\n{'─'*60}")
@@ -647,10 +686,10 @@ class CheckFilesMixin:
                     break
                 self.log(f"  ✗ {problem}")
                 self._note_fix(fp, f"{you} -> {problem}")
-        ok = len(todo) - len(problems) - unchecked + fixed
+        ok = len(todo) - len(problems) - len(unchecked) + fixed
         note = f"SIS check: {ok}/{len(todo)} patient(s) and cases found"
         if unchecked:
-            note += f", {unchecked} could not be checked"
+            note += f", {len(unchecked)} could not be checked"
         if self._check_left_out:
             note += f", {len(self._check_left_out)} left out of the run"
         return note
