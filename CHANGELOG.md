@@ -4,8 +4,26 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology scans are turned into pictures 25% faster
+## The new day's folder opens by itself
 2026-12-16
+
+- **New:** each day's scans arrive as a new folder beside the last one, so you had to click
+  Browse and find it every day. Now, when the program opens and the last folder is **all
+  uploaded**, it opens the newest folder beside it that still has scans not uploaded. The log
+  says which folder and why. If the last folder was moved or deleted, it opens the newest folder
+  beside it.
+- It never goes back to an older folder. A folder that isn't finished is always reopened, as
+  before. "All uploaded" means every scan in Pathology, and every facesheet (the first of each
+  three) in Records.
+- Also measured for speed, not done (both change what is read, for little gain):
+  - Reading the three column strips stacked as one picture: 16% faster, but one more of the 48
+    known scans got the wrong name.
+  - Turning off Tesseract's second look at inverted text: 1.7% faster, but the text read
+    changed on 44 of 48 scans.
+- New test `test_start_folder.py`.
+
+## Pathology scans are turned into pictures 25% faster
+2026-12-16 · `78a7842`
 
 - Where a scan's reading time goes (12 real Pathology scans, one at a time, 2.97 s each):
   - the three patient-box column reads: 39%

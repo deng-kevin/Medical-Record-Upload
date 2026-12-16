@@ -137,6 +137,51 @@ class SettingsMixin:
             except Exception:
                 pass
 
+    def _pdfs_in(self, folder):
+        try:
+            return sorted(f for f in os.listdir(folder) if f.lower().endswith(".pdf"))
+        except OSError:
+            return []
+
+    def _folder_done(self, folder):
+        """Every patient (Records: every facesheet) in the folder is uploaded."""
+        pdfs = self._pdfs_in(folder)
+        keys = pdfs[::3] if self.mode.get() == "Records" else pdfs
+        done = getattr(self, "_processed_files", None) or set()
+        return bool(keys) and all(os.path.join(folder, f) in done for f in keys)
+
+    def _pick_start_folder(self, saved):
+        """The folder to open at startup, and why when it isn't the last one.
+        Each day's scans arrive as a new folder beside the last one. When the
+        last folder is all uploaded (or gone), the newest folder beside it that
+        still has scans not uploaded is opened instead."""
+        saved = saved or ""
+        here = os.path.isdir(saved)
+        if here and not self._folder_done(saved):
+            return saved, ""
+        parent = os.path.dirname(saved)
+        if not saved or not os.path.isdir(parent):
+            return (saved if here else ""), ""
+        newest = lambda d: max((os.path.getmtime(os.path.join(d, f)) for f in self._pdfs_in(d)), default=0)
+        after = newest(saved) if here else 0
+        options = []
+        for name in os.listdir(parent):
+            d = os.path.join(parent, name)
+            if d == saved or not os.path.isdir(d) or not self._pdfs_in(d) or self._folder_done(d):
+                continue
+            when = newest(d)
+            if when > after:
+                options.append((when, d))
+        if not options:
+            return (saved if here else ""), ""
+        pick = max(options)[1]
+        last = os.path.basename(saved)
+        why = (f"The last folder ({last}) is all uploaded, so the newest folder beside it with scans "
+               f"not uploaded yet was opened: {os.path.basename(pick)}" if here else
+               f"The last folder ({last}) is no longer there, so the newest folder beside it was "
+               f"opened: {os.path.basename(pick)}")
+        return pick, why
+
     def _apply_saved_settings(self):
         """Restore the options used last time. Test Mode is deliberately not
         remembered: it should be switched on on purpose each time."""
@@ -159,9 +204,11 @@ class SettingsMixin:
                 if pause == 1 and not s.get("pause_default_v2"):
                     pause = 0
                 self.pause_between.set(max(0, min(30, pause)))
-            folder = s.get("batch_folder")
-            if folder and os.path.isdir(folder):
+            folder, why = self._pick_start_folder(s.get("batch_folder"))
+            if folder:
                 self._select_batch_folder(folder, announce=False)
+                if why:
+                    self.log(why)
         except Exception as e:
             self.log(f"Note: could not restore saved settings: {e}")
         # Show the Settings section if the user had it open, or if Tesseract
