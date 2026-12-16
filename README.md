@@ -78,7 +78,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      before. Most of this is already done by the time you click: as soon as the program opens
      (or you pick a folder or mode), it reads the scans in the background while you sign in to
      SIS, and Check Files uses those readings. The log still lists the files one by one, in folder order. If a name, MRN or date
-     can't be read, it asks you to type it.
+     can't be read, it first reads the scan a second time with a despeckle filter (it removes
+     dots and dust, as on a dirty scanner glass or a faxed page), and only then asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. A patient it can't
      confirm (not found, more than one match, or the case missing) is looked up **once more
      automatically** at the end, because SIS is sometimes slow to list a patient or draw a case.

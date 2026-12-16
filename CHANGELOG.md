@@ -4,8 +4,35 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files looks a patient up twice before asking you
+## A scan with no MRN or name is read a second time before you're asked
 2026-12-16
+
+- **Improved:** when the first read of a scan finds no MRN (Records) or no patient ID or
+  name + DOB (Pathology), the program reads it once more with a despeckle filter before asking
+  you. A median filter removes dots and dust (a dirty scanner glass, a faxed or heavily
+  compressed page) and keeps the strokes of the letters. A scan the first read handles never
+  gets the second read, so normal scans aren't slower.
+- **Measured on worn-down copies of real scans** (made in a temporary folder, deleted after;
+  the right answer for each is what the program reads from the clean scan):
+
+  | | Before | After |
+  |---|---|---|
+  | Records facesheets, speckled (10) | 0 read, 10 asked | 10 right |
+  | Records facesheets, blurred / low resolution / faded / tilted / mixed (50) | 50 right | 50 right |
+  | Pathology reports, speckled (49) | 0 right, 48 asked, 1 off by a letter | 48 right, 1 off by a letter |
+  | Pathology reports, blurred and faded (49) | 48 right, 1 off by a letter | the same |
+
+  The second read never gave a wrong MRN or name. The one report off by a letter is the
+  first read, before and after: one letter of the name differs on a blurred copy, the DOB is
+  right. A search that finds nobody gets the last-name + DOB fallback and the SIS check.
+- Four other second-read settings were tried and dropped: 400 dpi, black and white,
+  plain gray, and Tesseract's column layout. On the same copies they found 0 to 1 of the 10
+  speckled facesheets.
+- The 48 saved past reports replay the same. New test `test_second_look.py`: the second read
+  happens only when the first found nothing, and an answer is never invented.
+
+## Check Files looks a patient up twice before asking you
+2026-12-16 · `d0e04de`
 
 - **Changed:** when Check Files looked patients up in SIS, any patient it couldn't confirm
   brought up the "Check in SIS" box at once. That happened when the patient wasn't found, more

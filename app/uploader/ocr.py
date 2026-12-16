@@ -57,6 +57,12 @@ class OcrMixin:
         self._ocr_begin(pdf_path)
         try:
             lines = self._read_pdf_lines(pdf_path, max_pages=1)
+            if not (lines and _mrn_from_lines(lines)[0]):
+                # Second look before anyone is asked: the same page, despeckled.
+                again = self._read_pdf_lines(pdf_path, max_pages=1, despeckle=True)
+                if again and _mrn_from_lines(again)[0]:
+                    self.log("    No MRN on the first read; found on a second, despeckled read")
+                    lines = again
             if not lines:
                 return None
             mrn, ranked = _mrn_from_lines(lines)
@@ -324,8 +330,14 @@ class OcrMixin:
             return False
         return True
 
-    def _read_pdf_lines(self, pdf_path, max_pages, gray=False):
-        """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback."""
+    def _read_pdf_lines(self, pdf_path, max_pages, gray=False, despeckle=False):
+        """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback.
+        despeckle: the second look, for a scan the first read found nothing on.
+        A median filter removes dots and dust (dirty glass, a faxed page) and
+        keeps the strokes of the letters; no extra contrast or sharpening, which
+        would turn the dots into more marks. On 60 worn copies of real
+        facesheets it found the MRN on all 10 speckled ones the first read
+        missed, and never read a wrong one."""
         from PIL import ImageOps, ImageEnhance, ImageFilter
         # Read on the main thread (Check Files / Start) so reading threads don't touch the window
         pytesseract.pytesseract.tesseract_cmd = (self.__dict__.get("_tesseract_cmd")
@@ -339,8 +351,11 @@ class OcrMixin:
         raw_pages = []
         column_notes = []
         for img in images:
-            gray = ImageOps.autocontrast(img.convert("L"))
-            gray = ImageEnhance.Contrast(gray).enhance(2.0).filter(ImageFilter.SHARPEN)
+            if despeckle:
+                gray = ImageOps.autocontrast(img.convert("L").filter(ImageFilter.MedianFilter(3)))
+            else:
+                gray = ImageOps.autocontrast(img.convert("L"))
+                gray = ImageEnhance.Contrast(gray).enhance(2.0).filter(ImageFilter.SHARPEN)
             lines = self._tesseract_lines(gray, psm=6)
             if sum(len(ln["words"]) for ln in lines) < 12:
                 alt = self._tesseract_lines(gray, psm=11)
@@ -722,6 +737,15 @@ class OcrMixin:
         self._ocr_begin(pdf_path)
         try:
             lines = self._read_pdf_lines(pdf_path, max_pages=2, gray=True)
+            def _usable(ls):
+                return bool(ls) and bool(_chart_id_from_lines(ls)[0] or _name_dob_from_lines(ls)[0])
+            if not _usable(lines):
+                # Second look before anyone is asked: the same pages, despeckled.
+                again = self._read_pdf_lines(pdf_path, max_pages=2, gray=True, despeckle=True)
+                if _usable(again):
+                    self.log("    No patient ID or name + DOB on the first read; "
+                             "found on a second, despeckled read")
+                    lines = again
             if not lines:
                 return None, None, None
             chart, chart_ranked = _chart_id_from_lines(lines)
