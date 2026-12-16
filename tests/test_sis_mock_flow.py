@@ -197,6 +197,29 @@ try:
           r is True and not any(e.startswith("sign-click") for e in ev)
           and ("70014", "no op note attachment") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
 
+    # 6f. Signed but (nearly) blank: not counted. Two notes, the shown one unsigned and
+    #     the other signed with content: its tab is opened and it counts.
+    load(d, [{"name": "TESTER, RAE", "mrn": "70015", "dob": "02/03/1974",
+              "cases": [case("11/25/2099", rows=[], opnotes=[{"signed": True, "words": 5}])]}])
+    u = make()
+    r = u.upload_patient_files("70015", scan("20991125_001.pdf"), scan("20991125_002.pdf"),
+                               scan("20991125_003.pdf"), date_of_service="11/25/2099")
+    ev = events(d)
+    check("a signed op note with only 5 words of content: not closed, and the log says why",
+          r is True and not any(e.startswith("sign-click") for e in ev)
+          and any("only 5 word(s)" in l for l in u.logs)
+          and ("70015", "no signed op note yet") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
+    load(d, [{"name": "TESTER, SAL", "mrn": "70016", "dob": "02/03/1975",
+              "cases": [case("11/26/2099", rows=[], opnotes=[{"signed": False, "words": 80},
+                                                            {"signed": True, "words": 60}])]}])
+    u = make()
+    r = u.upload_patient_files("70016", scan("20991126_001.pdf"), scan("20991126_002.pdf"),
+                               scan("20991126_003.pdf"), date_of_service="11/26/2099")
+    ev = events(d)
+    check("two notes, the shown one unsigned: the signed one's tab is opened, it has content, case closed",
+          r is True and "note-tab 1" in ev and "signed 11/26/2099" in ev
+          and any("signed, 60 words" in l for l in u.logs))
+
     # 7. A name search that fits two patients: nobody is opened.
     load(d, [{"name": "SMITH, JOHN", "mrn": "70006", "dob": "01/01/1960", "cases": [case("11/22/2099")]},
              {"name": "SMITH, JOHNNY", "mrn": "70007", "dob": "02/02/1961", "cases": [case("11/22/2099")]}])

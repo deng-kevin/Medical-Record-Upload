@@ -131,17 +131,39 @@ function showAttachments(ci) {
   }, LAG);
 }
 
-// Physician → Op Notes: the case's op notes (opnotes: [{signed: true/false}]), each
-// signed one with signedBy set. The list arrives a moment after the form opens.
+// Physician → Op Notes: the case's op notes (opnotes: [{signed: true/false, words: N}]),
+// each signed one with signedBy set. As in SIS, the list arrives a moment after the
+// form opens, and a note's text (noteText, HTML) is loaded only for the note shown
+// (selectedItem); in the list it stays null. Clicking a note's tab shows that one.
+function noteHtml(n) {
+  var words = n.words == null ? 40 : n.words, body = [];
+  for (var k = 0; k < words; k++) body.push("word" + k);
+  return "<p>Procedure:</p><p>Surgeon:</p><p>Findings: " + body.join(" ") + "</p>";
+}
 function showOpNotes(ci) {
-  var c = current.cases[ci];
+  var c = current.cases[ci], notes = c.opnotes || [];
   events.push("opnotes " + c.date);
-  caseView(ci, '<op-notes><button id="opn_addnew_btn">Add New Op Note</button></op-notes>');
+  var tabs = notes.map(function (n, k) {
+    return '<li ng-repeat="item in opNotesCtrl.opNoteslistForCase" onclick="pickNote(' + ci + ',' + k + ')">Note ' + (k + 1) + '</li>';
+  }).join("");
+  caseView(ci, '<op-notes><button id="opn_addnew_btn">Add New Op Note</button><ul>' + tabs + '</ul></op-notes>');
   var el = document.querySelector("op-notes");
   el.__scope = { opNotesCtrl: {} };
   setTimeout(function () {
-    el.__scope = { opNotesCtrl: { opNoteslistForCase: (c.opnotes || []).map(function (n, k) {
-      return { opNoteId: k + 1, signedBy: n.signed ? 7 : null }; }) } };
+    var list = notes.map(function (n, k) {
+      return { opNoteId: k + 1, signedBy: n.signed ? 7 : null, textObject: { noteText: null } }; });
+    el.__scope = { opNotesCtrl: { opNoteslistForCase: list } };
+    if (list.length) pickNote(ci, 0);
+  }, LAG);
+}
+function pickNote(ci, k) {
+  var el = document.querySelector("op-notes"), n = current.cases[ci].opnotes[k];
+  var item = el.__scope.opNotesCtrl.opNoteslistForCase[k];
+  events.push("note-tab " + k);
+  el.__scope.opNotesCtrl.selectedItem = { opNoteId: item.opNoteId, signedBy: item.signedBy, textObject: { noteText: null } };
+  setTimeout(function () {
+    el.__scope.opNotesCtrl.selectedItem = { opNoteId: item.opNoteId, signedBy: item.signedBy,
+                                            textObject: { noteText: noteHtml(n) } };
   }, LAG);
 }
 

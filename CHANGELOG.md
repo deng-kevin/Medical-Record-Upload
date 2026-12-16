@@ -4,8 +4,36 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases keeps each case's reason current
+## An op note in SIS counts only if it has real content, not just a signature
 2026-12-16
+
+- **Your question:** does the program know an op note has words typed in, or only that it's
+  signed? It only checked the signature. A note signed with nothing in it, or with only a blank
+  template, would have counted.
+- **Now a note counts only if it is signed and has at least 20 words of content.** Content is
+  the words after a heading's colon plus free-text lines; heading names ("Procedure:",
+  "Surgeon:") don't count. Otherwise the case stays open, and the log says so: "…has only N
+  word(s) of content (at least 20 needed) — not counted".
+- **How the text is read:** worked out on a real open case through the program's own Chrome,
+  counting only lengths and line shapes, never the words.
+  - SIS loads a note's text only for the note on screen (its `selectedItem`). In the list of
+    notes the text stays empty, and its completion figures were 0 or empty on signed notes with
+    text, so neither is used.
+  - That real note had 16 lines: 11 "Heading: text" lines, 1 empty heading, and 4 free-text
+    lines with 121 words. The check counts 148 words of content in it; a blank template has
+    about 0.
+- **With several op notes,** the program reads the one on screen first, then opens each other
+  signed note's tab, until one has content.
+- **A closed case** shows its signed departments as a print view, not the Op Notes form. That
+  doesn't matter here: only open cases are checked.
+- **Tests:** on the made-up SIS page, notes now load their text only when shown, as in SIS.
+  New checks:
+  - a signed note with 5 words isn't counted;
+  - with two notes, the unsigned one on screen is passed over and the signed one's tab is
+    opened.
+
+## Close Unclosed Cases keeps each case's reason current
+2026-12-16 · `7603a5f`
 
 - **First real use of the op-note check:** Close Unclosed Cases on 16 cases.
   - All 16 had a signed op note in Physician → Op Notes.

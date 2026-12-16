@@ -90,21 +90,68 @@ class CasesMixin:
         return best;
     """
 
+    # A note counts only when it is signed AND has real content: at least this many
+    # words after its headings' colons or in free-text lines (heading names don't
+    # count). A real note read on 2026-12-16 had 148; a blank template has ~0.
+    OP_NOTE_MIN_WORDS = 20
+
+    # The list holds every note, but SIS loads a note's text only for the one shown
+    # (selectedItem); in the list its noteText stays null.
     _OP_NOTES_READ_JS = r"""
         var el = document.querySelector('op-notes');
         if (!el || !window.angular) return null;
         var a = angular.element(el), sc = (a.isolateScope && a.isolateScope()) || (a.scope && a.scope());
         var c = sc && sc.opNotesCtrl;
         if (!c || !Array.isArray(c.opNoteslistForCase)) return null;
-        var signed = 0;
-        c.opNoteslistForCase.forEach(function (n) { if (n && n.signedBy) signed++; });
-        return {count: c.opNoteslistForCase.length, signed: signed};
+        var list = c.opNoteslistForCase, signedIdx = [], sel = c.selectedItem, selIdx = -1;
+        list.forEach(function (n, i) {
+            if (n && n.signedBy) signedIdx.push(i);
+            if (sel && n && (n === sel || (n.opNoteId != null && n.opNoteId === sel.opNoteId))) selIdx = i;
+        });
+        var html = sel && sel.textObject ? sel.textObject.noteText : undefined, words = 0;
+        if (typeof html === 'string') {
+            var d = document.createElement('div'); d.innerHTML = html;
+            d.querySelectorAll('br').forEach(function (b) { b.replaceWith('\n'); });
+            d.querySelectorAll('p,div,li,tr,h1,h2,h3,h4,h5,h6').forEach(function (b) { b.append('\n'); });
+            d.textContent.split('\n').forEach(function (l) {
+                l = l.replace(/\u00a0/g, ' ').replace(/[_]{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+                if (!l) return;
+                var m = l.match(/^([^:]{1,40}):\s*(.*)$/);
+                var body = (m ? m[2] : l).replace(/[^\w\s]/g, ' ').trim();
+                if (body) words += body.split(/\s+/).length;
+            });
+        }
+        return {count: list.length, signed: signedIdx.length, signedIdx: signedIdx, selIdx: selIdx,
+                selSigned: !!(sel && sel.signedBy), textLoaded: typeof html === 'string', words: words};
     """
+
+    def _read_op_notes(self, limit=8.0, want_idx=None):
+        """Read Physician → Op Notes once it has settled: the same reading for 0.6 s,
+        and the shown note's text loaded (or 3 s gone by: a note with no text at all).
+        want_idx: wait for that note to be the one shown. None if it never loads."""
+        last, since, start = None, time.time(), time.time()
+        got = None
+        while time.time() - start < limit:
+            try:
+                got = self.driver.execute_script(self._OP_NOTES_READ_JS)
+            except Exception:
+                got = None
+            key = None if got is None else (got["count"], got["signed"], got["selIdx"],
+                                             got["textLoaded"], got["words"])
+            if key != last:
+                last, since = key, time.time()
+            elif (got is not None and time.time() - since >= 0.6
+                  and (want_idx is None or got["selIdx"] == want_idx)
+                  and (got["textLoaded"] or not got["count"] or time.time() - start >= 3)):
+                return got
+            time.sleep(0.1)
+        return got if (got is not None and (want_idx is None or got["selIdx"] == want_idx)) else None
 
     def _physician_op_note_signed(self):
         """On a case's own pages (its Attachments, for example): open Physician → Op
-        Notes and tell whether a signed op note is there. True: at least one note is
-        signed. False: the list was read and no note in it is signed (or it is empty).
+        Notes and tell whether a signed op note with real content is there. True: at
+        least one note is signed and has OP_NOTE_MIN_WORDS words or more. False: the
+        notes were read and none is (empty list, unsigned, or signed but blank).
         None: it couldn't be told (no Physician section, the list never loaded) —
         a case is never closed on None."""
         try:
@@ -117,29 +164,36 @@ class CasesMixin:
                 self.driver.execute_script("arguments[0].click();", found["toggle"])
                 self._wait_until(lambda: link.is_displayed(), 3.0, settle=0.2)
             self.driver.execute_script("arguments[0].click();", link)
-            # The list loads after the form opens: wait until it has been read the
-            # same way for 0.6 s (at most 8 s).
-            last, since, deadline = None, time.time(), time.time() + 8
-            while time.time() < deadline:
-                try:
-                    got = self.driver.execute_script(self._OP_NOTES_READ_JS)
-                except Exception:
-                    got = None
-                key = None if got is None else (got.get("count"), got.get("signed"))
-                if key != last:
-                    last, since = key, time.time()
-                elif key is not None and time.time() - since >= 0.6:
-                    break
-                time.sleep(0.1)
-            if last is None:
+            got = self._read_op_notes()
+            if got is None:
                 self.log("    Op note in SIS: Physician → Op Notes did not load — can't tell")
                 return None
-            count, signed = last
-            if signed:
-                self.log(f"    ✓ Op note in SIS: {signed} signed op note(s) in Physician → Op Notes")
-                return True
-            self.log("    Op note in SIS: Physician → Op Notes is empty" if not count else
-                     f"    Op note in SIS: {count} op note(s) in Physician → Op Notes, none signed yet")
+            if not got["count"]:
+                self.log("    Op note in SIS: Physician → Op Notes is empty")
+                return False
+            if not got["signed"]:
+                self.log(f"    Op note in SIS: {got['count']} op note(s) in Physician → Op Notes, none signed yet")
+                return False
+            # The shown note first, then each other signed one (its tab is clicked).
+            order = sorted(got["signedIdx"], key=lambda i: i != got["selIdx"])
+            best = 0
+            for i in order:
+                if i != got["selIdx"]:
+                    tabs = self.driver.find_elements(
+                        By.CSS_SELECTOR, '[ng-repeat="item in opNotesCtrl.opNoteslistForCase"]')
+                    if i >= len(tabs):
+                        continue
+                    self.driver.execute_script("arguments[0].click();", tabs[i])
+                    got = self._read_op_notes(limit=6.0, want_idx=i)
+                    if got is None:
+                        continue
+                if got["selSigned"] and got["words"] >= self.OP_NOTE_MIN_WORDS:
+                    self.log(f"    ✓ Op note in SIS: signed, {got['words']} words, in Physician → Op Notes")
+                    return True
+                best = max(best, got["words"] if got["selSigned"] else 0)
+            self.log(f"    Op note in SIS: {len(order)} signed op note(s) in Physician → Op Notes, but "
+                     f"{'the' if len(order) == 1 else 'each'} has only {best} word(s) of content "
+                     f"(at least {self.OP_NOTE_MIN_WORDS} needed) — not counted")
             return False
         except Exception as e:
             self.log(f"    Op note in SIS: could not read Physician → Op Notes "
