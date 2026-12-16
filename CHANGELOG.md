@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
+## Closing the window during Check Files ends the program right away
+2026-12-16
+
+- **Fixed:** closing the window while Check Files was reading left the program running out of
+  sight, reading every scan still waiting, which could take minutes. Closing now stops the reading:
+  only the scan being read is finished, and the program ends within about a second.
+- A new check in `test_parallel_check.py` closes the window part-way through six slow made-up
+  scans and checks that the program ends promptly. Before the fix it took the full 6+ seconds.
+- The window test now waits for a run's first update to show, instead of checking at a fixed
+  0.3 s. On a busy computer the first update can take a little longer to appear, and the test
+  failed even though nothing was wrong.
+
 ## Live counts under the progress bar
-2026-12-15
+2026-12-15 · `9313810`
 
 - **See how the run is going at a glance.** Under the progress bar, the window now shows
   **✓ uploaded**, **✗ failed** and **↷ skipped** for the current run, updated at every patient

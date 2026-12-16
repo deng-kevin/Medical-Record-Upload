@@ -70,6 +70,19 @@ def log_lines(u):
         out.append(u._log_q.get()[0].split("] ", 1)[1].rstrip("\n"))
     return out
 
+if os.environ.get("PARALLEL_CLOSE_CHILD"):
+    # Child process: the window is closed while Check Files is still reading.
+    for n in names:
+        REPORTS[n] = (REPORTS[n][0], REPORTS[n][1], 1.0)
+    u = make(workers=1)
+    u._save_settings = lambda: None
+    u.driver = None
+    u.root = types.SimpleNamespace(destroy=lambda: None)
+    threading.Thread(target=u._do_check_files, daemon=True).start()
+    time.sleep(0.4)
+    u._on_close()
+    sys.exit(0)      # as after the window closes: the program should end now
+
 u = make()
 t = time.time(); u._do_check_files(); took = time.time() - t
 lines = log_lines(u)
@@ -100,6 +113,15 @@ u._do_check_files()
 lines = log_lines(u)
 check("Stop: no further files read once stopped", u.reads == ["p_001.pdf"])
 check("Stop: Check Files reports it was stopped", any("Check Files stopped by user" in l for l in lines))
+
+# Closing the window during Check Files: the program ends after the file being
+# read, instead of reading every file left in the queue (six 1-second files)
+import subprocess
+t = time.time()
+subprocess.run([sys.executable, os.path.abspath(__file__), SCRIPT],
+               env=dict(os.environ, PARALLEL_CLOSE_CHILD="1"), timeout=60)
+took = time.time() - t
+check(f"closing the window ends the program promptly ({took:.1f}s, not ~6s)", took < 3.5)
 
 # The real number of readers on this computer
 n = U._ocr_workers()

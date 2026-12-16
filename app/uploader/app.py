@@ -145,6 +145,9 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
 
     def _on_close(self):
         """Clean up when the window is closed."""
+        # Check Files' reading threads keep the program alive until they are
+        # done: stop them so the scans still queued are not read after closing.
+        self._check_stop = True
         self._save_settings()
         try:
             if getattr(self, '_hook_handle', None):

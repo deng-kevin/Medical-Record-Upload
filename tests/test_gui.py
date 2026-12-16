@@ -53,6 +53,13 @@ def pump(root, secs):
     root.after(int(secs * 1000), root.quit)
     root.mainloop()
 
+def pump_until(root, cond, timeout=3.0):
+    """Pump until cond() is true (or timeout): the run's updates reach the
+    window on a 100 ms tick, after its thread has asked Tk for its settings."""
+    end = time.time() + timeout
+    while not cond() and time.time() < end:
+        pump(root, 0.05)
+
 def new_app():
     root = tk.Tk(); root.withdraw()
     app = U(root)
@@ -240,7 +247,8 @@ app._ask_mrn_manually = lambda *a, **k: None   # retry dialog -> Skip
 
 check("#8 counts hidden before the first run", not app._counts_frame.winfo_ismapped())
 counts_text = lambda: "  ".join(l.cget("text") for l in app._count_labels.values())
-start_run(); pump(root, 0.3)
+start_run()
+pump_until(root, lambda: app._counts_frame.winfo_ismapped() and root.title().startswith("1/2") and calls)
 check("#8 counts appear when the run starts", app._counts_frame.winfo_ismapped()
       and counts_text() == "✓ 0 uploaded  ✗ 0 failed  ↷ 0 skipped")
 check("#8 zero counts are pale", str(app._count_labels["failed"].cget("foreground")) == "#a8a8a8")
@@ -250,7 +258,9 @@ print("TITLE:", root.title()); check("#6 title shows progress", root.title().sta
 app.start_processing()     # double-click Start while running
 pump(root, 0.1)
 check("#1 second Start while running is ignored", len(calls) == 1)
-pump(root, 3.8)           # both patients, one automatic retry of patient 2, then the retry box (skip)
+# both patients, one automatic retry of patient 2, then the retry box (skip)
+pump_until(root, lambda: str(app.start_btn["state"]) == "normal", timeout=10)
+pump(root, 0.3)
 check("#1 run finished: Start enabled again", str(app.start_btn["state"]) == "normal")
 check("#8 Records counts at the end: 1 uploaded, 1 skipped in the retry box",
       counts_text() == "✓ 1 uploaded  ✗ 0 failed  ↷ 1 skipped"
