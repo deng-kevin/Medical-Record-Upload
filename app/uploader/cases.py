@@ -34,66 +34,43 @@ class CasesMixin:
             return False, set(), self.REQUIRED_ATTACHMENT_TYPES.copy()
 
     def _find_panel_by_date(self, target_date, closest_fallback=False):
-        """Find the case-details accordion panel whose Date label matches
-        target_date (MM/DD/YYYY). Expands the Past cases section first if it
-        is collapsed. Returns the matching WebElement, or None.
+        """The case panel dated target_date (MM/DD/YYYY), or None. Opens the Past
+        cases section first if it is closed.
 
-        When closest_fallback=True and no exact match is found, returns the panel
-        whose date is closest to target_date (used by Pathology mode)."""
+        Several cases on that date (one canceled and rebooked, for example): a case
+        that isn't canceled is used, the one with the most recorded, so files never
+        go to a canceled case while a live one has the same date. Only canceled
+        cases on that date: the first one, as before, with a warning.
+
+        closest_fallback=True (Pathology): no case on that date → the nearest
+        case that isn't canceled, within 7 days."""
         try:
-            # Expand the Past section if it exists and is collapsed
-            try:
-                past_toggle = self.driver.find_element(
-                    By.CSS_SELECTOR, "h4.past-future-title"
-                )
-                icon = past_toggle.find_element(By.CSS_SELECTOR, "i.glyphicon")
-                if "glyphicon-plus" in (icon.get_attribute("class") or ""):
-                    self.driver.execute_script("arguments[0].click();", past_toggle)
-                    time.sleep(0.5)
-            except Exception:
-                pass  # No Past section or already expanded
+            target = self._parse_mdy(target_date)
+            cases = [c for c in self._case_panels_with_dates() if c["date"]]
+            same = [c for c in cases if c["date"] == target]
+            if same:
+                live = [c for c in same if not c["canceled"]]
+                if live:
+                    if len(same) > 1:
+                        self.log(f"    {len(same)} cases on {target_date}"
+                                 + (f" ({len(same) - len(live)} canceled)" if len(live) < len(same) else "")
+                                 + " — using the one with the most recorded")
+                    return max(live, key=lambda c: c["score"])["panel"]
+                self.log(f"    ⚠ The only case on {target_date} is canceled — using it")
+                return same[0]["panel"]
 
-            panels = self.driver.find_elements(
-                By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"
-            )
-            panels_with_dates = []
-            for panel in panels:
-                try:
-                    date_spans = panel.find_elements(
-                        By.CSS_SELECTOR, ".row.date-info span.ng-binding"
-                    )
-                    if date_spans:
-                        date_str = date_spans[0].text.strip()
-                        if date_str == target_date:
-                            return panel
-                        panels_with_dates.append((panel, date_str))
-                except Exception:
-                    continue
-
-            # No exact match — use closest date if requested
-            if closest_fallback and panels_with_dates:
-                from datetime import datetime
-                try:
-                    target_dt = datetime.strptime(target_date, "%m/%d/%Y")
-                    closest_panel, closest_date = min(
-                        panels_with_dates,
-                        key=lambda x: abs(
-                            (datetime.strptime(x[1], "%m/%d/%Y") - target_dt).days
-                        )
-                    )
-                    gap = abs((datetime.strptime(closest_date, "%m/%d/%Y") - target_dt).days)
+            if closest_fallback and target:
+                live = [c for c in cases if not c["canceled"]]
+                if live:
+                    near = min(live, key=lambda c: abs((c["date"] - target).days))
+                    gap = abs((near["date"] - target).days)
                     if gap > 7:
-                        self.log(
-                            f"    ✗ Closest case is {closest_date}, {gap} days from {target_date} — not using it"
-                        )
+                        self.log(f"    ✗ Closest case is {near['text']}, {gap} days from "
+                                 f"{target_date} — not using it")
                         return None
-                    self.log(
-                        f"    ⚠ No exact match for {target_date} — using closest panel: {closest_date} ({gap}d)"
-                    )
-                    return closest_panel
-                except Exception:
-                    pass  # Unparseable date strings — fall through to None
-
+                    self.log(f"    ⚠ No exact match for {target_date} — using closest panel: "
+                             f"{near['text']} ({gap}d)")
+                    return near["panel"]
             return None
         except Exception as e:
             self.log(f"    ⚠ _find_panel_by_date error: {e}")
@@ -489,6 +466,24 @@ class CasesMixin:
                 time.sleep(0.5)
         except Exception:
             pass   # no Past section, or already open
+        # One browser call for every panel (a patient may have many past cases, and
+        # this runs up to three times per patient); the loop below is the fallback.
+        try:
+            rows = self.driver.execute_script(
+                """
+                return Array.from(document.querySelectorAll('.panel-default.ng-isolate-scope')).map(function (p) {
+                    var d = p.querySelector('.row.date-info span.ng-binding');
+                    var canceled = Array.from(p.querySelectorAll('.canceled-badge')).some(function (b) {
+                        return (b.innerText || '').trim().toLowerCase() === 'canceled'; });
+                    var score = p.querySelectorAll('th.phase-of-care.completed').length
+                              + p.querySelectorAll('td.time-data:not(.not-started)').length;
+                    return [p, d ? (d.innerText || '').trim() : '', canceled, score];
+                });""")
+            if isinstance(rows, list) and all(isinstance(r, list) and len(r) == 4 for r in rows):
+                return [{"panel": p, "text": t, "date": self._parse_mdy(t), "canceled": bool(c),
+                         "score": int(n)} for p, t, c, n in rows]
+        except Exception:
+            pass
         cases = []
         for panel in self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"):
             try:
@@ -498,7 +493,7 @@ class CasesMixin:
                                for b in panel.find_elements(By.CSS_SELECTOR, ".canceled-badge"))
                 score = (len(panel.find_elements(By.CSS_SELECTOR, "th.phase-of-care.completed"))
                          + len(panel.find_elements(By.CSS_SELECTOR, "td.time-data:not(.not-started)")))
-            except StaleElementReferenceException:
+            except Exception:       # a panel that changed or can't be read: skip it
                 continue
             cases.append({"panel": panel, "text": text, "date": self._parse_mdy(text),
                           "canceled": canceled, "score": score})

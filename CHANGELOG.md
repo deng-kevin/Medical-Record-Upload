@@ -4,8 +4,28 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## An upload counts only when this file is in the list, and Reviewed matches the whole name
+## Files never go to a canceled case when a live one has the same date
 2026-12-16
+
+- **Fixed:** the case is found by the scan's date. When a patient had two cases on that date
+  (one canceled and rebooked, for example), the program took whichever came first on the page,
+  which could be the canceled one. The other ways of choosing a case (no date, most active)
+  already skipped canceled cases; this one didn't.
+  - Now a live case is used, and with several, the one with the most recorded. A canceled case
+    is used only when it is the only one on that date, with a warning in the log, as before.
+  - The same rule applies wherever the case is found by date: uploading, closing the case,
+    checking it closed, Pathology, and the SIS check during Check Files. Pathology's
+    nearest-date fallback (within 7 days) skips canceled cases too.
+- Dates are compared as dates, so 3/4/2026 and 03/04/2026 are the same day.
+- **Faster:** the case list is read in one browser call instead of four per case. On a
+  made-up page with 12 cases in headless Chrome: 166 ms instead of 577 ms, with identical
+  results. The finder runs up to three times per patient. If the one-call read fails, the old
+  way is used.
+- A case panel that can't be read is skipped, instead of stopping the search.
+- New test `test_case_by_date.py`.
+
+## An upload counts only when this file is in the list, and Reviewed matches the whole name
+2026-12-16 · `351a990`
 
 - **Fixed: on a return visit, an upload that didn't land could count as done.** After Done, the
   program checked only that the attachment list showed the type (for example Facesheet +
