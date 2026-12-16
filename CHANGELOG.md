@@ -4,8 +4,15 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Prepare the first release zip
+## Tests: replace the center's initials and a real date with made-up ones
 2026-12-15
+
+- A privacy check compared the tests with real reports. One test used the center's initials on a
+  doctor line, and one used a date that also appears on real reports. Both are now made-up values.
+  Nothing in the program changed.
+
+## Prepare the first release zip
+2026-12-15 · `6a0cce5`
 
 - **Releases.** The program can now be downloaded as one zip from the repository's Releases page:
   the program files plus the Python, Tesseract and Poppler installers in `Setup/`. The README's
