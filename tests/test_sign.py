@@ -58,7 +58,7 @@ def run(scenario):
     u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
     u.logs = []; u.log = u.logs.append
     u.driver = Page(scenario)
-    u._check_all_phase_times = lambda: False
+    u._check_all_phase_times = lambda root=None: False
     u._find_panel_by_date = lambda d, closest_fallback=False: El(u.driver, "panel")
     u._sign_modal_text = lambda: "Missing items"
     u._click_sign_popup_ok = lambda: None
@@ -89,4 +89,29 @@ r, secs, logs = run("nosignedtext")
 print(f"  no 'Case Signed' text: took {secs:.1f}s")
 check("page never says 'Case Signed' -> old rule (no error = closed)", r is True)
 check("...and no slower than before (~1.5 + 0.4 + 5.5 + margin)", secs < 9)
+
+# The case can't be found again when closing: never the first sign icon on the page.
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+u.logs = []; u.log = u.logs.append
+u.driver = Page("normal")
+u._find_panel_by_date = lambda d, closest_fallback=False: None
+r = u.sign_department(None, "00000", target_date="11/18/2026")
+check("dated case not found again: not closed, no sign icon clicked",
+      r is False and u.driver.t_icon is None and any("could not be found again" in l for l in u.logs))
+
+# Override is decided by this case's own phase times, not another case's on the page.
+class Cell:
+    def __init__(self, filled): self.filled = filled
+    def get_attribute(self, name): return "time-data" if self.filled else "time-data not-started"
+    @property
+    def text(self): return "08:00" if self.filled else ""
+class Box:
+    def __init__(self, cells): self.cells = cells
+    def find_elements(self, by, sel): return self.cells
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+u.driver = Box([Cell(True)] * 6)                       # another case on the page: all filled
+check("this case's times incomplete, another case's complete: no Override",
+      u._check_all_phase_times(Box([Cell(True)] * 3 + [Cell(False)] * 3)) is False)
+check("this case's times complete: Override allowed", u._check_all_phase_times(Box([Cell(True)] * 6)) is True)
+check("this case shows no time cells: the page decides (as before)", u._check_all_phase_times(Box([])) is True)
 print("\nALL PASS" if ok else "\nSOME FAILED")

@@ -4,8 +4,25 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Files never go to a canceled case when a live one has the same date
+## Closing a case only ever acts on that case
 2026-12-16
+
+Two safety fixes in auto-close (Records):
+
+- **Override is decided by this case's own phase times.** Override (signing despite a SIS
+  validation error) is allowed only when all 3 phases have Start and End times. That was read
+  from the whole page, before the case was expanded. When the case was an older, collapsed one
+  and the newest case on the page had all its times, Override could be used on a case whose
+  own times were missing. Now the times are read on this case after it is expanded. The whole
+  page is used only when the case shows no time cells, as before.
+- **No more "first sign icon on the page".** If the dated case couldn't be found again at
+  closing time, the program clicked the first sign icon on the page, which could belong to
+  another case of the same patient. Now it leaves the case open and says so, and the files
+  stay uploaded. The case is then listed with the cases that couldn't be closed.
+- New checks in `test_sign.py`.
+
+## Files never go to a canceled case when a live one has the same date
+2026-12-16 · `ea5386d`
 
 - **Fixed:** the case is found by the scan's date. When a patient had two cases on that date
   (one canceled and rebooked, for example), the program took whichever came first on the page,

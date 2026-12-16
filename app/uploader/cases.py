@@ -112,14 +112,16 @@ class CasesMixin:
             self.log(f"    ⚠ _most_recent_case_panel error: {e}")
             return None, None
 
-    def _check_all_phase_times(self):
+    def _check_all_phase_times(self, root=None):
         """Return True if all 6 time slots (Start+End for Pre-Operative, Operative,
-        and Recovery) are filled in on the case summary page.
-        Empty slots have the 'not-started' CSS class and no visible text."""
+        and Recovery) are filled in. Empty slots have the 'not-started' CSS class
+        and no visible text. root: this case's block, so another case's times on
+        the page never decide; the whole page only when the block shows none."""
         try:
-            cells = self.driver.find_elements(
-                By.CSS_SELECTOR, "table.module-times td.time-data"
-            )
+            sel = (By.CSS_SELECTOR, "table.module-times td.time-data")
+            cells = root.find_elements(*sel) if root is not None else []
+            if len(cells) < 6:
+                cells = self.driver.find_elements(*sel)
             if len(cells) < 6:
                 return False
             for cell in cells:
@@ -260,13 +262,6 @@ class CasesMixin:
             self.driver.execute_script("arguments[0].click();", home_btn)
             time.sleep(1.5)
 
-            # Check whether all 3 phases have Start+End times (determines override eligibility)
-            has_all_times = self._check_all_phase_times()
-            if has_all_times:
-                self.log(f"    ✓ All 3 phases have Start/End times — will override if validation error appears")
-            else:
-                self.log(f"    — Phase times incomplete — will not override validation errors")
-
             # Locate the correct sign icon, scoped to the date-matched panel when possible
             sign_icon_el = None
             case_root = None   # this case's block on the page, used to see "Case Signed"
@@ -297,7 +292,18 @@ class CasesMixin:
                         sign_icon_el = icons[0]
                         self.log(f"    Close case: sign icon located in case-details element")
                 else:
-                    self.log(f"    Close case: ⚠ No panel for date {target_date} — using first sign icon")
+                    # Never the first sign icon on the page: it may be another case.
+                    self.log(f"    Close case: ⚠ The {target_date} case could not be found again — "
+                             "not closing it (close it in SIS)")
+                    return False
+
+            # Whether all 3 phases have Start+End times (decides whether Override is
+            # allowed), read on this case after it is expanded.
+            has_all_times = self._check_all_phase_times(case_root)
+            if has_all_times:
+                self.log(f"    ✓ All 3 phases have Start/End times — will override if validation error appears")
+            else:
+                self.log(f"    — Phase times incomplete — will not override validation errors")
 
             # Step 2: Click the sign pencil icon to open the confirmation popup
             self.log(f"    Close case: clicking Sign Case icon...")
