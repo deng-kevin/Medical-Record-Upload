@@ -15,4 +15,15 @@ for typed in ("12345", " 12345 ", "12 345", "12-345", "MRN: 12345", "mrn 12345",
 for typed in ("1234", "123456", "12345 01/02/1990", "abc", ""):
     check(f"{typed!r} is left as typed (the 'not 5 digits' question still comes up)",
           clean(typed) == typed.strip())
+
+# The Pathology search box: the date written as SIS's search wants it
+cs = m.MedicalRecordsUploader._clean_typed_search
+for typed, want in (("Doe, Jane 1/2/1990", "Doe, Jane 01/02/1990"),
+                    ("Doe, Jane  01-02-1990", "Doe, Jane 01/02/1990"),
+                    ("Doe, Jane 12.31.1990", "Doe, Jane 12/31/1990"),
+                    ("Doe, Jane 01/02/1990", "Doe, Jane 01/02/1990"),
+                    ("Doe, Jane 1/2/90", "Doe, Jane 1/2/90"),
+                    ("Doe, Jane 13/45/1990", "Doe, Jane 13/45/1990"),
+                    ("123456", "123456"), ("", "")):
+    check(f"search {typed!r} -> {want!r}", cs(typed) == want)
 print("\nALL PASS" if ok else "\nSOME FAILED")

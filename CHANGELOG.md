@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The folder can't be changed mid-run; the MRN box takes pasted MRNs
+## The Pathology search box writes the date the way SIS wants it
 2026-12-16
+
+- In the Pathology input box (Check Files, Check in SIS, the retry box), a date typed as
+  `1/2/1990`, `1-2-1990` or `1.2.1990` becomes `01/02/1990`, which SIS's search expects.
+  Before, it brought up "doesn't match the expected format", and if you clicked Yes the search
+  went to SIS as typed. Extra spaces are removed too.
+- A 2-digit year (`1/2/90`) is left as typed and still asks, because the century of a birth
+  year can't be guessed safely. Impossible dates (month 13) are left alone too.
+- New checks in `test_typed_mrn.py`.
+
+## The folder can't be changed mid-run; the MRN box takes pasted MRNs
+2026-12-16 · `fd49829`
 
 - **Fixed: Browse during a run or Check Files.** The folder Browse button stayed usable while
   busy. Picking another folder mid-run emptied the MRNs Check Files had read, including the ones

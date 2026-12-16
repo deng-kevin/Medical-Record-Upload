@@ -938,6 +938,19 @@ class GuiMixin:
             return runs[0]
         return val
 
+    @staticmethod
+    def _clean_typed_search(text):
+        """The Pathology search as typed, with its date written the way SIS's search
+        wants it: 'Doe, Jane 1/2/1990' or '1-2-1990' -> '01/02/1990'. A 2-digit year
+        is left alone (the century of a birth year can't be guessed safely)."""
+        val = " ".join((text or "").split())
+        def fix(m):
+            mo, d = int(m.group(1)), int(m.group(2))
+            if not (1 <= mo <= 12 and 1 <= d <= 31):
+                return m.group(0)
+            return f"{mo:02d}/{d:02d}/{m.group(3)}"
+        return re.sub(r"(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?![\d/.-])", fix, val)
+
     def _eta_str(self, remaining):
         """Return a human-readable ETA string based on patients/files still to go."""
         if remaining <= 0:
@@ -1017,7 +1030,7 @@ class GuiMixin:
         validation_label.pack()
 
         def on_ok(event=None):
-            val = search_var.get().strip()
+            val = self._clean_typed_search(search_var.get())
             if val:
                 if re.fullmatch(r"\d{4,7}", val):
                     result[0] = val
