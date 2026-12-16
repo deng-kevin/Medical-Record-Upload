@@ -135,12 +135,20 @@ class SettingsMixin:
         if s.get("show_settings") or not os.path.isfile(self.tesseract_entry.get()):
             self._toggle_settings(show=True)
 
-    def _save_settings(self):
-        """Persist window size/position and the current options."""
+    def _pause_secs(self):
+        """Pause between patients, in seconds (0 to 30). The box takes typed text:
+        when it is empty or not a number, the last saved value is used, so the
+        run never stops over it."""
         try:
             pause = int(self.pause_between.get())
         except Exception:
-            pause = self._settings.get("pause_between", 0)
+            pause = self.__dict__.get("_settings", {}).get("pause_between", 0)
+            pause = pause if isinstance(pause, int) else 0
+        return max(0, min(30, pause))
+
+    def _save_settings(self):
+        """Persist window size/position and the current options."""
+        pause = self._pause_secs()
         try:
             self._settings.update({
                 "geometry":        self.root.winfo_geometry(),

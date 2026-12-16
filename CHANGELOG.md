@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Choosing another folder during Check Files no longer mixes the two
+## An empty pause box no longer ends the run
 2026-12-16
+
+- **Fixed:** the "Pause between patients" box in Settings takes typed text. If it was empty or
+  held letters when a patient finished, the run stopped with "Critical error". The rest of the
+  patients, the automatic retry and the results window were all skipped. A typed number over 30
+  was also used as is (for example 999 seconds between patients), although the box goes only up
+  to 30.
+- Now the run always gets a number from 0 to 30. When the box is empty or not a number, the last
+  saved value is used.
+- New test `test_pause_setting.py`.
+
+## Choosing another folder during Check Files no longer mixes the two
+2026-12-16 · `4bb036c`
 
 - **Fixed:** Browse works while Check Files runs, but the check kept looking at whichever folder
   was chosen at that moment. Changing folders in the middle mixed the two folders in one check.

@@ -410,7 +410,7 @@ class PathologyMixin:
                 self._eta_prefix = f"File {idx}/{total} done"
 
                 # Pause between files if configured
-                pause = self.pause_between.get()
+                pause = self._pause_secs()
                 if pause > 0 and idx < total:
                     for p_remaining in range(pause, 0, -1):
                         if not self.processing:

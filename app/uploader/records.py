@@ -374,7 +374,7 @@ class RecordsMixin:
                 self._eta_prefix = f"Patient {patient_num}/{num_patients} done"
 
                 # Pause between patients if configured
-                pause = self.pause_between.get()
+                pause = self._pause_secs()
                 if pause > 0 and i + 3 < len(pdf_files):  # Don't pause after last patient
                     self.log(f"  Pausing for {pause} seconds before next patient...")
                     for p_remaining in range(pause, 0, -1):
