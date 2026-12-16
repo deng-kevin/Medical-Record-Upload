@@ -30,7 +30,7 @@ pairs = lc.physician_pairs(["Doctorly, Sam", "  O'Healwell ,  Ann Marie ", "no c
 check("'Last, First' -> lower-case first words, punctuation dropped; bad entries ignored",
       pairs == {("doctorly", "sam"), ("ohealwell", "ann")})
 check("example file parses and has the documented keys",
-      set(json.load(open(os.path.join(os.path.dirname(SCRIPT), "site.example.json"), encoding="utf-8"))) == {"sis_url", "ordering_physicians"})
+      set(json.load(open(os.path.join(os.path.dirname(SCRIPT), "site.example.json"), encoding="utf-8"))) == {"sis_url", "ordering_physicians", "private_words"})
 
 # A listed doctor is not taken as the patient; the same name is a patient when not listed
 r = sys.modules["uploader.reading"]

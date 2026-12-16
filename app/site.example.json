@@ -3,5 +3,10 @@
   "ordering_physicians": [
     "Doctorly, Sam",
     "Healwell, Ann"
+  ],
+  "private_words": [
+    "Main Street",
+    "Springfield",
+    "ABC"
   ]
 }

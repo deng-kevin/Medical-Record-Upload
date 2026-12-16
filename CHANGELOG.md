@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Log: a coloured bar for each run; no column-by-column OCR lines
+## Privacy guard: block this center's details from every commit
 2026-12-15
+
+- **A new automatic check keeps this center's details out of GitHub.** It reads
+  `app/data/site.json` and looks for the SIS web address and account name, every ordering
+  physician's name (written any way: "Last, First", "First Last" or as code), and a new optional
+  list of `private_words` (street, city, initials). It reports only the file, line and kind of
+  detail, never the detail itself.
+- **Every commit is checked.** Once the git hooks are installed (`python tests/privacy_guard.py
+  --install-hooks`), a commit whose files or message contain one of these details is stopped.
+  The test run checks the whole repository too.
+- A doctor's surname on its own is not flagged, since many are common surnames that also appear
+  in the name-reading code.
+
+## Log: a coloured bar for each run; no column-by-column OCR lines
+2026-12-15 · `cc04959`
 
 - **Each run is easy to find in the log.** Runs are numbered from when the program starts. A run
   begins with a coloured bar, for example **RUN 2 · Pathology · Scan PATH · 17 file(s) · started

@@ -41,7 +41,8 @@ in your Videos or Documents folder), then follow Setup below. The zip has the pr
    Complete web address and the ordering physicians (`"Last, First"`). A line on a report that is
    only one of these doctors' names is never taken as the patient. This file stays on the
    computer and never goes to GitHub. Without it the program still starts, but the URL box is
-   empty and the startup log says so.
+   empty and the startup log says so. Optionally add `"private_words"`: other details that must
+   never be committed, such as the street, city or the center's initials (see For developers).
 5. Sign in to SIS once in the program's own Chrome profile. Open the program; it starts Chrome
    with the `SeleniumProfile` profile. Sign in to SIS Complete there and finish MFA. The sign-in
    is remembered for later runs.
@@ -149,6 +150,12 @@ made-up names and numbers only, even though the GitHub repository is private.
 
 ## For developers
 
+- **Privacy guard:** `python tests/privacy_guard.py` checks every file in the repository for this
+  center's details from `app/data/site.json`: the SIS web address and account name, each ordering
+  physician's name (in any order) and the `private_words`. It prints only the file, line and kind
+  of detail, never the detail itself. Run `python tests/privacy_guard.py --install-hooks` once per
+  copy of the repository: after that every commit is checked, both its files and its message, and
+  a commit containing one of these details is stopped. The test run includes the same check.
 - **Run all tests:** `python tests/run_all.py`. The tests use fake SIS pages and made-up patients.
   If `app/data/ocr_replay` has saved reports, they are replayed too.
 - **Replay past reports after changing the OCR code:** `python tests/replay_ocr.py`. It rereads
