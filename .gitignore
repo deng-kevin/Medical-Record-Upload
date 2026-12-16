@@ -16,6 +16,7 @@
 !Setup/setup.bat
 !Setup/make_shortcut.bat
 !Setup/make_shortcut.ps1
+!Setup/THIRD-PARTY.md
 !tests/
 !tests/*.py
 # Never, even if added above (app/data holds patient information):

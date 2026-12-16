@@ -4,8 +4,15 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Privacy guard: block this center's details from every commit
+## Setup/THIRD-PARTY.md: licences and source links for the bundled installers
 2026-12-15
+
+- **The release zip now explains its installers.** `Setup/THIRD-PARTY.md` lists the Python,
+  Tesseract and Poppler installers, their licences, and where to get each one's source code.
+  Poppler is GPL-licensed, so the link to its source code is included for the version in the zip.
+
+## Privacy guard: block this center's details from every commit
+2026-12-15 · `340740f`
 
 - **A new automatic check keeps this center's details out of GitHub.** It reads
   `app/data/site.json` and looks for the SIS web address and account name, every ordering

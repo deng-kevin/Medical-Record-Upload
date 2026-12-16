@@ -19,7 +19,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed and when.
 On GitHub, open the repository's **Releases** page and download the newest
 `Medical-Record-Upload-<version>.zip`. Unzip it where you want the program to live (for example
 in your Videos or Documents folder), then follow Setup below. The zip has the program and, in
-`Setup/`, the installers for Python, Tesseract and Poppler. It does not have `app/data/site.json`
+`Setup/`, the installers for Python, Tesseract and Poppler (their licences and source links are
+in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 (this center's details), your logs or your upload history: those stay on each computer.
 
 ## Setup (once per computer)
