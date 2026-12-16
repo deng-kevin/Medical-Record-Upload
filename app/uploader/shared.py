@@ -12,7 +12,16 @@ from tkinter import ttk, filedialog, scrolledtext, messagebox, simpledialog
 import tkinter.font as tkfont
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import WebDriverWait as _SeleniumWait
+
+
+class WebDriverWait(_SeleniumWait):
+    """Selenium's wait, but looking every 0.1 s instead of every 0.5 s. Each wait
+    ended on average 0.25 s after SIS was already ready; a patient has about a
+    dozen such waits (on the made-up SIS page: 8.7 s -> 7.2 s per patient)."""
+    def __init__(self, driver, timeout, poll_frequency=0.1, ignored_exceptions=None):
+        super().__init__(driver, timeout, poll_frequency=poll_frequency,
+                         ignored_exceptions=ignored_exceptions)
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, StaleElementReferenceException
 from selenium.webdriver.common.keys import Keys

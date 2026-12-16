@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The SIS steps are tested end to end on a made-up SIS page
+## Every SIS wait looks 5 times as often: about 1.5 s less per patient
 2026-12-16
+
+- **Faster.** Timing each step on the made-up SIS page showed most waits ending about 0.3 s
+  after the page was ready. Selenium's waits (for Done, the patient page, the Yes button, and
+  so on) look only every 0.5 s by default, so each one ended on average 0.25 s late, and a
+  patient goes through about a dozen of them.
+- Every wait now looks every 0.1 s. On the made-up page a patient took 7.2 s instead of 8.7 s.
+  On the real SIS the saving per wait is the same on average, about 1.5 s per patient,
+  whatever SIS's own speed. The waits are no shorter: they still allow as much time as
+  before, they just notice sooner. The extra looks are page reads that SIS doesn't see.
+- The full test suite, including the made-up SIS test, still passes.
+
+## The SIS steps are tested end to end on a made-up SIS page
+2026-12-16 · `6d13667`
 
 - New: `tests/sis_mock.html`, a made-up stand-in for the SIS pages the program uses. It has
   the search box and its result rows, a patient with several cases, case panels with phase
