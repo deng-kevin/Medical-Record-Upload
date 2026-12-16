@@ -107,7 +107,7 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   same rules as a run: Override only when all phase times are filled, and a case with unsigned
   Specimen Results stays open. Closed cases leave the list, and so does a case a later run
   closes. The list is kept in `app/data/unclosed_cases.json`, so it survives a restart. Stop
-  works as in a run.
+  works as in a run. When a run leaves cases open, its results window offers the same button.
 
 ### Settings (⚙ Settings)
 

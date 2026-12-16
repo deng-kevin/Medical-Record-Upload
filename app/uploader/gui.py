@@ -642,6 +642,14 @@ class GuiMixin:
             tree.bind("<Double-1>", open_selected)
             tree.bind("<Return>", lambda e: open_selected())
         ttk.Button(btns, text="Close", command=win.destroy).pack(side=tk.RIGHT)
+        # Cases this run left open: close them from here (same checklist as the button).
+        open_cases = len(self._load_unclosed()) if mode == "Records" else 0
+        if open_cases:
+            def close_cases():
+                win.destroy()
+                self._close_unclosed_cases()
+            ttk.Button(btns, text=f"Close Unclosed Cases ({open_cases})…",
+                       command=close_cases).pack(side=tk.RIGHT, padx=(0, 6))
         win.bind("<Escape>", lambda e: win.destroy())
         self._get_attention(win)
 

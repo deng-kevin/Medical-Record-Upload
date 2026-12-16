@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases, an SIS check setting, Result lines, Clear History beside Open Browser
+## The results window offers Close Unclosed Cases
 2026-12-16
+
+- When a Records run leaves cases open, its results window lists them ("Case not closed",
+  "Incomplete profile"). It now also has a **Close Unclosed Cases (N)…** button, which closes the
+  results and opens the same checklist. It is shown only when the list has cases, and never
+  after a Pathology run.
+- New checks in `test_unclosed_cases.py`, with a real window.
+
+## Close Unclosed Cases, an SIS check setting, Result lines, Clear History beside Open Browser
+2026-12-16 · `9c843af`
 
 - **New: Close Unclosed Cases (N)**, beside Auto-close (Records). Some cases stay open after a
   run: closing failed with an error, or the program found no Signed Op Note attachment although

@@ -176,5 +176,32 @@ def cancel():
     dlg[0].destroy()
 root.after(200, cancel)
 check("checklist closed or cancelled: nothing is closed", u._pick_unclosed(cases) == [])
+
+# The results window offers the same checklist when cases were left open.
+import tkinter.font as tkfont
+u = make(); u.root = root
+u._log_bold_font = tkfont.Font(root=root, weight="bold")
+u._set_title_progress = lambda t=None: None
+u._get_attention = lambda win=None, sound=True: None
+opened = []
+u._close_unclosed_cases = lambda: opened.append(True)
+def results_buttons():
+    win = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    return win, {w.cget("text"): w for w in walk(win) if w.winfo_class() == "TButton"}
+n_open = len(u._load_unclosed())
+u._show_run_results("Records", "1m", [("Successful", 1)], [("Case not closed", "a.pdf", "", "", "")], False)
+win, btns = results_buttons()
+label = f"Close Unclosed Cases ({n_open})…"
+check("Records results with open cases: 'Close Unclosed Cases (N)…' offered", label in btns)
+btns[label].invoke()
+check("…it closes the results and opens the checklist", opened == [True] and not win.winfo_exists())
+u._show_run_results("Pathology", "1m", [("Successful", 1)], [], False)
+win, btns = results_buttons()
+check("Pathology results: not offered", not any(t.startswith("Close Unclosed") for t in btns))
+win.destroy()
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")
