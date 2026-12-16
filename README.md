@@ -154,7 +154,7 @@ space from the log. Close it with **Close**, the X, or Escape:
 | `tests/` | Automated tests (made-up data only) and the OCR replay tool | yes |
 | `app/data/` | **Everything the program writes while it runs.** All of it may contain patient information | **no** |
 | `app/data/site.json` | This center's SIS web address and ordering physicians | **no** |
-| `app/data/logs/` | One log per run (last 3 kept), failure screenshots (30 days), `startup_error.txt` | **no** |
+| `app/data/logs/` | One log each time the program is opened (the newest 3 that recorded a run or Check Files are kept; those that recorded nothing are deleted), failure screenshots (30 days), `startup_error.txt` | **no** |
 | `app/data/ocr_debug.txt` | The OCR debug report: what was read, every correction, what uploaded | **no** |
 | `app/data/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
 | `app/data/processed_files.json` | Which files were already uploaded | **no** |

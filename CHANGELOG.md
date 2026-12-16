@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Faster reading of the patient box, same result
+## Opening the program no longer deletes the last run's log
 2026-12-16
+
+- **Fixed:** each time the program opens it starts a new log and kept only the 3 newest. So
+  opening and closing it three times without a run deleted the log of the last real run, with
+  its errors and step timings. That had already happened on this computer: the 3 logs left only
+  recorded startups.
+- Now a log that recorded no work (no run and no Check Files) is deleted at the next start, and
+  the 3 newest logs that recorded a run or Check Files are kept.
+- New test `test_log_retention.py`.
+
+## Faster reading of the patient box, same result
+2026-12-16 · `a09965f`
 
 - **Each scan is read about 0.27 s faster.** Before the patient box is read one column at a
   time, the table lines around it are whitened, so Tesseract doesn't read them as letters. That

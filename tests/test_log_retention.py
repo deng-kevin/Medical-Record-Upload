@@ -1,0 +1,42 @@
+"""Log files: opening and closing the program never pushes out the log of a real
+run. Logs that recorded no work are deleted; the 3 newest run logs are kept."""
+import os, sys, tempfile, importlib.util
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "app", "medical_records_uploader.py")
+sys.stdout.reconfigure(encoding="utf-8")
+spec = importlib.util.spec_from_file_location("u", SCRIPT)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+trim_logs = sys.modules["uploader.app"].trim_logs
+
+ok = True
+def check(name, cond):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name)
+
+d = tempfile.mkdtemp(prefix="logs_")
+def write(name, text):
+    with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+        f.write(text)
+QUIET = "[10:00:00.000] Medical Records Upload is ready.\n"
+RUN = QUIET + "[10:01:00.000] ▌ RUN 1  ·  Pathology  ·  Scan  ·  3 file(s)\n"
+CHECK = QUIET + "[10:01:00.000] ▌ CHECK FILES  ·  Records  ·  Scan\n"
+
+write("upload_log_20261210_090000.txt", RUN)      # oldest run
+write("upload_log_20261211_090000.txt", CHECK)
+write("upload_log_20261212_090000.txt", RUN)
+write("upload_log_20261213_090000.txt", RUN)      # newest run
+for day in range(14, 19):                         # five starts with no run since
+    write(f"upload_log_202612{day}_090000.txt", QUIET)
+write("notes.txt", "not a log")
+trim_logs(d)
+left = sorted(os.listdir(d))
+check("starts without a run don't push out run logs",
+      left == ["notes.txt", "upload_log_20261211_090000.txt", "upload_log_20261212_090000.txt",
+               "upload_log_20261213_090000.txt"])
+check("logs that recorded no work are deleted", not any(f.startswith("upload_log_202612") and f[17:19] in ("14", "15", "16", "17", "18") for f in left))
+check("a Check Files log counts as work", "upload_log_20261211_090000.txt" in left)
+check("only the 3 newest run logs are kept", "upload_log_20261210_090000.txt" not in left)
+check("other files in the folder are left alone", "notes.txt" in left)
+
+trim_logs(tempfile.mkdtemp(prefix="logs_empty_"))
+check("an empty logs folder is fine", True)
+print("\nALL PASS" if ok else "\nSOME FAILED")

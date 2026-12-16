@@ -15,6 +15,34 @@ from .records import RecordsMixin
 from .pathology import PathologyMixin
 
 
+def trim_logs(logs_dir, keep=3):
+    """Before a new log starts: delete the logs that recorded no work (the program
+    was only opened and closed), then keep the `keep` newest logs that recorded a
+    run or Check Files. Before, the 3 newest logs of any kind were kept, so a few
+    starts without a run deleted the last run's log (its errors and step timings)."""
+    logs = sorted(os.path.join(logs_dir, f) for f in os.listdir(logs_dir)
+                  if f.startswith("upload_log_") and f.endswith(".txt"))
+    worked = []
+    for path in logs:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                did_work = "\u258c " in f.read()      # the RUN / CHECK FILES bars
+        except OSError:
+            continue
+        if did_work:
+            worked.append(path)
+        else:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    for path in worked[:-keep] if keep else worked:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin, BrowserMixin, CasesMixin, AttachmentsMixin, RecordsMixin, PathologyMixin):
     def __init__(self, root):
         self.root = root
@@ -96,13 +124,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         log_filename = f"upload_log_{time.strftime('%Y%m%d_%H%M%S')}.txt"
         log_file_path = os.path.join(self._logs_dir, log_filename)
 
-        # Keep only the last 3 log files, delete older ones
-        existing_logs = sorted([
-            os.path.join(self._logs_dir, f) for f in os.listdir(self._logs_dir)
-            if f.startswith('upload_log_') and f.endswith('.txt')
-        ])
-        while len(existing_logs) >= 3:
-            os.remove(existing_logs.pop(0))
+        trim_logs(self._logs_dir)
         # Failure screenshots show patient charts: delete any older than 30 days.
         old_shots = 0
         cutoff = time.time() - 30 * 86400
