@@ -72,8 +72,17 @@ class SettingsMixin:
         })
         try:
             self._write_processed_atomic()
+            if self.__dict__.pop("_history_save_failed", False):
+                self.log("The upload history is saved again (it has every upload of this session).")
         except Exception as e:
             self.log(f"⚠ Could not save processed-files history: {e}")
+            if not self.__dict__.get("_history_save_failed"):
+                self._history_save_failed = True     # one box per problem, not one per patient
+                self._ui(messagebox.showwarning, "Upload history not saved",
+                         f"The list of uploaded files could not be saved:\n{e}\n\n"
+                         "Uploads go on, and this session remembers them. It is saved again "
+                         "at the next upload once the problem is gone (for example, a full "
+                         "disk). Until then, a new session would not know about them.")
 
     def clear_processed_history(self):
         """Wipe the processed-files history (called from the GUI button)."""

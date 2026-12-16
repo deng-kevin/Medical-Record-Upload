@@ -61,12 +61,22 @@ check("corrupt file copied aside for recovery", len(backups) == 1 and open(backu
 # Simulate failure DURING an atomic write: the old complete file must survive
 json.dump([{"filepath": r"C:\scans\a.pdf"}], open(p, "w", encoding="utf-8"))
 u4 = make(p)
+boxes = []
+u4._ui = lambda f, *a, **k: boxes.append(a)
 real_dump = mod.json.dump
 def boom(*a, **k): raise OSError("disk full (simulated)")
 mod.json.dump = boom
 u4._mark_processed(r"C:\scans\c.pdf")
+u4._mark_processed(r"C:\scans\d.pdf")
 mod.json.dump = real_dump
 check("failed write keeps previous complete file", json.load(open(p, encoding="utf-8")) == [{"filepath": r"C:\scans\a.pdf"}])
 check("failed write is logged, not silent", any("Could not save" in m for m in u4.logs))
+check("failed write: one warning box, not one per patient", len(boxes) == 1 and "not saved" in boxes[0][0])
+check("the session still knows both uploads", {r"C:\scans\c.pdf", r"C:\scans\d.pdf"} <= u4._processed_files)
+u4._mark_processed(r"C:\scans\e.pdf")
+saved = [e.get("filepath") for e in json.load(open(p, encoding="utf-8"))]
+check("once saving works again, every upload of the session is saved",
+      saved == [r"C:\scans\a.pdf", r"C:\scans\c.pdf", r"C:\scans\d.pdf", r"C:\scans\e.pdf"]
+      and any("saved again" in m for m in u4.logs))
 
 print("\nALL PASS" if ok else "\nSOME FAILED")

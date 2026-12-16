@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Errors in the window are shown, not lost, and a missing folder is said plainly
+## If the upload history can't be saved, you are told
 2026-12-16
+
+- The upload history (which files are already uploaded) is saved after every upload. If saving
+  failed (a full disk, for example), only a log line said so. The session still remembered the
+  uploads, but a new session wouldn't know about them.
+- Now a warning box says so once, not once per patient. The next save writes the whole history,
+  so every upload of the session is saved as soon as the problem is gone, and the log says so.
+  (A scan already on the case is never uploaded twice anyway: the duplicate guard checks the
+  file name and type in SIS.)
+- New checks in `test_history.py`.
+
+## Errors in the window are shown, not lost, and a missing folder is said plainly
+2026-12-16 · `0927180`
 
 - **Fixed: a click that silently did nothing.** When something went wrong inside a button, a
   timer or a setting of the window, Tk printed the error to a console. The shortcut starts the
