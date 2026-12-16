@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A wrong Tesseract path is fixed by itself, and a missing one stops before reading
+## Records: a folder that isn't in threes is asked about before Check Files
 2026-12-16
+
+- Records needs 3 scans per patient, in order. A missing or extra scan shifts every patient
+  after it, so their files would go to the wrong chart. The run used to ask "not divisible by 3,
+  continue?". But since Start runs Check Files first, that question came after you had answered
+  everything else and maybe walked away, and the run waited for it.
+- Now Check Files asks first, before reading anything. The question explains the danger, and
+  **No** is the default button. No stops Check Files and the run. Yes is remembered for that
+  folder and file count, so the run doesn't ask again.
+- README: the Tesseract Path setting corrects itself (previous entry).
+- New test `test_uneven_files.py`.
+
+## A wrong Tesseract path is fixed by itself, and a missing one stops before reading
+2026-12-16 · `64a99fa`
 
 - **Fixed:** with a wrong Tesseract path in Settings (or Poppler missing), Check Files tried to
   read every scan, each one failed, and then you were asked to type every patient by hand.

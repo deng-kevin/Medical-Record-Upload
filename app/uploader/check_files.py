@@ -14,6 +14,14 @@ class CheckFilesMixin:
         if not self._reading_tools_ready():
             self._start_after_check = False
             return
+        if self.mode.get() == "Records":
+            count = len([f for f in os.listdir(self.batch_folder) if f.lower().endswith(".pdf")])
+            if count % 3:
+                if not self._ask_uneven_files(count):
+                    self.log(f"Check Files not started: {count} scans is not a multiple of 3.")
+                    self._start_after_check = False
+                    return
+                self._uneven_ok = (self.batch_folder, count)
 
         # Reset state
         self.mrn_cache = {}

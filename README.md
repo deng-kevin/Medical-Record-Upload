@@ -101,7 +101,8 @@ A separate window, since these rarely change. It opens next to the main window a
 space from the log. Close it with **Close**, the X, or Escape:
 
 - **SIS Complete URL** (filled in from `app/data/site.json`; a change you make here is remembered)
-  and **Tesseract Path**.
+  and **Tesseract Path** (if it's wrong, the program looks for Tesseract in the usual places and
+  corrects it by itself).
 - **Test Mode:** processes only one patient (Records) or file (Pathology): the first one not
   uploaded yet, so each test run tries the next one. Useful after a change. While it's on, the main
   window shows **"⚠ Test Mode is ON"** next to the Settings button, so it can't be left on unseen.

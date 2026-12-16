@@ -211,6 +211,17 @@ class RecordsMixin:
             self._note_failure(f"records upload MRN {mrn}")
             return False
 
+    def _ask_uneven_files(self, count):
+        """Records needs 3 scans per patient, in order. Main thread. True = go on."""
+        return messagebox.askyesno(
+            "Files don't come in threes",
+            f"This folder has {count} scans, which is not a multiple of 3.\n\n"
+            "Records expects 3 scans per patient, in order: facesheet, insurance cards, "
+            "medical record. A missing or extra scan shifts every patient after it, so "
+            "their files would go to the wrong chart.\n\n"
+            "Check the folder first. Continue anyway?",
+            icon="warning", default="no")
+
     def process_batch(self):
         """Main processing function"""
         finished = False
@@ -228,10 +239,11 @@ class RecordsMixin:
             folder = self.batch_folder   # fixed for this run, even if Browse is used meanwhile
             pdf_files = sorted([f for f in os.listdir(folder) if f.lower().endswith('.pdf')])
             
-            if len(pdf_files) % 3 != 0:
-                if not self._ui_wait(messagebox.askyesno, "Warning", 
-                    f"Found {len(pdf_files)} files, which is not divisible by 3.\nContinue anyway?"):
-                    return
+            # Asked in Check Files already (before any reading), so not again here.
+            if (len(pdf_files) % 3 != 0
+                    and self.__dict__.get("_uneven_ok") != (folder, len(pdf_files))
+                    and not self._ui_wait(self._ask_uneven_files, len(pdf_files))):
+                return
             
             run = self._next_run()
             self.log("")
