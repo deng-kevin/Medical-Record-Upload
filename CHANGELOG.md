@@ -4,8 +4,25 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Every question brings the window back
+## README: leaving it to run
 2026-12-16
+
+- New README section "Leaving it to run": the PC stays awake during a run, and questions
+  bring the window back. This entry also records the commit before it, which went out
+  without its own entry.
+
+## The PC stays awake during a run
+2026-12-16 · `25fcc1f`
+
+- **New:** while a run or Check Files is going, Windows doesn't go to sleep. A long run left
+  alone used to stop when the PC went to sleep, and SIS could sign out meanwhile. The screen
+  may still turn off or lock, and Chrome carries on. When the run ends, or is stopped, Windows
+  sleeps as usual again.
+- Checked on this PC: Windows accepted the request and held it until it was released.
+- New test `test_keep_awake.py`.
+
+## Every question brings the window back
+2026-12-16 · `9326feb`
 
 - During a run the window is often minimized or behind Chrome. Some questions brought it
   back (manual MRN entry, results), but the newer ones didn't: signed out of SIS, a scan

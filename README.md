@@ -152,6 +152,13 @@ space from the log. Close it with **Close**, the X, or Escape:
   - SIS pop-up announcements (WalkMe) that cover the page.
 - **It does not guess between patients.** Two possible matches always means a question for you.
 
+### Leaving it to run
+
+- Windows won't go to sleep while a run or Check Files is going. The screen may still turn off
+  or lock, and the run carries on. Once it ends, Windows sleeps as usual.
+- When the program needs an answer, its window comes back to the front and its taskbar button
+  flashes, even when it was minimized.
+
 ## Files and folders
 
 | Path | What it is | In git? |
