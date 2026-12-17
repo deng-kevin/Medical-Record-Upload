@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files shows where it is: "Reading 7/20 · about 40 s left"
+## Code: four functions nothing called are removed
 2026-12-17
+
+- `_clear_log`, `_eta_str` (an old ETA format; the run's countdown has its own),
+  `close_browser` and `start_path_processing` (an old Pathology start; Start Processing goes
+  through the shared run start) were left over from earlier versions. Nothing in the program
+  or the tests used them. 26 lines removed; no change in what the program does.
+
+## Check Files shows where it is: "Reading 7/20 · about 40 s left"
+2026-12-17 · `a6038d7`
 
 - While Check Files worked, the status beside the button said "Scanning…" until the end. To see
   how far along it was, you had to watch the log.

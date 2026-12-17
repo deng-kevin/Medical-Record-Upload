@@ -878,9 +878,6 @@ class GuiMixin:
                 out.append(m.group(1))
         return out
 
-    def _clear_log(self):
-        self.log_text.delete('1.0', tk.END)
-
     def browse_tesseract(self):
         filename = filedialog.askopenfilename(
             title="Select Tesseract executable",
@@ -1177,19 +1174,6 @@ class GuiMixin:
                 return m.group(0)
             return f"{mo:02d}/{d:02d}/{m.group(3)}"
         return re.sub(r"(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?![\d/.-])", fix, val)
-
-    def _eta_str(self, remaining):
-        """Return a human-readable ETA string based on patients/files still to go."""
-        if remaining <= 0:
-            return ""
-        secs = remaining * self.est_secs_per_patient.get()
-        mins, s = divmod(secs, 60)
-        hours, mins = divmod(mins, 60)
-        if hours:
-            return f"~{hours}h {mins}m remaining"
-        if mins:
-            return f"~{mins}m {s}s remaining"
-        return f"~{s}s remaining"
 
     def _run_eta_countdown(self, stop_event):
         """Background thread: ticks every second, counts down _eta_countdown_secs,

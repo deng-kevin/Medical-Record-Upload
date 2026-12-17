@@ -174,12 +174,6 @@ class BrowserMixin:
             self.root.after(2000, look)
         self.root.after(2000, look)
 
-    def close_browser(self):
-        if self.driver:
-            self.driver.quit()
-            self.driver = None
-            self.log("Browser closed")
-
     def _open_pdf_in_chrome(self, file_path):
         """Open a PDF in Chrome using the same user-data-dir as the Selenium session."""
         chrome_candidates = [

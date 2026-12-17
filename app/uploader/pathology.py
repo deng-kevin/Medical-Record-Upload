@@ -644,7 +644,3 @@ class PathologyMixin:
             if not finished:
                 self._ui(self._set_title_progress, None)
 
-    def start_path_processing(self):
-        self.processing = True
-        self._set_processing_state(True)
-        threading.Thread(target=self.process_path_batch, daemon=True).start()
