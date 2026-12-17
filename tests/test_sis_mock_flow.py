@@ -144,6 +144,38 @@ try:
     check(f"one slot empty, table has headings: it is named ({why})",
           why == ["phase times not all filled: 1 of 6 empty: Rec End (SIS validation error)"])
 
+    # 4c. The MRN read from the facesheet belongs to another patient in SIS (a
+    #     misread digit): the birth dates differ, so that chart is never opened.
+    load(d, [{"name": "TESTER, OTHER", "mrn": "70018", "dob": "03/04/1960",
+              "cases": [case("11/20/2099")]}])
+    u = make()
+    face = scan("20991120_021.pdf")
+    u.dob_cache = {face: ("70018", "05/06/1990")}
+    r = u.upload_patient_files("70018", face, scan("20991120_022.pdf"),
+                               scan("20991120_023.pdf"), date_of_service="11/20/2099")
+    ev = events(d)
+    check("MRN of another patient (birth dates differ): nothing uploaded, chart not opened",
+          r is False and not any(e.startswith("upload") for e in ev))
+    check("…and the hint says why (born 03/04/1960, facesheet 05/06/1990)",
+          "03/04/1960" in u._last_failure_hint and "05/06/1990" in u._last_failure_hint)
+    u = make()
+    u.dob_cache = {face: ("70018", "03/04/1960")}
+    r = u.upload_patient_files("70018", face, scan("20991120_022.pdf"),
+                               scan("20991120_023.pdf"), date_of_service="11/20/2099")
+    check("same birth date: uploaded as usual", r is True)
+    u = make()
+    u.dob_cache = {face: ("70019", "05/06/1990")}      # read 70019; 70018 typed by you
+    load(d, [{"name": "TESTER, OTHER", "mrn": "70018", "dob": "03/04/1960",
+              "cases": [case("11/20/2099")]}])
+    r = u.upload_patient_files("70018", face, scan("20991120_022.pdf"),
+                               scan("20991120_023.pdf"), date_of_service="11/20/2099")
+    check("an MRN you typed (not the one read) isn't held to the facesheet's DOB", r is True)
+    u = make()
+    u.dob_cache = {face: ("70018", "05/06/1990")}
+    problem, better = u._sis_check_one("Records", face, "70018", "11/20/2099")
+    check(f"Check Files' SIS check finds it first, so you're asked before any run ({problem!r:.60})",
+          problem and "05/06/1990" in problem and "misread" in problem)
+
     # 5. No Signed Op Note attached and Physician → Op Notes empty: uploaded, not
     #    closed, listed for Close Unclosed Cases.
     load(d, [{"name": "TESTER, EVA", "mrn": "70005", "dob": "09/10/1975",

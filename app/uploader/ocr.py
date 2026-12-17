@@ -39,6 +39,7 @@ class OcrMixin:
     _last_ocr_text_raw = _PerThread("")
     _ocr_column_notes = _PerThread()
     _structured_dos = _PerThread()
+    _structured_dob = _PerThread()
     _dos_ranked = _PerThread()
     _structured_chart_id = _PerThread()
     _structured_collected = _PerThread()
@@ -55,6 +56,7 @@ class OcrMixin:
     def extract_mrn_from_pdf(self, pdf_path):
         """Read the MRN that sits next to an MRN label. Returns None rather than a guess."""
         self._structured_dos = None
+        self._structured_dob = None
         self._dos_ranked = []
         self._ocr_pdf_path = pdf_path
         self._ocr_begin(pdf_path)
@@ -81,6 +83,12 @@ class OcrMixin:
             )
             self._structured_dos = dos
             self._dos_ranked = dos_ranked
+            # The facesheet's DOB, to check the MRN against the patient SIS shows for it.
+            try:
+                self._structured_dob = _date_from_lines(lines, _DOB_LABEL_RE,
+                                                        avoid_res=(_DOS_LABEL_RE,))[0]
+            except Exception:
+                self._structured_dob = None
             self._note_ocr_candidates("MRN candidates", ranked)
             self._note_ocr_candidates("Date of Service candidates", dos_ranked)
             if mrn:

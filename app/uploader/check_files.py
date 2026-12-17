@@ -29,6 +29,7 @@ class CheckFilesMixin:
         # Reset state
         self.mrn_cache = {}
         self.dos_cache = {}
+        self.dob_cache = {}           # facesheet -> (MRN as read, DOB on the facesheet)
         self.date_collected_cache = {}
         self.report_date_cache = {}
         self.check_files_complete = False
@@ -113,6 +114,9 @@ class CheckFilesMixin:
                     if memo is not None:
                         # Found by an earlier Check Files, file unchanged: not read again.
                         self.mrn_cache[full_path] = memo["result"]
+                        dob = memo.get("dob")
+                        if isinstance(dob, list) and len(dob) == 2 and dob[0] == memo["result"]:
+                            self.__dict__.setdefault("dob_cache", {})[full_path] = tuple(dob)
                         if memo.get("date"):
                             (self.dos_cache if mode == "Records"
                              else self.date_collected_cache)[full_path] = memo["date"]
@@ -145,6 +149,8 @@ class CheckFilesMixin:
 
                     if result:
                         self.mrn_cache[full_path] = result
+                        if got.get("dob"):
+                            self.__dict__.setdefault("dob_cache", {})[full_path] = (result, got["dob"])
                         self.log(f"    ✓ {'MRN' if mode == 'Records' else 'Search'}: {result}")
                         success_count += 1
                     else:
@@ -308,13 +314,15 @@ class CheckFilesMixin:
                 # Date read right after the OCR, whether the MRN was found or not
                 date = self._extract_date_of_service()
                 report_date = None
+                dob = self._structured_dob
             else:
                 result = self._pathology_search_from_pdf(full_path)
                 date = self._extract_date_collected()
                 report_date = getattr(self, "_structured_report_date", None)
+                dob = None
             self._record_ocr_debug(full_path, result or None, date)
             self._note_ocr_read(full_path, result or None, date)
-            return {"result": result, "date": date, "report_date": report_date,
+            return {"result": result, "date": date, "report_date": report_date, "dob": dob,
                     "raw": self._last_ocr_text_raw, "lines": hold.lines}
         finally:
             hold.lines = None
@@ -561,7 +569,8 @@ class CheckFilesMixin:
         box.send_keys(Keys.CONTROL + 'a')
         box.send_keys(Keys.DELETE)
         box.send_keys(search)
-        if not self._click_search_result(wait, search):
+        if not self._click_search_result(
+                wait, search, dob=self._facesheet_dob(full_path, search) if mode == "Records" else None):
             hint = getattr(self, "_last_failure_hint", "") or ""
             nobody = "no visible patient" in hint
             if not (mode == "Pathology" and nobody
@@ -752,6 +761,8 @@ class CheckFilesMixin:
                     break
                 same = answer.strip() == current
                 current = answer.strip()
+                # You have looked: the facesheet's DOB no longer overrules your answer.
+                self.__dict__.get("dob_cache", {}).pop(fp, None)
                 self.log(f"  Checking again: {current}")
                 try:
                     problem, better = self._sis_check_one(mode, fp, current, date_of(fp))
@@ -863,6 +874,8 @@ class CheckFilesMixin:
                          "typed": fp in typed or (bool(old.get("typed")) and old.get("result") == result
                                                   and old.get("mode") == mode),
                          "when": time.strftime("%Y-%m-%d %H:%M")}
+                if fp in self.__dict__.get("dob_cache", {}):
+                    entry["dob"] = list(self.dob_cache[fp])
                 if fp in confirmed:
                     entry["sis"] = {"search": result, "date": date_of(fp)}
                 elif (old.get("sis") or {}).get("search") == result and old["sis"].get("date") == date_of(fp):

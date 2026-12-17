@@ -81,7 +81,7 @@ def make(answers=(), mode="Records", charts=CHARTS):
         def click(s): pass
         def send_keys(s, k): pass
     u._find_search_box = lambda w: Box()
-    def click_result(w, text):
+    def click_result(w, text, dob=None):
         u.lookups.append(text)
         if text in charts:
             page.opened = text; return True

@@ -4,8 +4,29 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases button: hover to see what the open cases are waiting for
+## Records: an MRN that belongs to another patient is caught by the facesheet's DOB
 2026-12-17
+
+- **New safety check.** Records found the patient by the MRN read from the facesheet, and checked
+  only that the chart opened carried that MRN. If a digit was misread into **another real
+  patient's** MRN, the only guard left was that patient probably having no case on that date.
+- **Now** the facesheet's DOB is read too, from the same line as the MRN. Before a chart is
+  opened, it is compared with the birth date on the row SIS shows for that MRN. When they
+  differ, the chart is not opened and nothing is uploaded. The message says "SIS's patient with
+  MRN … was born …, but the facesheet says …. The MRN may be misread". This is checked during
+  Check Files' SIS check (so you are asked before the run) and again in the run.
+- **No false alarms on real data:** on all 68 saved real facesheets, the DOB read from the
+  facesheet matched the DOB on that MRN's SIS row.
+- **An MRN you type is trusted.** An MRN you typed or corrected isn't held to the facesheet's
+  DOB, and neither is a patient you confirm again in "Check in SIS" or in the run's retry
+  question. A misread DOB never blocks a right MRN for good.
+- The DOB is remembered with the rest of what Check Files found, for the next Check Files.
+- Tests on the made-up SIS page: a different birth date stops the upload and the chart stays
+  closed; the same birth date uploads as usual; a typed MRN isn't checked; Check Files' SIS check
+  reports it.
+
+## Close Unclosed Cases button: hover to see what the open cases are waiting for
+2026-12-17 · `c2c9bff`
 
 - **New:** rest the mouse on **Close Unclosed Cases (N)** and a small note lists the open cases
   by reason, most first, for example "3 no op note attachment · 2 phase times not all filled".

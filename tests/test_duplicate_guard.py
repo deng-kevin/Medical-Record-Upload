@@ -42,7 +42,7 @@ def run(rows):
     for name in ("_dismiss_blockers", "_dismiss_attachment_modal"):
         setattr(u, name, lambda *a, **k: None)
     u._find_search_box = lambda w: El()
-    u._click_search_result = lambda w, s: True
+    u._click_search_result = lambda w, s, dob=None: True
     u._chart_conflicts_with_mrn = lambda mrn: False
     u._find_panel_by_date = lambda d, closest_fallback=False: El()
     u._note_failure = lambda step: None

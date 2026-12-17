@@ -87,6 +87,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
 
         # MRN pre-scan cache: maps full demo file path -> MRN string
         self.mrn_cache = {}
+        self.dob_cache = {}     # facesheet -> (MRN as read, its DOB): checked against SIS's row
         # Date-of-service cache: maps full demo file path -> MM/DD/YYYY string (Records mode)
         self.dos_cache = {}
         # Date-collected cache: maps full file path -> MM/DD/YYYY string (Pathology mode)

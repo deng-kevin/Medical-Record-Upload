@@ -29,7 +29,9 @@ class RecordsMixin:
             
             # Step 3: Select the patient profile from dropdown
             self.log(f"    Step 3: Selecting patient profile...")
-            if not self._click_search_result(wait, mrn):
+            if not self._click_search_result(wait, mrn, dob=self._facesheet_dob(demo_file, mrn)):
+                if self.__dict__.get("_last_dob_conflict"):
+                    raise Exception(self._last_failure_hint)
                 if "no visible patient" in (getattr(self, "_last_failure_hint", "") or ""):
                     self._last_failure_hint = (
                         f"SIS found NO patient with MRN {mrn}. Retrying the same number will "
@@ -462,6 +464,8 @@ class RecordsMixin:
                             hint = hint + "\n\n" + extra
                         self._mrn_request_q.put((fn, p_demo, hint, current_mrn, "Retry Failed Upload"))
                         response = self._mrn_response_q.get()
+                        # You have seen the hint: the facesheet's DOB no longer blocks the MRN.
+                        self.__dict__.get("dob_cache", {}).pop(p_demo, None)
 
                         if response == "__STOP__":
                             self.log("  — Retry stopped by user")

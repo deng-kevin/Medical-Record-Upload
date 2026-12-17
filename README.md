@@ -91,7 +91,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      the whole page is read only when either is missing there. If a name, MRN or date
      can't be read, it first reads the scan a second time with a despeckle filter (it removes
      dots and dust, as on a dirty scanner glass or a faxed page), and only then asks you to type it.
-   - It looks up every patient in SIS and finds the case the run will use. A patient it can't
+   - It looks up every patient in SIS and finds the case the run will use. In Records it also
+     compares the facesheet's DOB with the birth date SIS shows for that MRN: when they differ,
+     the MRN was probably misread as another patient's, so that chart is never opened and you are
+     asked (an MRN you type yourself isn't held to the facesheet's DOB). A patient it can't
      confirm (not found, more than one match, or the case missing) is looked up **once more
      automatically** at the end, because SIS is sometimes slow to list a patient or draw a case.
      Only a patient that fails both times brings up a **"Check in SIS"** box, which asks you about

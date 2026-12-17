@@ -641,8 +641,37 @@ class BrowserMixin:
             return len(last) >= 2 and last in text
         return True
 
-    def _click_search_result(self, wait, must_contain):
-        """Click the patient row that matches. One row is clicked. Several rows require a unique match."""
+    def _facesheet_dob(self, demo_file, mrn):
+        """Records: the facesheet's DOB, while the MRN used is still the one read from
+        that facesheet (a typed or corrected MRN isn't checked against it)."""
+        got = self.__dict__.get("dob_cache", {}).get(demo_file)
+        return got[1] if got and got[0] == mrn else None
+
+    def _dob_conflict(self, row_text, dob, mrn):
+        """True (and logged) when the row SIS shows for this MRN has a birth date and
+        it isn't the facesheet's: the MRN was probably misread as another patient's."""
+        self._last_dob_conflict = None
+        if not dob:
+            return False
+        def ymd(s):
+            m = re.match(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})", s or "")
+            return (int(m.group(3)), int(m.group(1)), int(m.group(2))) if m else None
+        want = ymd(dob)
+        shown = [d for d in re.findall(r"\b\d{1,2}/\d{1,2}/\d{4}\b", row_text or "") if ymd(d)]
+        if not want or not shown or any(ymd(d) == want for d in shown):
+            return False
+        self._last_dob_conflict = (shown[0], dob)
+        self._last_failure_hint = (
+            f"SIS's patient with MRN {mrn} was born {shown[0]}, but the facesheet says {dob}. "
+            f"The MRN may be misread: check it on the scan and type the right one.")
+        self.log(f"    ✗ MRN {mrn} in SIS is a patient born {shown[0]}; the facesheet says {dob} — "
+                 "not opening that chart (MRN misread?)")
+        return True
+
+    def _click_search_result(self, wait, must_contain, dob=None):
+        """Click the patient row that matches. One row is clicked. Several rows require a unique match.
+        dob (Records): the facesheet's DOB; a row with another birth date isn't opened."""
+        self._last_dob_conflict = None
         # Wait for VISIBLE result rows, and for the list to stop changing. Hidden
         # rows left from an earlier search used to end this wait at once, so the
         # check ran before the new results drew and failed ("no visible patient").
@@ -674,6 +703,8 @@ class BrowserMixin:
                     self.log("    ✗ The only search row is not this patient (no matching ID, "
                              "DOB or last name) — not clicking it")
                     return False
+            if self._dob_conflict(texts[0], dob, must_contain):
+                return False
             self.driver.execute_script("arguments[0].click();", visible[0])
             return True
         needle = re.sub(r"\s+", " ", must_contain or "").strip().lower()
@@ -691,6 +722,8 @@ class BrowserMixin:
             elif parts and all(part in low for part in parts):
                 hits.append(el)
         if len(hits) == 1:
+            if self._dob_conflict(texts[visible.index(hits[0])], dob, must_contain):
+                return False
             self.log("    ✓ Picked the only search row that matches this patient")
             self.driver.execute_script("arguments[0].click();", hits[0])
             return True

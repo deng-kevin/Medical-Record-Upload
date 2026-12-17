@@ -49,7 +49,7 @@ def make():
     u._dismiss_blockers = lambda: None
     u._dismiss_attachment_modal = lambda: None
     u._find_search_box = lambda wait: El()
-    u._click_search_result = lambda wait, s: True
+    u._click_search_result = lambda wait, s, dob=None: True
     u._chart_conflicts_with_mrn = lambda mrn: False
     u._find_panel_by_date = lambda d, closest_fallback=False: El()
     u._note_failure = lambda step: None

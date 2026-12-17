@@ -916,6 +916,7 @@ class GuiMixin:
 
         # Reset MRN cache whenever the folder changes
         self.mrn_cache = {}
+        self.dob_cache = {}
         self.check_files_complete = False
         self.check_status_label.config(text="Pre-scan: not run", foreground="gray")
 

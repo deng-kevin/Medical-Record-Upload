@@ -48,7 +48,7 @@ def make(mode, charts, answers=()):
     u._signed_out = lambda: False
     u._ui = lambda *a, **k: None
     u.check_status_label = types.SimpleNamespace(config=lambda **k: None)
-    def click_result(w, text):
+    def click_result(w, text, dob=None):
         if text in u.driver.charts:
             u.driver.opened = text; return True
         u._last_failure_hint = "The search dropdown opened but had no visible patient."
@@ -108,7 +108,7 @@ check("OCR debug history: Skip -> 'left out', correct answer unknown",
 u = make("Records", {"70001": ["11/20/2026"]}, answers=["70001"])
 names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026")])
 orig = u._click_search_result
-def add_case_then_click(w, t):
+def add_case_then_click(w, t, dob=None):
     if u.asked: u.driver.charts["70001"].append("12/01/2026")
     return orig(w, t)
 u._click_search_result = add_case_then_click
@@ -168,7 +168,7 @@ check("lookup error -> not asked, counted as not checked", not u.asked and "coul
 u = make("Records", {"70001": ["12/01/2026"], "70002": ["12/02/2026"]})
 names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026"), ("a_004.pdf", "70002", "12/02/2026")])
 real_click, calls = u._click_search_result, []
-def slow_first(w, text):
+def slow_first(w, text, dob=None):
     calls.append(text)
     if text == "70002" and calls.count("70002") == 1:      # first look: dropdown still empty
         u._last_failure_hint = "The search dropdown opened but had no visible patient."
