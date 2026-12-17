@@ -298,6 +298,21 @@ class BrowserMixin:
             self.log(f"    Closed an SIS window that covered the chart: {', '.join(shut)}")
             return WebDriverWait(self.driver, 8).until(condition)
 
+    def _settle_case_panels(self, limit=0.5, steady=0.25):
+        """Let Angular finish drawing a chart's case panels: done once their number
+        holds steady for `steady` s, never longer than `limit` (the old fixed wait)."""
+        t_end, last, since = time.time() + limit, -1, time.time()
+        while time.time() < t_end:
+            try:
+                n = len(self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"))
+            except Exception:
+                return
+            if n != last:
+                last, since = n, time.time()
+            elif time.time() - since >= steady:
+                return
+            time.sleep(0.05)
+
     def _click_search_box(self, wait):
         """The search box, found and clicked. When a pop-up takes the click
         ("element click intercepted"), close it and click again."""

@@ -567,7 +567,7 @@ class CheckFilesMixin:
                 (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
         except TimeoutException:
             return ("The chart opened but no case showed on it.", None)
-        time.sleep(0.5)   # let Angular finish drawing the case panels
+        self._settle_case_panels()   # Angular finishing the case panels (was a fixed 0.5 s)
         if mode == "Records":
             if self._chart_conflicts_with_mrn(search):
                 return (self._last_failure_hint, None)

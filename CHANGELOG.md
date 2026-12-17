@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A test that only ran over its time limit on a busy computer no longer fails the suite
+## Check Files' SIS check waits for a chart's cases only until they're drawn
 2026-12-16
+
+- **Faster:** after opening each chart, Check Files' SIS check always paused 0.5 s to let SIS
+  finish drawing the case panels. It now goes on once the number of panels has held steady for
+  0.25 s (never longer than the old 0.5 s), as the Pathology run already did. The 16:39 check
+  of 52 patients took 155 s (about 3 s each). This saves up to about 13 s on a check that size.
+- The Pathology run and the SIS check now share this one wait.
+
+## A test that only ran over its time limit on a busy computer no longer fails the suite
+2026-12-16 · `8bea226`
 
 - Tests only (the program is unchanged):
   - `tests/run_all.py` runs a failing test file once more. If it passes the second time, it
