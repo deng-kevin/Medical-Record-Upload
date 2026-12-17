@@ -159,6 +159,10 @@ u._close_cases_worker(u._load_unclosed())
 left = [e["mrn"] for e in make()._load_unclosed()]
 check("closed case leaves the list, the one that failed stays", left == ["70005"])
 check("summary says what happened", any("Closed 1 of 2" in str(b) for b in boxes) and u.processing is False)
+log = "\n".join(map(str, u.logs)) if hasattr(u, "logs") else ""
+check("each case's heading gives the reason as the earlier one, and each ends with its result",
+      "(left open earlier: " in log and "→ Closed — taken off the list" in log
+      and "→ Still open: Specimen Results not completed (stays on the list)" in log)
 box = next(str(b) for b in boxes if "Closed 1 of 2" in str(b))
 check("…and lists each case still open with why (no need to read the log)",
       "1 still open" in box and "MRN 70005" in box and "Specimen Results not completed" in box

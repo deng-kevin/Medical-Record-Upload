@@ -1010,12 +1010,15 @@ class CasesMixin:
             for i, e in enumerate(chosen, 1):
                 if not self.processing:
                     break
+                # The reason is why it was left open before, not what happens now:
+                # each case ends with its own result line.
                 self.log(f"\n[{i}/{len(chosen)}] MRN {e['mrn']}  ·  case {e['date']}  ·  "
-                         f"{e.get('file', '')}  ({e.get('reason', '')})")
+                         f"{e.get('file', '')}  (left open earlier: {e.get('reason') or 'unknown'})")
                 if self._close_one_case(e["mrn"], e["date"],
                                         check_op_note="op note" in (e.get("reason") or "")):
                     closed += 1
                     self._forget_unclosed(e["mrn"], e["date"])
+                    self.log("    → Closed — taken off the list")
                 else:
                     # Keep the list's reason current (e.g. op note found now, but
                     # Specimen Results still open).
@@ -1023,6 +1026,7 @@ class CasesMixin:
                     if note and note != e.get("reason"):
                         self._set_unclosed_reason(e["mrn"], e["date"], note)
                     failed.append(dict(e, reason=note or e.get("reason") or "could not close (error)"))
+                    self.log(f"    → Still open: {failed[-1]['reason']} (stays on the list)")
                     if self._stop_if_browser_gone():
                         break
             stopped = not self.processing

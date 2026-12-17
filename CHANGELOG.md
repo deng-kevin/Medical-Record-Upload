@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Phase times are read correctly while a case's panel is still opening
+## Close Unclosed Cases says clearly what happened to each case
 2026-12-17
+
+- **Each case's heading marks its reason as the earlier one** ("left open earlier: …"), and each
+  case ends with its own result: "→ Closed — taken off the list" or "→ Still open: …
+  (stays on the list)".
+- Before, a case that turned out to be signed already (closed by hand in SIS) still began with
+  "could not close", which read as if it was still open.
+
+## Phase times are read correctly while a case's panel is still opening
+2026-12-17 · `f3dea03`
 
 - **A case with all its phase times filled in is no longer read as "Phase times incomplete"**
   when its panel hadn't finished opening. Each time was read as shown on screen (Selenium's
