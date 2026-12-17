@@ -37,6 +37,7 @@ class CheckFilesMixin:
         # The scans this check covers: later ones are counted as "new since Check Files".
         self._names_at_check = {n for n, _ in (self._folder_signature(self.batch_folder) or ())}
         self._check_left_out = set()
+        self._typed_now, self._sis_confirmed = set(), set()
         self._check_stop = False
         self._ocr_stories = {}
         self._tesseract_cmd = self.tesseract_entry.get()
@@ -96,14 +97,31 @@ class CheckFilesMixin:
                 jobs = []
                 for filename in scan_files:
                     full_path = os.path.join(self._check_folder, filename)
-                    job = None
+                    job = memo = None
                     if full_path not in self._processed_files:
-                        job = pool.submit(self._scan_one, mode, full_path)
-                    jobs.append((filename, full_path, job))
+                        memo = self._remembered(mode, full_path)
+                        if memo is None:
+                            job = pool.submit(self._scan_one, mode, full_path)
+                    jobs.append((filename, full_path, job, memo))
 
-                for idx, (filename, full_path, job) in enumerate(jobs, 1):
+                for idx, (filename, full_path, job, memo) in enumerate(jobs, 1):
                     if self._check_stop:
                         return self._end_check_stopped()
+                    if memo is not None:
+                        # Found by an earlier Check Files, file unchanged: not read again.
+                        self.mrn_cache[full_path] = memo["result"]
+                        if memo.get("date"):
+                            (self.dos_cache if mode == "Records"
+                             else self.date_collected_cache)[full_path] = memo["date"]
+                        if memo.get("report_date"):
+                            self.report_date_cache[full_path] = memo["report_date"]
+                        self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ remembered from "
+                                 f"{memo.get('when', 'an earlier Check Files')}")
+                        self.log(f"    ✓ {'MRN' if mode == 'Records' else 'Search'}: {memo['result']}"
+                                 + (" (you typed it)" if memo.get("typed") else "")
+                                 + (f", date {memo['date']}" if memo.get("date") else ""))
+                        success_count += 1
+                        continue
                     if job is None:
                         self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ already processed — skipping")
                         success_count += 1
@@ -179,6 +197,7 @@ class CheckFilesMixin:
                                 if d:
                                     self.date_collected_cache[full_path] = d
                         self.log(f"  ✓ Entered manually: {result}")
+                        self._typed_now.add(full_path)
                         self._note_fix(full_path, f"Check Files: OCR found nothing. You typed: {result}", result)
                         success_count += 1
                     else:
@@ -187,10 +206,14 @@ class CheckFilesMixin:
                         self._note_outcome(full_path, "skipped",
                                            note="Check Files: OCR found nothing. You chose Skip.")
 
+            self._store_check_results(mode, scan_files)     # kept even if SIS is never reached
+
             # ── Phase 3: look every patient up in SIS (opens charts, uploads nothing)
             sis_note = self._check_patients_in_sis(mode, scan_files, skipped)
             if sis_note == "__STOP__":
+                self._store_check_results(mode, scan_files)
                 return
+            self._store_check_results(mode, scan_files)
             success_count = sum(1 for f in scan_files
                                 if (os.path.join(self._check_folder, f) in self.mrn_cache
                                     and os.path.join(self._check_folder, f) not in self._check_left_out)
@@ -323,7 +346,8 @@ class CheckFilesMixin:
         done = getattr(self, "_processed_files", None) or set()
         todo = [os.path.join(folder, f) for f in (pdfs[::3] if mode == "Records" else pdfs)]
         todo = [p for p in todo if p not in done
-                and self._scan_key(mode, p) not in self.__dict__.get("_preread", {})]
+                and self._scan_key(mode, p) not in self.__dict__.get("_preread", {})
+                and self._remembered(mode, p) is None]
         if not todo:
             return
         cache = self.__dict__.setdefault("_preread", {})
@@ -576,6 +600,17 @@ class CheckFilesMixin:
                 if fp in self.mrn_cache and fp not in self._processed_files]
         if not todo:
             return ""
+        date_of = (self.__dict__.get("dos_cache" if mode == "Records" else "date_collected_cache")
+                   or {}).get
+        known = [(f, fp) for f, fp in todo
+                 if self._sis_remembered(mode, fp, self.mrn_cache[fp], date_of(fp))]
+        if known:
+            self.__dict__.setdefault("_sis_confirmed", set()).update(fp for _, fp in known)
+            todo = [t for t in todo if t not in known]
+            self.log(f"\n{len(known)} patient(s) were found in SIS (patient and case) by an earlier "
+                     f"Check Files, with the same search and date: not looked up again.")
+            if not todo:
+                return f"SIS check: {len(known)}/{len(known)} patient(s) and cases found (remembered)"
         if not self.__dict__.get("_sis_check_on", True):
             return ("Note: the SIS check is off (Settings), so patients were not looked up "
                     "in SIS. The run will check them as it goes.")
@@ -585,7 +620,7 @@ class CheckFilesMixin:
         self.log(f"\n{'='*60}")
         self.log(f"CHECKING {len(todo)} PATIENT(S) IN SIS (nothing is uploaded)")
         self.log(f"{'='*60}")
-        date_of = (self.dos_cache if mode == "Records" else self.date_collected_cache).get
+        confirmed = self.__dict__.setdefault("_sis_confirmed", set())
         problems, unchecked = [], []
         for idx, (filename, fp) in enumerate(todo, 1):
             if self._check_stop:
@@ -611,6 +646,7 @@ class CheckFilesMixin:
                 self._note_fix(fp, f"SIS check: {problem}")
             else:
                 self.log("    ✓ Patient and case found")
+                confirmed.add(fp)
 
         # ── Automatic recheck: each patient not confirmed is looked up once more
         # before you're asked. SIS can be slow to list a patient or draw a case,
@@ -648,6 +684,7 @@ class CheckFilesMixin:
                     self.mrn_cache[fp] = better
                     self.log(f"    SIS lists this patient as '{better}' — the run will search that")
                 self.log("    ✓ Found on the second look — nothing to ask")
+                confirmed.add(fp)
                 self._note_fix(fp, "SIS check, automatic recheck: patient and case found",
                                self.mrn_cache[fp] if better and better != search else None)
 
@@ -688,6 +725,7 @@ class CheckFilesMixin:
                 if not problem:
                     self.mrn_cache[fp] = better or current
                     self.log(f"  ✓ Patient and case found — the run will use '{self.mrn_cache[fp]}'")
+                    confirmed.add(fp)
                     self._note_fix(fp, f"{you} -> patient and case found"
                                        + (f"; SIS lists them as '{better}'" if better and better != current else ""),
                                    self.mrn_cache[fp])
@@ -695,10 +733,129 @@ class CheckFilesMixin:
                     break
                 self.log(f"  ✗ {problem}")
                 self._note_fix(fp, f"{you} -> {problem}")
-        ok = len(todo) - len(problems) - len(unchecked) + fixed
-        note = f"SIS check: {ok}/{len(todo)} patient(s) and cases found"
+        ok = len(todo) - len(problems) - len(unchecked) + fixed + len(known)
+        note = (f"SIS check: {ok}/{len(todo) + len(known)} patient(s) and cases found"
+                + (f" ({len(known)} remembered)" if known else ""))
         if unchecked:
             note += f", {len(unchecked)} could not be checked"
         if self._check_left_out:
             note += f", {len(self._check_left_out)} left out of the run"
         return note
+
+    # ------------------------------------------------------------------ #
+    #  What Check Files found, remembered across restarts                 #
+    # ------------------------------------------------------------------ #
+    # app/data/check_results.json: per scan (path), what Check Files found: the
+    # MRN or search, its dates, whether you typed it, and the search and date SIS
+    # found the patient and case with. Used again only for the same file (size
+    # and modified time unchanged) in the same mode. Only Clear History forgets it.
+
+    def _check_memory_path(self):
+        return os.path.join(self._data_dir, "check_results.json")
+
+    def _check_memory(self):
+        """{normalized path: entry}, read from disk once."""
+        with self.__dict__.setdefault("_check_memory_lock", threading.Lock()):
+            mem = self.__dict__.get("_check_memory_data")
+            if mem is None:
+                mem = {}
+                if "_data_dir" not in self.__dict__:     # no data folder: nothing remembered
+                    return mem
+                try:
+                    with open(self._check_memory_path(), encoding="utf-8") as f:
+                        data = json.load(f)
+                    if isinstance(data, dict) and isinstance(data.get("files"), dict):
+                        mem = {k: v for k, v in data["files"].items() if isinstance(v, dict)}
+                except FileNotFoundError:
+                    pass
+                except Exception as e:
+                    self.log(f"Note: what earlier Check Files found could not be read ({e}); "
+                             "the scans are read again.")
+                self._check_memory_data = mem
+            return mem
+
+    @staticmethod
+    def _memo_key(path):
+        return os.path.normcase(os.path.abspath(path))
+
+    @staticmethod
+    def _file_sig(path):
+        try:
+            st = os.stat(path)
+            return st.st_size, int(st.st_mtime)
+        except OSError:
+            return None
+
+    def _remembered(self, mode, path):
+        """What an earlier Check Files found for this scan, or None (another mode,
+        or the file changed since)."""
+        try:
+            e = self._check_memory().get(self._memo_key(path))
+            if (not e or e.get("mode") != mode or not e.get("result")
+                    or self._file_sig(path) != (e.get("size"), e.get("mtime"))):
+                return None
+            return e
+        except Exception:
+            return None
+
+    def _sis_remembered(self, mode, path, search, date):
+        """True when an earlier Check Files found this patient and case in SIS with
+        the same search and date."""
+        e = self._remembered(mode, path)
+        sis = (e or {}).get("sis")
+        return bool(sis and sis.get("search") == search and sis.get("date") == date)
+
+    def _store_check_results(self, mode, scan_files):
+        """Save what this Check Files has found (called after the questions and
+        again after the SIS check). Never stops Check Files."""
+        try:
+            mem = self._check_memory()
+            date_of = (self.dos_cache if mode == "Records" else self.date_collected_cache).get
+            typed = self.__dict__.get("_typed_now", set())
+            confirmed = self.__dict__.get("_sis_confirmed", set())
+            for f in scan_files:
+                fp = os.path.join(self._check_folder, f)
+                result = self.mrn_cache.get(fp)
+                sig = self._file_sig(fp)
+                if not result or not sig or fp in self._check_left_out:
+                    continue
+                key = self._memo_key(fp)
+                old = mem.get(key) or {}
+                entry = {"mode": mode, "size": sig[0], "mtime": sig[1], "result": result,
+                         "date": date_of(fp), "report_date": self.report_date_cache.get(fp),
+                         "typed": fp in typed or (bool(old.get("typed")) and old.get("result") == result
+                                                  and old.get("mode") == mode),
+                         "when": time.strftime("%Y-%m-%d %H:%M")}
+                if fp in confirmed:
+                    entry["sis"] = {"search": result, "date": date_of(fp)}
+                elif (old.get("sis") or {}).get("search") == result and old["sis"].get("date") == date_of(fp):
+                    entry["sis"] = old["sis"]
+                mem[key] = entry
+            with self.__dict__.setdefault("_check_memory_lock", threading.Lock()):
+                for k in [k for k in mem if not os.path.exists(k)]:   # scans moved or deleted
+                    del mem[k]
+                tmp = self._check_memory_path() + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump({"version": 1, "files": mem}, fh, indent=1)
+                os.replace(tmp, self._check_memory_path())
+        except Exception as e:
+            self.log(f"Note: what Check Files found could not be saved for next time ({e}).")
+
+    def _forget_check_results(self):
+        """Clear History: forget what every earlier Check Files found."""
+        with self.__dict__.setdefault("_check_memory_lock", threading.Lock()):
+            n = len(self.__dict__.get("_check_memory_data") or {})
+            self._check_memory_data = {}
+            try:
+                if os.path.exists(self._check_memory_path()):
+                    if not n:
+                        try:
+                            with open(self._check_memory_path(), encoding="utf-8") as f:
+                                n = len((json.load(f) or {}).get("files") or {})
+                        except Exception:
+                            pass
+                    os.remove(self._check_memory_path())
+            except OSError as e:
+                self.log(f"⚠ Could not remove what earlier Check Files found: {e}")
+            self.__dict__.pop("_preread", None)
+        return n

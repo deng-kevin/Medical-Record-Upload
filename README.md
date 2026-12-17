@@ -92,6 +92,13 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      automatically** at the end, because SIS is sometimes slow to list a patient or draw a case.
      Only a patient that fails both times brings up a **"Check in SIS"** box, which asks you about
      it now, not halfway through the run.
+   - **What Check Files finds is remembered, even after the program is closed** (in
+     `app/data/check_results.json`): each scan's MRN or name + DOB, its dates, what you typed,
+     and that SIS found the patient and case. The next Check Files on those scans, after a
+     restart too, doesn't read them again, doesn't ask again, and doesn't look those patients up
+     in SIS again; the log marks each one "remembered". A scan that was changed (rescanned) is
+     read again; its SIS check still counts only if it reads the same MRN and date. A patient you
+     skipped in "Check in SIS" is looked up again next time. Only **Clear History** forgets it.
 5. **Click Start Processing.** If Check Files hasn't run yet, it runs first and the run then
    starts by itself, so every question comes at the beginning and you can walk away once the
    run has started. Under the progress bar, live counts show how many are **✓ uploaded**,
@@ -170,7 +177,9 @@ space from the log. Close it with **Close**, the X, or Escape:
 - **Stop** (red while it can be used): stops after the current patient. Also stops a Check Files
   scan.
 - **Clear History…** (beside Open Browser): forgets which files were already uploaded, so they
-  would be uploaded again. It asks first and says how many files it would forget. The duplicate
+  would be uploaded again, and **what earlier Check Files found** (MRNs, names, dates, what you
+  typed, the SIS checks), so the next Check Files reads every scan and asks again. It asks first
+  and says how many files it would forget. The duplicate
   guard still skips files that are already attached to the case. It doesn't touch the list of
   unclosed cases: Close Unclosed Cases still lists all of them. It waits until a run or Check
   Files has finished. The old history is kept as `app/data/processed_files.json.cleared-<date>`
@@ -235,6 +244,7 @@ upload history, so a run in the second could upload what the first had just uplo
 | `app/data/ocr_debug.txt` | The OCR debug report: what was read, every correction, what uploaded | **no** |
 | `app/data/ocr_replay/` | Saved OCR text of past reports, for the replay check (newest 500) | **no** |
 | `app/data/processed_files.json` | Which files were already uploaded | **no** |
+| `app/data/check_results.json` | What Check Files found for each scan (MRN or name + DOB, dates, what you typed, the SIS check), kept until Clear History | **no** |
 | `app/data/session_data.txt`, `app/data/window_config.json` | Session notes, window size and options | **no** |
 
 ## Patient privacy

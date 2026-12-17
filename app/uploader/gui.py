@@ -561,14 +561,19 @@ class GuiMixin:
                                 "it is saving to this history.", parent=self.root)
             return
         n = len(getattr(self, "_processed_files", ()) or ())
-        if not n:
+        memo = len(self._check_memory())
+        if not n and not memo:
             messagebox.showinfo("Clear History", "The history is already empty.", parent=self.root)
             return
         if messagebox.askyesno(
                 "Clear History",
                 f"Forget the {n} file(s) already uploaded?\n\n"
                 "The next run would try to upload them again (files already attached in SIS "
-                "are still skipped by the duplicate check).\n\nCases runs couldn't close are "
+                "are still skipped by the duplicate check).\n\n"
+                + (f"What Check Files found for {memo} scan(s) is forgotten too (MRNs, names, "
+                   "dates, what you typed, the SIS checks): the next Check Files reads every "
+                   "scan and asks again.\n\n" if memo else "")
+                + "Cases runs couldn't close are "
                 "not forgotten: Close Unclosed Cases still lists all of them.\n\nA copy of the "
                 "history is kept in app/data, so it can be put back if this was a mistake.",
                 icon="warning", default="no", parent=self.root):

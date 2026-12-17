@@ -114,6 +114,13 @@ class SettingsMixin:
         self._processed_entries = []
         self.log("Processed files history cleared — all files will be re-processed."
                  + (f" (A copy was kept: {os.path.basename(kept)})" if kept else ""))
+        try:
+            forgot = self._forget_check_results()
+            if forgot:
+                self.log(f"What earlier Check Files found ({forgot} scan(s): MRNs, typed answers, "
+                         "SIS checks) was forgotten too — the next Check Files reads every scan again.")
+        except Exception:
+            pass
         return kept
 
     def _load_settings(self):

@@ -4,8 +4,44 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records and Pathology each remember their own folder
+## Check Files remembers what it found, until Clear History
 2026-12-16
+
+- **Before:** what Check Files found was kept only while the program was open. After a restart,
+  Check Files started over:
+  - every scan was read again (about 1.8 s each, partly hidden by the background reading);
+  - every patient was looked up in SIS again (about 3.5–5 s each);
+  - and every MRN or name you had typed for a scan it couldn't read was asked again.
+- **Now it is kept in `app/data/check_results.json`,** for each scan: the MRN or search, the
+  date of service or collected date, the report date, whether you typed it, and that SIS found
+  the patient and case with that search and date.
+  - The next Check Files, after a restart too, takes each scan's result from there: no reading,
+    no question, no SIS lookup. The log marks it "↷ remembered from <date and time>", with "(you
+    typed it)" where you did, and the SIS line says how many were remembered.
+  - A remembered result is used only for the same file (same size and modified time) in the same
+    mode. A rescanned file is read again; its SIS check still counts if it reads the same MRN
+    and date, since that is what SIS confirmed, and is redone if not.
+  - A patient you skipped in "Check in SIS", or one SIS couldn't be checked for, isn't
+    remembered as found, so it's looked up again next time.
+  - The background reading while you sign in skips remembered scans too.
+  - Entries for scans that were moved or deleted are dropped when Check Files saves.
+- **Only Clear History forgets it.** Its question now says that the Check Files results are
+  forgotten as well, and the log says how many. A Check Files already finished in this session
+  still counts for the run.
+- Saving or reading the file can never stop Check Files: if the file can't be read, the scans
+  are read as before and the log says why.
+- **Tests:** new `test_check_memory.py` (15 checks):
+  - a restart reuses everything, including a typed MRN;
+  - a rescan is read again, and SIS is asked again only when the date read changed;
+  - the other mode doesn't use the results;
+  - a skipped patient is looked up again;
+  - Clear History forgets it all;
+  - a damaged file doesn't stop Check Files.
+- After the full suite, the real `app/data` had no `check_results.json`: the tests write only
+  to their own temporary folders.
+
+## Records and Pathology each remember their own folder
+2026-12-16 · `5bf39cd`
 
 - **Before:** the program remembered one folder for both modes. Your Records scans are in Scan
   0501 and your Pathology reports in Scan PATH, so a mode often opened the other one's folder.
