@@ -64,7 +64,9 @@ check("normal import of the program is unaffected", hasattr(m, "MedicalRecordsUp
 
 # The real program folder's data/logs/startup_error.txt was written by part 2; remove it.
 real_err = os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "data", "logs", "startup_error.txt")
-if os.path.exists(real_err) and "No module named 'selenium'" in open(real_err, encoding="utf-8").read():
+if os.path.exists(real_err) and any(
+        made_up in open(real_err, encoding="utf-8").read()
+        for made_up in ("No module named 'selenium'", "made-up console error")):
     os.remove(real_err)
 shutil.rmtree(tmp, ignore_errors=True)
 print("\nALL PASS" if ok else "\nSOME FAILED")

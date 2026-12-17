@@ -4,8 +4,15 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Started from a console, a fatal error is printed instead of waiting in a hidden box
+## Startup-error test cleans up after its console check too
 2026-12-17
+
+- The test added in the last change wrote its made-up console error to the program's real
+  `data/logs/startup_error.txt`, and its cleanup only knew the other made-up error, so the file
+  stayed behind. It is now removed after either one.
+
+## Started from a console, a fatal error is printed instead of waiting in a hidden box
+2026-12-17 · `d601a53`
 
 - The program's last-resort error handler shows a Windows message box. This matters under
   `pythonw` (the desktop shortcut and `launch.bat`), where there is no console.
