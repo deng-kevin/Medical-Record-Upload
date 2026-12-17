@@ -589,6 +589,19 @@ class CheckFilesMixin:
         better = self._search_from_row(self._fallback_row_text) if self._fallback_row_text else None
         return (None, better)
 
+    def _sis_check_lost(self):
+        """After a lookup failed: is SIS still there? Chrome closed, or signed out
+        (and not signed in again): a note to end the SIS check with. Otherwise
+        None, and the check goes on. Each lookup on a dead or signed-out page
+        would wait ~30 s for a search box that never comes."""
+        if not self._browser_alive():
+            return ("Chrome was closed during the SIS check, so the rest were not looked up. "
+                    "The run will check them as it goes.")
+        if self._signed_out() and not self._wait_for_sign_in("Check Files"):
+            return ("Signed out of SIS during the SIS check, so the rest were not looked up. "
+                    "The run will check them as it goes.")
+        return None
+
     def _check_patients_in_sis(self, mode, scan_files, skipped):
         """Check Files phase 3. Every patient is looked up in SIS now, so a wrong
         name, MRN or missing case is asked about here instead of mid-run.
@@ -621,6 +634,7 @@ class CheckFilesMixin:
         self.log(f"{'='*60}")
         confirmed = self.__dict__.setdefault("_sis_confirmed", set())
         problems, unchecked = [], []
+        lost = None
         for idx, (filename, fp) in enumerate(todo, 1):
             if self._check_stop:
                 return self._end_check_stopped() or "__STOP__"
@@ -633,6 +647,11 @@ class CheckFilesMixin:
                 self.log(f"    ⚠ Could not check ({str(e).splitlines()[0][:80]}) — "
                          f"it is looked up once more at the end")
                 self._note_fix(fp, f"SIS check: could not check ({str(e).splitlines()[0][:80]})")
+                lost = self._sis_check_lost()
+                if lost:
+                    unchecked.extend(todo[idx:])
+                    self.log(f"  ⚠ {lost}")
+                    break
                 continue
             if better and better != search:
                 self.mrn_cache[fp] = better
@@ -650,7 +669,7 @@ class CheckFilesMixin:
         # ── Automatic recheck: each patient not confirmed is looked up once more
         # before you're asked. SIS can be slow to list a patient or draw a case,
         # so a second look often finds it. Only what fails twice comes to you.
-        if problems or unchecked:
+        if (problems or unchecked) and not lost:
             again = [(fn, fp) for fn, fp, _ in problems] + unchecked
             self.log(f"\n{'='*60}")
             self.log(f"AUTOMATIC RECHECK: {len(again)} patient(s) looked up once more "
@@ -673,6 +692,12 @@ class CheckFilesMixin:
                     else:
                         unchecked.append((filename, fp))
                         self.log(f"    ⚠ Could not check again ({why}) — the run will try it as usual")
+                    lost = self._sis_check_lost()
+                    if lost:
+                        unchecked.extend(t for t in again[n + 1:] if t[1] not in first)
+                        problems.extend((fn, p, first[p]) for fn, p in again[n + 1:] if p in first)
+                        self.log(f"  ⚠ {lost}")
+                        break
                     continue
                 if problem:
                     problems.append((filename, fp, problem))
@@ -687,6 +712,10 @@ class CheckFilesMixin:
                 self._note_fix(fp, "SIS check, automatic recheck: patient and case found",
                                self.mrn_cache[fp] if better and better != search else None)
 
+        if problems and lost:
+            # Nothing can be looked up now: the run asks about these as it goes.
+            unchecked.extend((fn, fp) for fn, fp, _ in problems)
+            problems = []
         if problems:
             self.log(f"\n{'─'*60}")
             self.log(f"SIS CHECK — {len(problems)} file(s) need a look:")

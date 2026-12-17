@@ -4,8 +4,27 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## SIS pop-ups that cover the page are closed, so one no longer stops every search after it
+## Check Files stops looking patients up at once when Chrome closes or SIS signs you out
 2026-12-16
+
+- **Fixed: a lost SIS made Check Files crawl through every patient left.**
+  - **Before:** when Chrome was closed, or SIS signed you out partway through the SIS check,
+    each patient left still waited about 30 s for a search box that never came. Then the
+    automatic recheck did it all again. For a 52-patient folder, that could be about half
+    an hour of nothing.
+  - **Now:** when a lookup fails, the program checks whether SIS is still there:
+    - **Chrome closed:** the SIS check stops at once. The log says "Chrome was closed during
+      the SIS check, so the rest were not looked up". The run checks those patients as it goes.
+    - **Signed out:** you're asked to sign in again, as during a run. Click **OK** once
+      you're back in, and the check goes on. **Cancel** stops looking patients up (the run
+      checks them as it goes).
+    - Patients it couldn't look up are not asked about now: nothing could be checked
+      anyway. The note beside Check Files counts them as "could not be checked".
+- Tests: Chrome closed, signed out then Cancel, and signed out then signed in again, each
+  partway through the SIS check.
+
+## SIS pop-ups that cover the page are closed, so one no longer stops every search after it
+2026-12-16 · `dd2fc58`
 
 - **Fixed: a newer-style SIS pop-up (PrimeNG) could stop every search.**
   - **Before:** in the 17:31 Pathology Check Files, one chart opened with "no case showed on

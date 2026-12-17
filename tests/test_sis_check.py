@@ -44,6 +44,8 @@ def make(mode, charts, answers=()):
     u._dismiss_blockers = lambda: None
     u._find_search_box = lambda w: Box(u.driver)
     u._sis_ready = lambda: True
+    u._browser_alive = lambda: True
+    u._signed_out = lambda: False
     u._ui = lambda *a, **k: None
     u.check_status_label = types.SimpleNamespace(config=lambda **k: None)
     def click_result(w, text):
@@ -253,4 +255,43 @@ for url, want in (("about:blank", False), ("chrome-error://chromewebdata/", Fals
     u.driver = _Drv(url)
     t = _time.time(); r = u._sis_ready(); took = _time.time() - t
     check(f"_sis_ready on {url}: {want}, in {took:.2f}s", r is want and took < 0.5)
+
+# Chrome closed or SIS signed out partway through the SIS check: the check stops
+# at once (each lookup on a dead page would wait ~30 s for the search box), the
+# rest are left for the run, and nobody is asked about them now.
+for how in ("closed", "signed out, Cancel", "signed out, signed in again"):
+    set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda c: True))
+    u = make("Records", {"70001": ["12/01/2026"], "70002": ["12/02/2026"], "70003": ["12/03/2026"],
+                         "70004": ["12/04/2026"]})
+    names = files(u, "Records", [("a_001.pdf", "70001", "12/01/2026"), ("a_004.pdf", "70009", "12/02/2026"),
+                                 ("a_007.pdf", "70003", "12/03/2026"), ("a_010.pdf", "70004", "12/04/2026")])
+    state = {"tries": 0, "signed_in": True, "prompts": 0}
+    real_one = u._sis_check_one
+    def one(mode, fp, search, date, real_one=real_one, state=state):
+        state["tries"] += 1
+        if fp.endswith("a_007.pdf") and state["tries"] == 3:
+            if how == "closed": state["alive"] = False
+            else: state["signed_in"] = False
+            raise RuntimeError("no such window")
+        return real_one(mode, fp, search, date)
+    u._sis_check_one = one
+    state["alive"] = True
+    u._browser_alive = lambda state=state: state["alive"]
+    u._signed_out = lambda state=state: not state["signed_in"]
+    def sign_in(what="run", state=state):
+        state["prompts"] += 1
+        if how.endswith("again"):
+            state["signed_in"] = True; return True
+        return False
+    u._wait_for_sign_in = sign_in
+    u._note_fix = lambda *a, **k: None
+    note = u._check_patients_in_sis("Records", names, [])
+    if how.endswith("again"):
+        check(f"SIS check, {how}: goes on and checks the rest ({state['tries']} lookups)",
+              state["prompts"] == 1 and state["tries"] >= 4 and "3/4" in note)
+    else:
+        check(f"SIS check, {how}: stops at once ({state['tries']} lookups, none after)",
+              state["tries"] == 3 and not u.asked and any("not looked up" in l for l in u.logs))
+        check(f"…the patient SIS couldn't find and the rest are left for the run ({note})",
+              "1/4" in note and "3 could not be checked" in note)
 print("\nALL PASS" if ok else "\nSOME FAILED")

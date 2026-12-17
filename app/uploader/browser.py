@@ -61,24 +61,29 @@ class BrowserMixin:
                      "then Start Processing to go on.")
         return True
 
-    def _wait_for_sign_in(self):
+    def _wait_for_sign_in(self, what="run"):
         """SIS signed the user out mid-run (session timeout). Ask them to sign
         in again and wait; the failed patient gets its automatic retry later.
-        False (run stopped) if they click Cancel."""
-        self.log("⚠ SIS signed you out. The run is waiting: sign in again in Chrome, then click OK.")
+        False (run stopped) if they click Cancel. what: "run" or "Check Files"."""
+        the = "the run" if what == "run" else what
+        self.log(f"⚠ SIS signed you out. {the[0].upper() + the[1:]} is waiting: sign in again "
+                 f"in Chrome, then click OK.")
         self._ui(self._set_title_progress, "Sign in to SIS")
         while True:
             go_on = self._ui_wait(
                 messagebox.askokcancel, "Signed out of SIS",
-                "SIS signed you out, so the run is waiting.\n\n"
+                f"SIS signed you out, so {the} is waiting.\n\n"
                 "Sign in again in Chrome (and switch to Nursing Mode), then click OK to go on.\n"
-                "Cancel stops the run.")
+                + ("Cancel stops the run." if what == "run" else
+                   "Cancel stops looking patients up in SIS (the run checks them as it goes)."))
             if not go_on:
-                self.processing = False
-                self._stop_reason = "Run stopped: signed out of SIS."
+                if what == "run":
+                    self.processing = False
+                    self._stop_reason = "Run stopped: signed out of SIS."
                 return False
             if not self._browser_alive():
-                self._stop_if_browser_gone()      # Chrome was closed meanwhile: stop
+                if what == "run":
+                    self._stop_if_browser_gone()  # Chrome was closed meanwhile: stop
                 return False
             if not self._signed_out():
                 self.log("Signed in again: the run goes on.")
