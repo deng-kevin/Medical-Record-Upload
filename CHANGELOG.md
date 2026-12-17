@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases: an SIS button on each case, to look before closing
+## The sign pop-up's text in the log no longer ends with its button labels
 2026-12-16
+
+- When closing a case brought up SIS's sign pop-up, the log quoted its text with the pop-up's
+  own buttons run into the end, for example "…can be signed: Order Signature OverrideOK". The
+  labels (Override, OK, Cancel, Close) at the end are now left off, so the line ends with
+  SIS's message.
+- Tests: three pop-up texts, with and without the labels.
+
+## Close Unclosed Cases: an SIS button on each case, to look before closing
+2026-12-16 · `f4ee50a`
 
 - **New:** each case in the Close Unclosed Cases checklist has a small **SIS** button. It opens
   that patient's chart in the program's Chrome and brings Chrome forward, as Show in SIS does

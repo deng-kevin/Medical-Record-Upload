@@ -430,7 +430,7 @@ class CasesMixin:
     def _sign_modal_text(self):
         """Text of the sign-error dialog that contains the Override button."""
         try:
-            return self.driver.execute_script("""
+            text = self.driver.execute_script("""
                 var btn = document.querySelector("[data-test-id='sign-modal-override-btn']");
                 if (!btn) return '';
                 var node = btn;
@@ -454,6 +454,9 @@ class CasesMixin:
             """) or ""
         except Exception:
             return ""
+        # The dialog's own button labels come last in its text ("…: Order Signature
+        # OverrideOK"): not part of SIS's message.
+        return re.sub(r"(?:\s*(?:Override|OK|Cancel|Close))+\s*$", "", text).strip()
 
     def _click_sign_popup_ok(self):
         """Click OK on the missing-mandatory-fields popup. Never clicks Override."""

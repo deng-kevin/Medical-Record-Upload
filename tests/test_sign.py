@@ -145,4 +145,17 @@ check("this case's times incomplete, another case's complete: no Override",
       u._check_all_phase_times(Box([Cell(True)] * 3 + [Cell(False)] * 3)) is False)
 check("this case's times complete: Override allowed", u._check_all_phase_times(Box([Cell(True)] * 6)) is True)
 check("this case shows no time cells: the page decides (as before)", u._check_all_phase_times(Box([])) is True)
+
+# The sign pop-up's text, without its own buttons' labels run into the end.
+class _TextDriver:
+    def __init__(s, t): s.t = t
+    def execute_script(s, *a): return s.t
+for raw, want in [
+        ("The following departments need to be signed, before the case can be signed: "
+         "Order Signature OverrideOK", "…can be signed: Order Signature"),
+        ("Mandatory fields missing: Pre-Admit Call\nOverride\nOK", "…missing: Pre-Admit Call"),
+        ("Specimen Results must be signed", "Specimen Results must be signed")]:
+    u.driver = _TextDriver(raw)
+    got = u._sign_modal_text()
+    check(f"sign pop-up text without its button labels: {want!r}", got.endswith(want.lstrip("…")))
 print("\nALL PASS" if ok else "\nSOME FAILED")
