@@ -233,10 +233,15 @@ def drive():
         for c in w.winfo_children():
             yield from walk(c)
     boxes_ = [w for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton"]
+    sis_btns = [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == "SIS"]
+    sis_btns[2].invoke()                 # look at the third case's patient first
     boxes_[1].invoke()
     [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == "Close ticked cases"][0].invoke()
 root.after(200, drive)
+looked = []
+u._show_in_sis = lambda search, parent=None: looked.append(search)
 picked = u._pick_unclosed(cases)
+check("each case has an SIS button: it opens that patient (the chart only)", looked == ["71003"])
 check("checklist: an unticked case is left out, the ticked ones are closed",
       [e["mrn"] for e in picked] == ["71001", "71003"])
 def cancel():

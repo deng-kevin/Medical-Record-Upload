@@ -811,10 +811,14 @@ class CasesMixin:
         chosen = self._pick_unclosed(sorted(items, key=lambda e: e.get("when", "")))
         if not chosen:
             return
-        self.processing = True
-        self._stop_reason = ""
-        self._set_processing_state(True)
-        threading.Thread(target=self._close_cases_worker, args=(chosen,), daemon=True).start()
+        def go():
+            self.processing = True
+            self._stop_reason = ""
+            self._set_processing_state(True)
+            threading.Thread(target=self._close_cases_worker, args=(chosen,), daemon=True).start()
+        # A row's SIS button may still be opening a chart: start once it has.
+        if not self._after_show_in_sis(go):
+            go()
 
     def _pick_unclosed(self, items):
         """Checklist of unclosed cases, all ticked. Returns the ticked ones ([] = Cancel)."""
@@ -827,7 +831,7 @@ class CasesMixin:
             "History doesn't remove them; a case leaves this list once it is closed. A case "
             "left open for its op note is closed only if SIS now has a signed op note (an "
             "attachment, or under Physician → Op Notes); otherwise it stays here. Untick any "
-            "case that should stay open anyway.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
+            "case that should stay open anyway. SIS opens that patient in Chrome to look first.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
         frame = ttk.Frame(dlg)
         frame.pack(fill=tk.BOTH, expand=True, padx=12)
         # One checkbox per case, in a scrolling area (a long list stays usable).
@@ -846,6 +850,10 @@ class CasesMixin:
         for e in items:
             var = tk.BooleanVar(value=True)
             ticks.append(var)
+            # Look at the patient in SIS first (opens the chart only).
+            area.window_create(tk.END, window=ttk.Button(
+                area, text="SIS", width=4,
+                command=lambda e=e: self._show_in_sis(e["mrn"], parent=dlg)), padx=2)
             area.window_create(tk.END, window=ttk.Checkbutton(
                 area, variable=var, command=show_count,
                 text=f"MRN {e['mrn']}  ·  case {e['date']}  ·  {e.get('file', '')}  ·  "

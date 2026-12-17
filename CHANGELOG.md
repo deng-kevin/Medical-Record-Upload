@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The last few error messages are short too: no Selenium backtrace in the log or in boxes
+## Close Unclosed Cases: an SIS button on each case, to look before closing
 2026-12-16
+
+- **New:** each case in the Close Unclosed Cases checklist has a small **SIS** button. It opens
+  that patient's chart in the program's Chrome and brings Chrome forward, as Show in SIS does
+  in the run results, so you can check a case before deciding to close it. Nothing else is
+  clicked.
+- Closing the ticked cases waits if an SIS button is still opening a chart, so Chrome is never
+  driven twice at once.
+
+## The last few error messages are short too: no Selenium backtrace in the log or in boxes
+2026-12-16 · `29d4d1d`
 
 - Finishes the earlier "quieter log" change. A few error lines still used the error's full
   text: a failed attachment upload, a failed Chrome start (shown in a box), Close Unclosed
