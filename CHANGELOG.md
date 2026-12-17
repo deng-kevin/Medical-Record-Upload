@@ -4,8 +4,31 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases: the box at the end lists each case still open, with why
+## Facesheets are read top half first: about 37% faster, same answers
 2026-12-17
+
+- **Faster Check Files in Records.** A facesheet was read whole, though its MRN and Date of
+  Service sit near the top: at 18–20% and 34–37% of the page height on all 68 saved real
+  facesheets. Now the top half is read first. Tesseract takes about 0.95 s on it instead of
+  1.7 s. When the MRN or the date isn't found there, the whole page is read as before (then the
+  despeckled second look, as before), without rendering the PDF a second time.
+- Measured on the 20 facesheets in the current folder: the same MRN and date as a full-page read
+  on all 20, and 1.70 s per facesheet instead of 2.68 s.
+- **The files-out-of-order check still works.** It recognised a facesheet by words on its lower
+  half (insurance, guarantor, emergency contact), and none of them is in the top half. It now
+  also knows the top half's demographic labels: 3 of ethnicity, religion, pronouns, marital,
+  laterality. These were in the top half of all 88 facesheets checked, in no Pathology report,
+  and in none of 40 insurance-card and medical-record scans (not one of the five appears there).
+- A rendered page is kept only during one file's reading (keyed to the file's size and time, so
+  a rescanned file is always read fresh), then let go.
+- The OCR replay plays a top-half read back from a page saved whole (the lines inside the half),
+  so all 137 saved reports are still checked: 137 the same.
+- Tests: new `test_top_half_read.py` (top half only when enough, whole page when the MRN or the
+  date is lower, the PDF rendered once, a changed file rendered again, the page-kind rule).
+  `test_second_look.py` follows the new order of reads.
+
+## Close Unclosed Cases: the box at the end lists each case still open, with why
+2026-12-17 · `cee4069`
 
 - **Before:** the box at the end of Close Unclosed Cases said only "N could not be closed (see the
   log)", so finding out which cases, and why, meant reading the log.

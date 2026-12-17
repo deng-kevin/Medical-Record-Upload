@@ -86,7 +86,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      quietly: the file count above shows them, with no log line per scan. After Check Files, the
      log says **once** that new scans arrived (in Records, how many patients that is) so you know
      to click Check Files again; after that, the status beside Check Files keeps the count
-     ("✓ 52/52 MRNs ready · 6 new since"). The log still lists the files one by one, in folder order. If a name, MRN or date
+     ("✓ 52/52 MRNs ready · 6 new since"). The log still lists the files one by one, in folder order.
+     A facesheet is read top half first, where its MRN and Date of Service are (about 37% faster);
+     the whole page is read only when either is missing there. If a name, MRN or date
      can't be read, it first reads the scan a second time with a despeckle filter (it removes
      dots and dust, as on a dirty scanner glass or a faxed page), and only then asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. A patient it can't

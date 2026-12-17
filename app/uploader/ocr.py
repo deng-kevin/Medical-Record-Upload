@@ -48,6 +48,9 @@ class OcrMixin:
     # asks the window (a Tk call from a reading thread waits for the window's
     # thread, and after the window is closed it would wait forever).
     _scan_mode = _PerThread()
+    # The pages last rendered by this thread, (pdf, settings, images): a second
+    # read of the same page (the full page after the top half) isn't rendered again.
+    _page_cache = _PerThread()
 
     def extract_mrn_from_pdf(self, pdf_path):
         """Read the MRN that sits next to an MRN label. Returns None rather than a guess."""
@@ -56,7 +59,14 @@ class OcrMixin:
         self._ocr_pdf_path = pdf_path
         self._ocr_begin(pdf_path)
         try:
-            lines = self._read_pdf_lines(pdf_path, max_pages=1)
+            # The top half first: on every facesheet the MRN sits at 18-20% of the
+            # page and the Date of Service at 34-37% (68 saved real facesheets), and
+            # Tesseract reads half a page in ~57% of the time (20 more: same MRN and
+            # date as the full page on all). Anything missing: the whole page, as before.
+            lines = self._read_pdf_lines(pdf_path, max_pages=1, top=0.5)
+            if not (lines and _mrn_from_lines(lines)[0] and _date_from_lines(
+                    lines, _DOS_LABEL_RE, avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE))[0]):
+                lines = self._read_pdf_lines(pdf_path, max_pages=1)
             if not (lines and _mrn_from_lines(lines)[0]):
                 # Second look before anyone is asked: the same page, despeckled.
                 again = self._read_pdf_lines(pdf_path, max_pages=1, despeckle=True)
@@ -83,8 +93,10 @@ class OcrMixin:
                 self.log(f"    Rejected MRN candidates: {shown}")
             return None
         except Exception as e:
-            self.log(f"ERROR: OCR failed for {pdf_path}: {str(e)}")
+            self.log(f"ERROR: OCR failed for {pdf_path}: {short_error(e)}")
             return None
+        finally:
+            self._page_cache = None    # the page image (~25 MB) isn't kept after the read
 
     def _tesseract_lines(self, image, psm=6):
         """One Tesseract pass → lines of words. Recorded for the OCR replay set;
@@ -96,6 +108,14 @@ class OcrMixin:
                 if not rec.get("_used") and [rec["psm"], rec["size"]] == key:
                     rec["_used"] = True
                     return json.loads(json.dumps(rec["lines"]))
+            # A top crop of a page recorded whole (saved before reads were cropped):
+            # the recorded lines that lie inside the crop. The whole-page record stays
+            # unused, for the full read that may follow.
+            for rec in replay["ocr"]:
+                if (not rec.get("_used") and rec["psm"] == psm and rec["size"][0] == image.size[0]
+                        and rec["size"][1] > image.size[1]):
+                    return [json.loads(json.dumps(ln)) for ln in rec["lines"]
+                            if ln.get("top", 0) + ln.get("h", 0) <= image.size[1]]
             replay["misses"] += 1
             return []
         lines = self._tesseract_read(image, psm)
@@ -111,6 +131,19 @@ class OcrMixin:
         pixel-for-pixel what color -> convert("L") gives (12 of 12 real Pathology
         scans); on a color page it can differ by a few grey levels, so Records
         (facesheets, never checked here) keeps rendering in color."""
+        try:
+            st = os.stat(pdf_path)
+            key = (pdf_path, st.st_size, st.st_mtime, gray, tuple(sorted(kw.items())))
+        except OSError:
+            key = (pdf_path, None, None, gray, tuple(sorted(kw.items())))
+        cached = self._page_cache
+        if cached and cached[0] == key:
+            return cached[1]
+        images = self._render_pages(pdf_path, gray, **kw)
+        self._page_cache = (key, images) if images else None
+        return images
+
+    def _render_pages(self, pdf_path, gray, **kw):
         replay = getattr(self, "_ocr_replay", None)
         if replay is not None:
             from PIL import Image
@@ -135,6 +168,7 @@ class OcrMixin:
 
     def _ocr_begin(self, pdf_path):
         """Start recording the OCR of one file (not during a replay)."""
+        self._page_cache = None        # a new file: no page kept from the last one
         if getattr(self, "_ocr_replay", None) is not None:
             return
         self._ocr_tape = {"pages": [], "ocr": []}
@@ -330,14 +364,15 @@ class OcrMixin:
             return False
         return True
 
-    def _read_pdf_lines(self, pdf_path, max_pages, gray=False, despeckle=False):
+    def _read_pdf_lines(self, pdf_path, max_pages, gray=False, despeckle=False, top=None):
         """OCR a PDF into lines. Contrast-boosted, with a sparse-page fallback.
         despeckle: the second look, for a scan the first read found nothing on.
         A median filter removes dots and dust (dirty glass, a faxed page) and
         keeps the strokes of the letters; no extra contrast or sharpening, which
         would turn the dots into more marks. On 60 worn copies of real
         facesheets it found the MRN on all 10 speckled ones the first read
-        missed, and never read a wrong one."""
+        missed, and never read a wrong one.
+        top: read only this top fraction of each page (a facesheet's first look)."""
         from PIL import ImageOps, ImageEnhance, ImageFilter
         # Read on the main thread (Check Files / Start) so reading threads don't touch the window
         pytesseract.pytesseract.tesseract_cmd = (self.__dict__.get("_tesseract_cmd")
@@ -356,6 +391,8 @@ class OcrMixin:
             else:
                 gray = ImageOps.autocontrast(img.convert("L"))
                 gray = ImageEnhance.Contrast(gray).enhance(2.0).filter(ImageFilter.SHARPEN)
+            if top:
+                gray = gray.crop((0, 0, gray.width, int(gray.height * top)))
             lines = self._tesseract_lines(gray, psm=6)
             if sum(len(ln["words"]) for ln in lines) < 12:
                 alt = self._tesseract_lines(gray, psm=11)

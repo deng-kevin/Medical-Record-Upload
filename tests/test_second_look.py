@@ -18,8 +18,10 @@ def make(first, second):
     u.logs = []; u.log = u.logs.append
     u._ocr_tape = None; u._ocr_tapes = {}; u._ocr_reads = {}; u._ocr_stories = {}
     u.reads = []
-    def read(pdf, max_pages, gray=False, despeckle=False):
-        u.reads.append("despeckle" if despeckle else "normal")
+    def read(pdf, max_pages, gray=False, despeckle=False, top=None):
+        # (a facesheet's first look is its top half; these made-up lines have no
+        # Date of Service, so the whole page is always read after it)
+        u.reads.append("despeckle" if despeckle else "top" if top else "normal")
         return [{"text": t, "words": []} for t in (second if despeckle else first)]
     u._read_pdf_lines = read
     u._reread_collected_date = lambda p: None
@@ -29,14 +31,14 @@ def make(first, second):
 u = make(["Name: Test Patient  Sex: Female"], ["Name: Test Patient  Sex: Female  MRN: 70001"])
 mrn = u.extract_mrn_from_pdf("x.pdf")
 check("Records: no MRN on the first read -> second, despeckled read finds it",
-      mrn == "70001" and u.reads == ["normal", "despeckle"]
+      mrn == "70001" and u.reads == ["top", "normal", "despeckle"]
       and any("second, despeckled read" in l for l in u.logs))
 u = make(["Name: Test Patient  MRN: 70002"], ["MRN: 99999"])
 check("Records: MRN on the first read -> no second read",
-      u.extract_mrn_from_pdf("x.pdf") == "70002" and u.reads == ["normal"])
+      u.extract_mrn_from_pdf("x.pdf") == "70002" and u.reads == ["top", "normal"])
 u = make(["Name: Test Patient"], ["Name: Test Patient"])
 check("Records: nothing on either read -> None (you're asked), not a guess",
-      u.extract_mrn_from_pdf("x.pdf") is None and u.reads == ["normal", "despeckle"])
+      u.extract_mrn_from_pdf("x.pdf") is None and u.reads == ["top", "normal", "despeckle"])
 u = make([], ["MRN: 70003"])
 check("Records: a blank first read also gets the second look",
       u.extract_mrn_from_pdf("x.pdf") == "70003")
