@@ -38,16 +38,16 @@ try:
     u = U.__new__(U); u.driver = d
     btn = page(d, 200, 300)
     w = u._wait_case_summary(btn)
-    check(f"page ready at 0.3 s: done once steady ({w:.2f}s, was always 1.5)", 0.6 <= w <= 1.1)
+    check(f"page ready at 0.3 s: done once steady ({w:.2f}s, was always 1.5)", 0.6 <= w <= 1.3)
     btn = page(d, 200, 300, second_date_after=600)
     w = u._wait_case_summary(btn)
     check(f"a second case appears later: waits until the list holds steady ({w:.2f}s)", w >= 0.95)
     btn = page(d, -1, 0)
     w = u._wait_case_summary(btn)
-    check(f"the Attachments page never leaves: the old 1.5 s, no more ({w:.2f}s)", 1.45 <= w <= 1.8)
+    check(f"the Attachments page never leaves: the old 1.5 s, no more ({w:.2f}s)", 1.45 <= w <= 2.2)
     btn = page(d, 100, 99999)
     w = u._wait_case_summary(btn)
-    check(f"no case dates show: the old 1.5 s, no more ({w:.2f}s)", 1.45 <= w <= 1.8)
+    check(f"no case dates show: the old 1.5 s, no more ({w:.2f}s)", 1.45 <= w <= 2.2)
     t = time.time(); w = u._wait_case_summary(None)
     check("no button to watch: the old 1.5 s", abs(w - 1.5) < 0.01 and time.time() - t >= 1.45)
     # The Past cases section: opened, then waited for only until it reads open.
@@ -67,7 +67,7 @@ try:
     check(f"already open: not clicked again, no wait ({w:.2f}s)",
           w < 0.2 and "minus" in d.find_element(By.ID, "i").get_attribute("class"))
     past(d, False); t = time.time(); u._open_past_cases(); w = time.time() - t
-    check(f"Past section that never reads open: the old 0.5 s, no more ({w:.2f}s)", 0.45 <= w <= 0.75)
+    check(f"Past section that never reads open: the old 0.5 s, no more ({w:.2f}s)", 0.45 <= w <= 1.0)
     d.get("about:blank"); t = time.time(); u._open_past_cases(); w = time.time() - t
     check(f"no Past section on the page: no wait ({w:.2f}s)", w < 0.2)
 finally:

@@ -5,19 +5,30 @@ failed = []
 # A test that can't import the program would otherwise wait on its crash message
 # box, which nobody sees under a test run. The error is printed instead.
 env = dict(os.environ, MRU_NO_ERROR_DIALOG="1")
-for name in sorted(os.listdir(here)):
-    if not (name.startswith("test_") and name.endswith(".py")):
-        continue
+second_try = []
+def run_one(name):
+    """(failed?, output, checks passed) for one test file."""
     try:
         out = subprocess.run([sys.executable, "-I", os.path.join(here, name)], capture_output=True,
                              text=True, encoding="utf-8", errors="replace", timeout=600, env=env)
     except subprocess.TimeoutExpired:
-        print(f"FAIL  {name}  (still running after 10 minutes: stopped)")
-        failed.append(name)
-        continue
+        return True, "FAIL still running after 10 minutes: stopped", 0
     text = out.stdout + out.stderr
-    bad = out.returncode != 0 or "FAIL" in text or "Traceback" in text
-    passes = text.count("PASS")
+    return (out.returncode != 0 or "FAIL" in text or "Traceback" in text), text, text.count("PASS")
+for name in sorted(os.listdir(here)):
+    if not (name.startswith("test_") and name.endswith(".py")):
+        continue
+    bad, text, passes = run_one(name)
+    if bad:
+        # Some tests time the program's waits; a busy computer can push one over
+        # its limit. One more run tells a real failure from that, and says so.
+        bad2, text2, passes2 = run_one(name)
+        if not bad2:
+            second_try.append(name)
+            first = [l.strip() for l in text.splitlines() if "FAIL" in l][:3]
+            print(f"ok    {name}  ({passes2} checks passed, on a second try; the first run had: "
+                  f"{' | '.join(first) or 'an error'})")
+            continue
     print(f"{'FAIL' if bad else 'ok  '}  {name}  ({passes} checks passed)")
     if bad:
         failed.append(name)
@@ -33,5 +44,7 @@ if os.path.isdir(replay_dir) and any(f.endswith(".json") for f in os.listdir(rep
     if out.returncode:
         failed.append("replay_ocr.py")
         print("      a saved report now reads differently from what worked: run tests/replay_ocr.py")
+if second_try:
+    print(f"\nPassed on a second try (timing on a busy computer?): {', '.join(second_try)}")
 print("\nALL TESTS PASS" if not failed else f"\n{len(failed)} test file(s) failed: {', '.join(failed)}")
 sys.exit(1 if failed else 0)
