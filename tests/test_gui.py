@@ -634,15 +634,27 @@ line_of = lambda: app.log_text.get(f"{app.log_text.tag_ranges('found_now')[0]} l
                                    f"{app.log_text.tag_ranges('found_now')[0]} lineend")
 check("it starts at the newest match", "second" in line_of() and cur().lower() == "findme")
 check(f"…and says where ({app._find_count.cget('text')})", app._find_count.cget("text") == f"{n} of {n}")
-app._find_entry.event_generate("<Shift-Return>"); pump(root, 0.1)
+def press(seq, handler):
+    """The real key when the window has the keyboard; when Windows has given it to
+    another program (you working beside the tests), the handler that key is bound to."""
+    w = app._find_entry
+    w.focus_force(); pump(root, 0.05)
+    if root.focus_get() is w:
+        w.event_generate(seq)
+    else:
+        handler()
+    pump(root, 0.1)
+check("Enter, Shift+Enter and Escape are bound in the find box",
+      all(app._find_entry.bind(k) for k in ("<Return>", "<Shift-Return>", "<Escape>")))
+press("<Shift-Return>", lambda: app._find_step(-1))
 check("Shift+Enter: the match before", "first" in line_of())
-app._find_entry.event_generate("<Return>"); pump(root, 0.1)
+press("<Return>", lambda: app._find_step(1))
 check("Enter: the next one", "second" in line_of())
-app._find_entry.event_generate("<Return>"); pump(root, 0.1)
+press("<Return>", lambda: app._find_step(1))
 check("…past the last it wraps to the first", app._find_count.cget("text") == f"1 of {n}")
 app._find_var.set("no such text zzz"); pump(root, 0.1)
 check("nothing found: says so", app._find_count.cget("text") == "no match" and not app.log_text.tag_ranges("found"))
-app._find_entry.event_generate("<Escape>"); pump(root, 0.2)
+press("<Escape>", app._find_close); pump(root, 0.1)
 check("Escape closes the bar and clears the marks",
       not app._find_bar.winfo_ismapped() and not app.log_text.tag_ranges("found"))
 

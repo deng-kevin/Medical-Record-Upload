@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The taskbar button shows how far the run has got
+## Phase times are read correctly while a case's panel is still opening
 2026-12-17
+
+- **A case with all its phase times filled in is no longer read as "Phase times incomplete"**
+  when its panel hadn't finished opening. Each time was read as shown on screen (Selenium's
+  `.text`), which is blank until the panel is open; now it is read from the page
+  (`textContent`). Seen on 3 of 72 cases over two days (all with no gap named). Such a case
+  didn't get Override on a validation error and stayed open.
+- Tests: the log's find bar is tested with the real keys when the window has the keyboard, and
+  through the same handlers when Windows has given it to another program, so working beside
+  the tests no longer fails them.
+
+## The taskbar button shows how far the run has got
+2026-12-17 · `9c6afcd`
 
 - **The program's taskbar button fills green as patients are done**, so a run can be followed from
   any program.

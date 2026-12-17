@@ -333,7 +333,9 @@ class CasesMixin:
                 return False
             for cell in cells:
                 classes = cell.get_attribute("class") or ""
-                if "not-started" in classes or not cell.text.strip():
+                # textContent, not .text: .text is blank while the panel is still
+                # opening (not on screen yet), which read a complete case as incomplete.
+                if "not-started" in classes or not (cell.get_attribute("textContent") or "").strip():
                     return False
             return True
         except Exception:

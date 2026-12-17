@@ -150,10 +150,12 @@ check("case already signed: counted as closed, sign icon never clicked",
 
 # Override is decided by this case's own phase times, not another case's on the page.
 class Cell:
-    def __init__(self, filled): self.filled = filled
-    def get_attribute(self, name): return "time-data" if self.filled else "time-data not-started"
+    def __init__(self, filled, shown=True): self.filled, self.shown = filled, shown
+    def get_attribute(self, name):
+        if name == "textContent": return "08:00" if self.filled else ""
+        return "time-data" if self.filled else "time-data not-started"
     @property
-    def text(self): return "08:00" if self.filled else ""
+    def text(self): return "08:00" if self.filled and self.shown else ""   # Selenium: visible text only
 class Box:
     def __init__(self, cells): self.cells = cells
     def find_elements(self, by, sel): return self.cells
@@ -162,6 +164,8 @@ u.driver = Box([Cell(True)] * 6)                       # another case on the pag
 check("this case's times incomplete, another case's complete: no Override",
       u._check_all_phase_times(Box([Cell(True)] * 3 + [Cell(False)] * 3)) is False)
 check("this case's times complete: Override allowed", u._check_all_phase_times(Box([Cell(True)] * 6)) is True)
+check("times all filled but the panel still opening (not on screen): still complete",
+      u._check_all_phase_times(Box([Cell(True, shown=False)] * 6)) is True)
 check("this case shows no time cells: the page decides (as before)", u._check_all_phase_times(Box([])) is True)
 check("this case shows only 3 cells, all filled: not complete (the page doesn't fill in the rest)",
       u._check_all_phase_times(Box([Cell(True)] * 3)) is False)
