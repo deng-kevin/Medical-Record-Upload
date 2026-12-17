@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files' SIS check waits for a chart's cases only until they're drawn
+## Close Unclosed Cases: tick the cases with one reason, and copy their MRNs
 2026-12-16
+
+- **New in the Close Unclosed Cases checklist:**
+  - **Tick only:** shows when the list has cases left open for different reasons. It lists
+    each reason with its count, for example "no op note attachment (3)". Choosing one ticks
+    just those cases. "All" ticks every case again. With one reason only, it isn't shown.
+  - **Copy MRNs** copies the ticked cases' MRNs, each once, comma-separated, as the run results
+    already do. The button says "Copied N MRN(s) ✓" for a moment.
+  - The "N of M ticked" count sits on the same row.
+- Tests: with a real window, a mixed list ticks only the chosen reason, then copies and
+  closes those cases. A one-reason list has no chooser.
+
+## Check Files' SIS check waits for a chart's cases only until they're drawn
+2026-12-16 · `56a069b`
 
 - **Faster:** after opening each chart, Check Files' SIS check always paused 0.5 s to let SIS
   finish drawing the case panels. It now goes on once the number of panels has held steady for

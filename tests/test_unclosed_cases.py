@@ -247,6 +247,53 @@ def cancel():
 root.after(200, cancel)
 check("checklist closed or cancelled: nothing is closed", u._pick_unclosed(cases) == [])
 
+# Mixed reasons: "Tick only:" ticks the cases left open for one reason; Copy MRNs
+# copies the ticked ones' MRNs. One reason only: no chooser (nothing to choose).
+mixed = [{"mrn": "71001", "date": "11/18/2099", "file": "a.pdf", "reason": "no op note attachment"},
+         {"mrn": "71002", "date": "11/18/2099", "file": "b.pdf", "reason": "phase times not all filled"},
+         {"mrn": "71003", "date": "11/19/2099", "file": "c.pdf", "reason": "no op note attachment"},
+         {"mrn": "71003", "date": "11/20/2099", "file": "d.pdf", "reason": "no op note attachment"}]
+seen = {}
+def drive_mixed():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, drive_mixed)
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    combo = [w for w in walk(dlg[0]) if w.winfo_class() == "TCombobox"]
+    seen["choices"] = list(combo[0].cget("values")) if combo else []
+    if combo:
+        combo[0].current(1)                    # the most common reason first
+        combo[0].event_generate("<<ComboboxSelected>>"); root.update()
+    btn = lambda t: [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == t][0]
+    btn("Copy MRNs").invoke(); root.update()
+    seen["clip"] = root.clipboard_get()
+    seen["copied"] = btn("Copied 2 MRN(s) ✓") is not None
+    btn("Close ticked cases").invoke()
+root.after(200, drive_mixed)
+picked = u._pick_unclosed(mixed)
+check(f"mixed reasons: a 'Tick only' chooser with each reason and its count ({seen.get('choices')})",
+      seen.get("choices") == ["All (4)", "no op note attachment (3)", "phase times not all filled (1)"])
+check("…choosing 'no op note' ticks only those cases",
+      [e["file"] for e in picked] == ["a.pdf", "c.pdf", "d.pdf"])
+check(f"…Copy MRNs copies the ticked ones, each MRN once ({seen.get('clip')})",
+      seen.get("clip") == "71001, 71003" and seen.get("copied"))
+def no_chooser():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, no_chooser)
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    seen["combo1"] = any(w.winfo_class() == "TCombobox" for w in walk(dlg[0]))
+    dlg[0].destroy()
+root.after(200, no_chooser)
+u._pick_unclosed(cases)
+check("one reason only: no 'Tick only' chooser", seen.get("combo1") is False)
+
 # The results window offers the same checklist when cases were left open.
 import tkinter.font as tkfont
 u = make(); u.root = root

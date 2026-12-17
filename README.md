@@ -143,7 +143,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   counted as blank, and checked again by Close Unclosed Cases.
 - **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
   closing failed with an error, or because no signed op note was found. It opens a checklist,
-  all ticked. Untick any case that should stay open, then **Close ticked cases**. A case left
+  all ticked. Untick any case that should stay open, then **Close ticked cases**. When the list
+  has cases left open for different reasons, **Tick only:** ticks just the cases with one reason
+  (for example only those waiting for an op note). **Copy MRNs** copies the ticked cases' MRNs,
+  comma-separated, to look them up in SIS. A case left
   open for its op note is checked again first (a Signed Op Note attachment, or a signed note with
   content in Physician → Op Notes) and stays in the list if there is still none. Each case is opened by
   MRN and closed with the same rules as a run: Override only when all phase times are filled, and a case with unsigned

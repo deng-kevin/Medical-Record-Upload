@@ -812,8 +812,43 @@ class CasesMixin:
         except Exception:
             pass
         area.config(state=tk.DISABLED)
-        count.pack(anchor=tk.W, padx=12, pady=(6, 0))
+        tools = ttk.Frame(dlg)
+        tools.pack(fill=tk.X, padx=12, pady=(6, 0))
+        count.pack(in_=tools, side=tk.LEFT)
+        count.lift(tools)     # made before this row: keep it above it, not hidden under it
         show_count()
+        # Copy the ticked cases' MRNs (once each), to look them up in SIS.
+        def copy_mrns():
+            mrns = list(dict.fromkeys(e["mrn"] for e, v in zip(items, ticks) if v.get()))
+            if not mrns:
+                copy_btn.config(text="Nothing ticked")
+            else:
+                dlg.clipboard_clear()
+                dlg.clipboard_append(", ".join(mrns))
+                copy_btn.config(text=f"Copied {len(mrns)} MRN(s) ✓")
+            dlg.after(2500, lambda: copy_btn.winfo_exists() and copy_btn.config(text="Copy MRNs"))
+        copy_btn = ttk.Button(tools, text="Copy MRNs", command=copy_mrns)
+        copy_btn.pack(side=tk.RIGHT)
+        # A list with more than one reason: tick only the cases left open for one,
+        # e.g. only those waiting for an op note.
+        reasons = {}
+        for e in items:
+            reasons[e.get("reason") or "(no reason noted)"] = \
+                reasons.get(e.get("reason") or "(no reason noted)", 0) + 1
+        if len(reasons) > 1:
+            choices = [f"All ({len(items)})"] + [f"{r} ({n})" for r, n in
+                                                 sorted(reasons.items(), key=lambda kv: -kv[1])]
+            keys = [None] + [r for r, _ in sorted(reasons.items(), key=lambda kv: -kv[1])]
+            which = ttk.Combobox(tools, values=choices, state="readonly", width=34)
+            which.current(0)
+            def only(_event=None):
+                want = keys[which.current()]
+                for e, v in zip(items, ticks):
+                    v.set(want is None or (e.get("reason") or "(no reason noted)") == want)
+                show_count()
+            which.bind("<<ComboboxSelected>>", only)
+            which.pack(side=tk.RIGHT, padx=(0, 12))
+            ttk.Label(tools, text="Tick only:").pack(side=tk.RIGHT, padx=(0, 4))
         picked = []
         def go():
             picked.extend(e for e, v in zip(items, ticks) if v.get())
