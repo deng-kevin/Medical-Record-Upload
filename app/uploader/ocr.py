@@ -771,7 +771,7 @@ class OcrMixin:
                     self.log(f"    Collected date found on a second, sharper read: {collected}")
             self._structured_collected = collected
             self._collected_ranked = coll_ranked
-            report_dates, _r = [], None
+            report_dates = []
             for cand in _date_from_lines(lines, _REPORT_DATE_RE,
                                          avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE, _DOS_LABEL_RE))[1]:
                 report_dates.append(cand["value"])

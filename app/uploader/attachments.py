@@ -166,8 +166,6 @@ class AttachmentsMixin:
         On failure self._reviewed_miss is "none" (no button at all) or
         "ambiguous" (buttons exist, none clearly belongs to this file)."""
         self._reviewed_miss = None
-        base = os.path.basename(file_path)
-        stem = os.path.splitext(base)[0]
         # The new row is under the bottle list. Scroll every tall inner panel
         # to the bottom so those Reviewed buttons exist in view.
         self._scroll_specimen_lists()

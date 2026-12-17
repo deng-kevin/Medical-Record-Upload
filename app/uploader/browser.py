@@ -541,7 +541,6 @@ class BrowserMixin:
         last, first, dob = m.group(1).strip(), m.group(2).strip(), m.group(3)
         if len(re.sub(r"[^A-Za-z]", "", last)) < 2:
             return False
-        norm = lambda t: re.sub(r"[^a-z]", "", t.lower())
         self.log(f"    Step 2: No patient for the full name — searching last name '{last}' "
                  f"and matching DOB {dob}...")
         queries = [last]

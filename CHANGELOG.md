@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Auto-close is ticked on a first start in Records too
+## Three leftover variables removed (found by a static check)
 2026-12-16
+
+- Code only, no change in behavior. A static check of the whole program (pyflakes) found no
+  undefined names. It found three variables that were set but never used, left over from
+  earlier changes: in finding the Reviewed button, the last-name fallback search, and reading
+  report dates. Each was checked to be leftover, not a missed use, then removed.
+
+## Auto-close is ticked on a first start in Records too
+2026-12-16 · `b460fde`
 
 - **Fixed:** Auto-close is meant to be ticked in Records. Switching to Records ticked it, but a
   first start with nothing saved (Records is the default mode) left it unticked, since starting
