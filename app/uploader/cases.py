@@ -954,7 +954,9 @@ class CasesMixin:
             self.log("\n" + text.replace("\n", " "))
             self._ui(messagebox.showinfo, "Close Unclosed Cases", text)
         except Exception as e:
-            self.log(f"ERROR: Close Unclosed Cases stopped: {e}")
+            self.log(f"ERROR: Close Unclosed Cases stopped: {short_error(e)}")
+            self.log(f"    Where: {short_trace()}")
+            self._log_file_only(traceback.format_exc())
         finally:
             self.processing = False
             self._ui(self._set_processing_state, False)

@@ -396,6 +396,16 @@ class GuiMixin:
         """Per-thread holder for log lines (see CheckFilesMixin._scan_one)."""
         return self.__dict__.setdefault("_log_hold", threading.local())
 
+    def _log_file_only(self, text):
+        """Full details (a traceback) for the log FILE only: the window's log keeps
+        the short 'Where:' lines."""
+        try:
+            with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                self._log_file.write(text if text.endswith("\n") else text + "\n")
+                self._log_file.flush()
+        except Exception:
+            pass
+
     def log(self, message):
         """Write a line to the log file and the on-screen log. Safe from any thread:
         worker threads queue the line, and the main thread adds it in a batch."""

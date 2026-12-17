@@ -226,9 +226,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         detail = "".join(traceback.format_exception(exc_type, exc, tb))
         try:
             self.log(f"ERROR: {exc_type.__name__}: {exc}")
-            with self.__dict__.setdefault("_log_lock", threading.Lock()):
-                self._log_file.write(detail)
-                self._log_file.flush()
+            self._log_file_only(detail)
         except Exception:
             pass
         self._on_callback_error_box(exc_type, exc)
@@ -243,10 +241,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         name = getattr(args.thread, "name", "background")
         try:
             self.log(f"ERROR in a background task ({name}): {args.exc_type.__name__}: {args.exc_value}")
-            detail = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
-            with self.__dict__.setdefault("_log_lock", threading.Lock()):
-                self._log_file.write(detail)
-                self._log_file.flush()
+            self._log_file_only("".join(traceback.format_exception(
+                args.exc_type, args.exc_value, args.exc_traceback)))
         except Exception:
             pass
         try:

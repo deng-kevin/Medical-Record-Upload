@@ -261,7 +261,8 @@ class CheckFilesMixin:
                     self.log("Nothing is left to upload, so the run was not started.")
 
         except Exception as e:
-            self.log(f"ERROR in Check Files: {str(e)}")
+            self.log(f"ERROR in Check Files: {short_error(e)}")
+            self.log(f"    Where: {short_trace()}")
             self._start_after_check = False
             self._dialog_polling_active = False
             self._ui(lambda: self.check_status_label.config(

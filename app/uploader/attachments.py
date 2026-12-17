@@ -331,7 +331,7 @@ class AttachmentsMixin:
             self.log(f"      ✓ Successfully uploaded {attachment_type}")
 
         except Exception as e:
-            self.log(f"      ✗ Failed to upload {attachment_type}: {str(e)}")
+            self.log(f"      ✗ Failed to upload {attachment_type}: {short_error(e)}")
             raise
 
     def _dismiss_attachment_modal(self):

@@ -154,7 +154,7 @@ class BrowserMixin:
                      lambda: self.log("Click 'Start Processing' to begin (it runs Check Files first if needed)"))
         except Exception as e:
             self.log(f"ERROR: Failed to open browser: {str(e).splitlines()[0] if str(e) else e}")
-            self._ui(messagebox.showerror, "Error", f"Failed to open browser:\n{str(e)}")
+            self._ui(messagebox.showerror, "Error", f"Failed to open browser:\n{short_error(e)}")
         finally:
             self._browser_opening = False
 

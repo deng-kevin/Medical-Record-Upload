@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## An error in a background task is logged and shown instead of vanishing
+## The last few error messages are short too: no Selenium backtrace in the log or in boxes
 2026-12-16
+
+- Finishes the earlier "quieter log" change. A few error lines still used the error's full
+  text: a failed attachment upload, a failed Chrome start (shown in a box), Close Unclosed
+  Cases stopping, and the run's "CRITICAL ERROR" (also a box). A Selenium error's full text
+  carries Chrome's 25-line native backtrace. They now show the first line only.
+- "CRITICAL ERROR" no longer dumps the whole Python traceback into the window's log. It shows
+  "Where:" with this program's own lines, like other errors, and the full traceback goes to the
+  log file only. Close Unclosed Cases and Check Files errors now show "Where:" too (Check Files
+  showed only the message before).
+- Tests: a Check Files failure logs its first line and "Where:", with the traceback in the file only.
+
+## An error in a background task is logged and shown instead of vanishing
+2026-12-16 · `114909b`
 
 - **Fixed:** runs, Check Files and the reading of scans work in background threads. An error
   none of their own checks caught was printed to a console, and the program (started from the

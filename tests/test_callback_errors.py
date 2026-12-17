@@ -57,6 +57,26 @@ check("the program sets it up at start", "threading.excepthook = self._on_thread
       in open(sys.modules["uploader.app"].__file__, encoding="utf-8").read())
 root.destroy()
 
+# Check Files failing outright: the error's first line and where it happened in the
+# window's log, the full traceback in the log file only.
+class _V:
+    def __init__(s, v): s.v = v
+    def get(s): return s.v
+u = U.__new__(U)
+u.logs = []; u.log = u.logs.append
+u._log_file = io.StringIO()
+u.mode, u.test_mode = _V("Records"), _V(False)
+u._check_folder = os.path.join(tempfile.mkdtemp(), "gone")
+u._ui = lambda *a, **k: None
+u._do_check_files()
+check("Check Files error: its first line in the log", any(l.startswith("ERROR in Check Files:") for l in u.logs))
+check("…and where it happened (this program's own lines)",
+      any(l.strip().startswith("Where:") and "check_files.py" in l for l in u.logs))
+check("…full traceback in the log file only", "Traceback" not in "".join(u.logs))
+u._log_file_only("Traceback (most recent call last):\n  made-up\n")
+check("_log_file_only writes the file, not the window", "made-up" in u._log_file.getvalue()
+      and not any("made-up" in l for l in u.logs))
+
 boxes.clear()
 gone = os.path.join(tempfile.mkdtemp(), "unplugged")
 u = U.__new__(U)

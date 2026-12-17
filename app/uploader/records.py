@@ -624,9 +624,10 @@ class RecordsMixin:
                      not_reached=num_patients - reached, unit="patient")
             
         except Exception as e:
-            self.log(f"CRITICAL ERROR: {str(e)}")
-            self.log(f"Stack trace:\n{traceback.format_exc()}")
-            self._ui(messagebox.showerror, "Error", f"Critical error:\n{str(e)}")
+            self.log(f"CRITICAL ERROR: {short_error(e)}")
+            self.log(f"    Where: {short_trace()}")
+            self._log_file_only(traceback.format_exc())
+            self._ui(messagebox.showerror, "Error", f"Critical error:\n{short_error(e)}")
         finally:
             if _eta_stop:
                 _eta_stop.set()
