@@ -641,6 +641,26 @@ class BrowserMixin:
             return len(last) >= 2 and last in text
         return True
 
+    def _records_mrn_by_name(self, last, first, dob):
+        """The MRN of the one SIS patient named `last`, `first` (close spelling) and
+        born `dob` (exactly), read from its search row; None otherwise. Clicks
+        nothing: the chart is opened later by that MRN, as usual."""
+        wait = WebDriverWait(self.driver, 15)
+        for query in (f"{last}, {first} {dob}", last):
+            box = self._click_search_box(wait)
+            box.send_keys(Keys.CONTROL + 'a')
+            box.send_keys(Keys.DELETE)
+            box.send_keys(query)
+            rows = self._wait_search_rows(10)
+            hits = self._rows_matching_patient(rows, last, first, dob)
+            if len(hits) > 1:
+                self.log(f"    {len(hits)} patients in SIS with that name and DOB — not guessing")
+                return None
+            if len(hits) == 1:
+                m = re.search(r",\s*[^\d]+?\s+(\d{4,7})\b", self._row_text(hits[0][0]))
+                return m.group(1) if m else None
+        return None
+
     def _facesheet_dob(self, demo_file, mrn):
         """Records: the facesheet's DOB, while the MRN used is still the one read from
         that facesheet (a typed or corrected MRN isn't checked against it)."""

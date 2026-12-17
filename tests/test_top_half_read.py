@@ -99,4 +99,13 @@ check("insurance card or medical record text: not a facesheet",
       L("Member ID Group Rx BIN Copay  History and Physical  Assessment Plan") is None)
 check("only two of the labels: not enough", L("Ethnicity  Religion") is None)
 check("Pathology report still Pathology", L("Surgical Pathology Report  Specimen") == "Pathology")
+
+# 6. The facesheet's name, from its "Name: LAST, FIRST … Sex: … MRN:" line.
+R = sys.modules["uploader.reading"]
+row = lambda t: [{"text": t}]
+check("facesheet name: Last, First (middle kept with the first name)",
+      R._facesheet_name(row("Name: TESTER, ANNA MAE Sex: Female MRN: 70123")) == ("TESTER", "ANNA MAE"))
+check("…a hyphenated last name", R._facesheet_name(row("Name: DE-TEST, LI Sex: Male MRN: 70124")) == ("DE-TEST", "LI"))
+check("…no Sex label after it: not read (no guess)", R._facesheet_name(row("Name: TESTER, ANNA MRN: 70125")) is None)
+check("…a Preferred Name line isn't it", R._facesheet_name(row("Preferred Name: Annie")) is None)
 print("\nALL PASS" if ok else "\nSOME FAILED")

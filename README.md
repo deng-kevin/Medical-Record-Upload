@@ -94,7 +94,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    - It looks up every patient in SIS and finds the case the run will use. In Records it also
      compares the facesheet's DOB with the birth date SIS shows for that MRN: when they differ,
      the MRN was probably misread as another patient's, so that chart is never opened and you are
-     asked (an MRN you type yourself isn't held to the facesheet's DOB). A patient it can't
+     asked (an MRN you type yourself isn't held to the facesheet's DOB). When the MRN can't be
+     read, finds nobody, or belongs to someone with another DOB, it first looks the patient up
+     by the facesheet's name and DOB: if SIS has exactly one such patient, and that patient
+     has the case on the date, that MRN is used and nothing is asked. A patient it can't
      confirm (not found, more than one match, or the case missing) is looked up **once more
      automatically** at the end, because SIS is sometimes slow to list a patient or draw a case.
      Only a patient that fails both times brings up a **"Check in SIS"** box, which asks you about

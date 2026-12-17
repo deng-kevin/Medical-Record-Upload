@@ -176,6 +176,38 @@ try:
     check(f"Check Files' SIS check finds it first, so you're asked before any run ({problem!r:.60})",
           problem and "05/06/1990" in problem and "misread" in problem)
 
+    # 4d. Wrong MRN corrected by the facesheet's name and DOB (Check Files' SIS check).
+    carla = {"name": "TESTER, CARLA", "mrn": "70041", "dob": "05/06/1971", "cases": [case("11/20/2099")]}
+    other = {"name": "TESTER, OTHER", "mrn": "70018", "dob": "03/04/1960", "cases": [case("11/20/2099")]}
+    load(d, [carla, other])
+    u = make()
+    check("SIS search by name and DOB gives the one patient's MRN",
+          u._records_mrn_by_name("TESTER", "CARLA", "05/06/1971") == "70041")
+    u = make()
+    u.facesheet_who = {face: (("TESTER", "CARLA"), "05/06/1971")}
+    problem, better = u._sis_check_one("Records", face, "70099", "11/20/2099")
+    check(f"MRN that finds nobody: found by name and DOB, checked, used ({problem}, {better})",
+          problem is None and better == "70041")
+    u = make()
+    u.facesheet_who = {face: (("TESTER", "CARLA"), "05/06/1971")}
+    u.dob_cache = {face: ("70018", "05/06/1971")}       # the facesheet DOB is Carla's
+    problem, better = u._sis_check_one("Records", face, "70018", "11/20/2099")
+    check(f"MRN of another patient (DOB differs): replaced by the name + DOB match ({better})",
+          problem is None and better == "70041" and u.dob_cache[face] == ("70041", "05/06/1971"))
+    twin = dict(carla, mrn="70042")
+    load(d, [carla, twin, other])
+    u = make()
+    u.facesheet_who = {face: (("TESTER", "CARLA"), "05/06/1971")}
+    problem, better = u._sis_check_one("Records", face, "70099", "11/20/2099")
+    check("two patients with that name and DOB: not guessed, still asked", problem and better is None)
+    load(d, [carla])
+    u = make()
+    u.facesheet_who = {face: (("TESTER", "CARLA"), "05/06/1971")}
+    carla_no_case = dict(carla, cases=[case("10/01/2099")])
+    load(d, [carla_no_case])
+    problem, better = u._sis_check_one("Records", face, "70099", "11/20/2099")
+    check("name + DOB patient without a case on the date: not used (still asked)", problem and better is None)
+
     # 5. No Signed Op Note attached and Physician → Op Notes empty: uploaded, not
     #    closed, listed for Close Unclosed Cases.
     load(d, [{"name": "TESTER, EVA", "mrn": "70005", "dob": "09/10/1975",

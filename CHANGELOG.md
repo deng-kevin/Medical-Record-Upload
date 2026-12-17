@@ -4,8 +4,30 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records: an MRN that belongs to another patient is caught by the facesheet's DOB
+## Records: an MRN the scan didn't give, or got wrong, is found in SIS by name and DOB
 2026-12-17
+
+- **Automatic correction instead of a question.** Before, when Check Files couldn't read a
+  facesheet's MRN, it asked you to type it (twice in yesterday's logs). When the MRN found
+  nobody in SIS, or (since the last change) a patient with another DOB, the SIS check asked too.
+- **Now** Check Files reads the patient's name from the facesheet as well. It is on the MRN
+  line: "Name: LAST, FIRST … Sex: … MRN: …". Before asking, it searches SIS by
+  "Last, First DOB":
+  - The MRN is used only when exactly **one** patient has that last name, a close first name,
+    and the **exact** DOB, and that MRN then passes the same SIS check as any other: the chart
+    opens with that MRN, and the case on the date is there.
+  - Two such patients, or none, or no case on the date: you're asked, as before.
+  - The log says what happened ("MRN not readable on the scan; SIS has one patient with its
+    name and DOB — MRN …"), and the OCR debug report keeps the story.
+- **Measured on 68 saved real facesheets:** the name read matched SIS's spelling on 62. The
+  other 6 gave no name (then nothing changes), and none was read wrong.
+- Tests: the made-up SIS page finds the MRN by name and DOB, corrects an MRN that finds nobody,
+  and corrects one that belongs to another patient. It doesn't guess between two patients with
+  the same name and DOB, and doesn't use a match without the case. A whole Check Files run with
+  an unreadable MRN asks nothing. The name reader is checked on made-up lines.
+
+## Records: an MRN that belongs to another patient is caught by the facesheet's DOB
+2026-12-17 · `866d5ab`
 
 - **New safety check.** Records found the patient by the MRN read from the facesheet, and checked
   only that the chart opened carried that MRN. If a digit was misread into **another real

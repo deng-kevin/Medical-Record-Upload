@@ -40,6 +40,7 @@ class OcrMixin:
     _ocr_column_notes = _PerThread()
     _structured_dos = _PerThread()
     _structured_dob = _PerThread()
+    _structured_name = _PerThread()
     _dos_ranked = _PerThread()
     _structured_chart_id = _PerThread()
     _structured_collected = _PerThread()
@@ -57,6 +58,7 @@ class OcrMixin:
         """Read the MRN that sits next to an MRN label. Returns None rather than a guess."""
         self._structured_dos = None
         self._structured_dob = None
+        self._structured_name = None
         self._dos_ranked = []
         self._ocr_pdf_path = pdf_path
         self._ocr_begin(pdf_path)
@@ -89,6 +91,7 @@ class OcrMixin:
                                                         avoid_res=(_DOS_LABEL_RE,))[0]
             except Exception:
                 self._structured_dob = None
+            self._structured_name = _facesheet_name(lines)
             self._note_ocr_candidates("MRN candidates", ranked)
             self._note_ocr_candidates("Date of Service candidates", dos_ranked)
             if mrn:

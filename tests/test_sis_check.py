@@ -237,6 +237,39 @@ check("full Check Files: wrong MRN asked about, skipped, left out",
 check("full Check Files: summary counts 1/2 ready and finishes",
       "Check Files complete: 1/2 MRNs ready" in log and u.check_files_complete and states[-1] is False)
 
+# 12b. Records: no MRN read from a facesheet, but its name and DOB were: the one SIS
+#      patient with that name and exact DOB gives the MRN, and nothing is asked.
+d = tempfile.mkdtemp(prefix="sischeck_byname_")
+for n in ["s_001.pdf", "s_002.pdf", "s_003.pdf"]:
+    open(os.path.join(d, n), "wb").close()
+u = make("Records", {"70031": ["12/01/2026"]}, answers=[])
+u.batch_folder = u._check_folder = d
+u.mode = types.SimpleNamespace(get=lambda: "Records")
+u.test_mode = types.SimpleNamespace(get=lambda: False)
+def no_mrn(fp):
+    u._structured_name, u._structured_dob = ("TESTER", "CARLA"), "05/06/1971"
+    return None
+u.extract_mrn_from_pdf = no_mrn
+u._extract_date_of_service = lambda: "12/01/2026"
+u._record_ocr_debug = lambda *a: None
+u._write_ocr_debug = lambda: None
+u._last_ocr_text_raw = ""
+u._dialog_polling_active = True
+u._set_checking_state = lambda a: None
+u._ui = lambda f, *a, **k: f(*a, **k)
+u._sis_ready = lambda: True
+looked = []
+u._records_mrn_by_name = lambda last, first, dob: looked.append((last, first, dob)) or "70031"
+u._do_check_files()
+log = "\n".join(u.logs)
+check("no MRN on the scan: found in SIS by the facesheet's name and DOB, nothing asked",
+      looked == [("TESTER", "CARLA", "05/06/1971")] and not u.asked
+      and u.mrn_cache.get(os.path.join(d, "s_001.pdf")) == "70031")
+check("…the log says so, and the SIS check then confirms it (1/1 ready)",
+      "found" not in "" and "SIS has one patient with its name and DOB — MRN 70031" in log
+      and "Check Files complete: 1/1 MRNs ready" in log)
+check("…and it is not marked as typed by you", os.path.join(d, "s_001.pdf") not in u.__dict__.get("_typed_now", set()))
+
 # _sis_ready itself: a blank / Chrome page answers at once, without waiting
 import time as _time
 class _Box:

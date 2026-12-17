@@ -30,6 +30,7 @@ class CheckFilesMixin:
         self.mrn_cache = {}
         self.dos_cache = {}
         self.dob_cache = {}           # facesheet -> (MRN as read, DOB on the facesheet)
+        self.facesheet_who = {}       # facesheet -> ((Last, First), DOB), for finding its MRN in SIS
         self.date_collected_cache = {}
         self.report_date_cache = {}
         self.check_files_complete = False
@@ -142,6 +143,8 @@ class CheckFilesMixin:
                     for line in got["lines"]:
                         self.log(line)
                     result, date = got["result"], got["date"]
+                    if got.get("who") and got["who"][0] and got["who"][1]:
+                        self.__dict__.setdefault("facesheet_who", {})[full_path] = got["who"]
                     if date:
                         (self.dos_cache if mode == "Records" else self.date_collected_cache)[full_path] = date
                     if got["report_date"]:
@@ -171,6 +174,24 @@ class CheckFilesMixin:
 
             # ── Phase 2: report all failures, then prompt one by one ──────
             skipped = []
+            # Records: an MRN the scan didn't give is looked up in SIS by the facesheet's
+            # name and DOB first (one patient with that name and exact DOB, or nothing).
+            if failed_items and mode == "Records" and self._sis_ready():
+                still = []
+                for filename, full_path, ocr_hint in failed_items:
+                    found = self._mrn_from_facesheet_name(full_path)
+                    if found:
+                        self.mrn_cache[full_path] = found
+                        self.__dict__.setdefault("dob_cache", {})[full_path] = (
+                            found, self.facesheet_who[full_path][1])
+                        self.log(f"  {filename}: MRN not readable on the scan; SIS has one patient with "
+                                 f"its name and DOB — MRN {found}")
+                        self._note_fix(full_path, f"Check Files: OCR found no MRN; found in SIS by the "
+                                                  f"facesheet's name and DOB: {found}", found)
+                        success_count += 1
+                    else:
+                        still.append((filename, full_path, ocr_hint))
+                failed_items = still
             if failed_items:
                 self.log(f"\n{'─'*60}")
                 self.log(f"SCAN COMPLETE — {len(failed_items)} file(s) need manual input:")
@@ -315,14 +336,16 @@ class CheckFilesMixin:
                 date = self._extract_date_of_service()
                 report_date = None
                 dob = self._structured_dob
+                who = (self._structured_name, dob)
             else:
                 result = self._pathology_search_from_pdf(full_path)
                 date = self._extract_date_collected()
                 report_date = getattr(self, "_structured_report_date", None)
                 dob = None
+                who = None
             self._record_ocr_debug(full_path, result or None, date)
             self._note_ocr_read(full_path, result or None, date)
-            return {"result": result, "date": date, "report_date": report_date, "dob": dob,
+            return {"result": result, "date": date, "report_date": report_date, "dob": dob, "who": who,
                     "raw": self._last_ocr_text_raw, "lines": hold.lines}
         finally:
             hold.lines = None
@@ -557,10 +580,25 @@ class CheckFilesMixin:
             return None
         return f"{m.group(1).strip().title()}, {m.group(2).strip().title()} {m.group(3)}"
 
-    def _sis_check_one(self, mode, full_path, search, date):
+    def _mrn_from_facesheet_name(self, full_path):
+        """Records: the MRN of the one SIS patient with this facesheet's name and
+        exact DOB, or None (not read, nobody, or more than one)."""
+        who = self.__dict__.get("facesheet_who", {}).get(full_path)
+        if not who or not who[0] or not who[1]:
+            return None
+        try:
+            return self._records_mrn_by_name(who[0][0], who[0][1], who[1])
+        except Exception as e:
+            self.log(f"    (looking the patient up by name failed: {short_error(e)})")
+            return None
+
+    def _sis_check_one(self, mode, full_path, search, date, _by_name=False):
         """Find this patient and the case the run would use, the same way the
         run does, without uploading anything.
-        Returns (problem or None, better search text or None)."""
+        Returns (problem or None, better search text or None).
+        Records: an MRN that finds nobody, or a patient with another DOB, is looked
+        up by the facesheet's name and DOB; the MRN found is used only if it then
+        passes this same check (chart, MRN, case on the date)."""
         wait = WebDriverWait(self.driver, 15)
         self._last_failure_hint = ""
         self._fallback_row_text = None
@@ -573,6 +611,19 @@ class CheckFilesMixin:
                 wait, search, dob=self._facesheet_dob(full_path, search) if mode == "Records" else None):
             hint = getattr(self, "_last_failure_hint", "") or ""
             nobody = "no visible patient" in hint
+            if mode == "Records" and not _by_name and (nobody or self.__dict__.get("_last_dob_conflict")):
+                found = self._mrn_from_facesheet_name(full_path)
+                if found and found != search:
+                    self.log(f"    MRN {search} is not this patient; SIS has one patient with the "
+                             f"facesheet's name and DOB: MRN {found}. Checking it...")
+                    problem, better = self._sis_check_one(mode, full_path, found, date, _by_name=True)
+                    if not problem:
+                        self.__dict__.setdefault("dob_cache", {})[full_path] = (
+                            found, self.facesheet_who[full_path][1])
+                        self._note_fix(full_path, f"SIS check: MRN {search} was not this patient; "
+                                                  f"found by name and DOB: {found}", found)
+                        return None, better or found
+                self._last_failure_hint = hint
             if not (mode == "Pathology" and nobody
                     and self._path_search_by_last_name(wait, search)):
                 if nobody:
