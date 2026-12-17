@@ -163,6 +163,34 @@ check("this case's times incomplete, another case's complete: no Override",
       u._check_all_phase_times(Box([Cell(True)] * 3 + [Cell(False)] * 3)) is False)
 check("this case's times complete: Override allowed", u._check_all_phase_times(Box([Cell(True)] * 6)) is True)
 check("this case shows no time cells: the page decides (as before)", u._check_all_phase_times(Box([])) is True)
+check("this case shows only 3 cells, all filled: not complete (the page doesn't fill in the rest)",
+      u._check_all_phase_times(Box([Cell(True)] * 3)) is False)
+
+# Two signed op notes; the second one's tab never loads: "can't tell", never "blank".
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+u.logs = []; u.log = u.logs.append
+class OpPage:
+    def execute_script(s, js, *a):
+        return {"link": object(), "linkShown": True} if "return" in js or a == () else None
+    def find_elements(s, by, sel): return ["tab0", "tab1"]
+u.driver = OpPage()
+u._PHYSICIAN_OP_NOTES_LINK_JS = "return links"
+reads = iter([{"count": 2, "signed": 2, "signedIdx": [0, 1], "selIdx": 0, "selSigned": True,
+               "words": 3, "textLoaded": True}, None])
+u._read_op_notes = lambda limit=8.0, want_idx=None: next(reads)
+got = u._physician_op_note_signed()
+check("a second signed op note whose tab never loads: can't tell (None), not 'blank'",
+      got is None and any("didn't load" in l for l in u.logs))
+
+# No case date (F6 on a page whose DOS can't be read): nothing is clicked.
+u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+u.logs = []; u.log = u.logs.append
+class NoTouch:
+    def __getattr__(s, name): raise AssertionError("the page was used: " + name)
+u.driver = NoTouch()
+check("closing without the case's date: refused, the page isn't touched",
+      u.sign_department(None, "00000", target_date=None) is False
+      and any("date is not known" in l for l in u.logs))
 
 # The sign pop-up's text, without its own buttons' labels run into the end.
 class _TextDriver:

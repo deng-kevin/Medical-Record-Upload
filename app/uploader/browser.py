@@ -86,7 +86,7 @@ class BrowserMixin:
                     self._stop_if_browser_gone()  # Chrome was closed meanwhile: stop
                 return False
             if not self._signed_out():
-                self.log("Signed in again: the run goes on.")
+                self.log(f"Signed in again: {the} goes on.")
                 return True
             self.log("Still on the sign-in page.")
 
@@ -636,6 +636,44 @@ class BrowserMixin:
             return len(last) >= 2 and last in text
         return True
 
+    @staticmethod
+    def _row_is_patient(row_text, must_contain):
+        """When a search shows several rows: does this one belong to the patient
+        searched? Rows read "LAST, FIRST MRN SEX, MM/DD/YYYY (AGE yrs)".
+        Name + DOB search: the same DOB, the same last name and a close spelling of
+        the first name (a twin or anyone else born that day is not a match).
+        ID search: the ID as a whole number or word in the row, never part of a
+        longer number or digits running across the MRN and the DOB."""
+        import difflib
+        text = re.sub(r"\s+", " ", row_text or "").strip()
+        low = text.lower()
+        needle = re.sub(r"\s+", " ", must_contain or "").strip().lower()
+        if not needle:
+            return False
+        norm = lambda t: re.sub(r"[^a-z]", "", t.lower())
+        dates = lambda t: {(int(m), int(d), int(y)) for m, d, y in
+                           re.findall(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", t)}
+        want = dates(needle)
+        if want:
+            sm = re.match(r"^\s*([^,]+?)\s*,\s*([^\d]*?)\s*\d", needle)
+            rm = re.match(r"^\s*([^,]+?)\s*,\s*([^\d]+?)\s+\d", text)
+            if not sm or not rm or not (want & dates(text)):
+                return False
+            if norm(rm.group(1)) != norm(sm.group(1)) or not norm(sm.group(1)):
+                return False
+            first, row_first = norm(sm.group(2)), norm(rm.group(2))
+            if not first:
+                return True                      # last name + DOB only were searched
+            return (first in row_first or row_first.startswith(first)
+                    or difflib.SequenceMatcher(None, first, row_first).ratio() >= 0.75)
+        if re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", low):
+            return True
+        digits = re.sub(r"\D", "", needle)
+        if len(digits) >= 4:
+            return digits in re.findall(r"\d+", text)
+        parts = [part for part in re.split(r"[\s,]+", needle) if len(part) > 2]
+        return bool(parts) and all(part in low for part in parts)
+
     def _records_mrn_by_name(self, last, first, dob):
         """The MRN of the one SIS patient named `last`, `first` (close spelling) and
         born `dob` (exactly), read from its search row; None otherwise. Clicks
@@ -722,20 +760,7 @@ class BrowserMixin:
                 return False
             self.driver.execute_script("arguments[0].click();", visible[0])
             return True
-        needle = re.sub(r"\s+", " ", must_contain or "").strip().lower()
-        digits = re.sub(r"\D", "", must_contain or "")
-        name_part = re.sub(r"\d{1,2}/\d{1,2}/\d{2,4}", "", needle).strip(" ,")
-        parts = [part for part in re.split(r"[\s,]+", name_part) if len(part) > 2]
-        hits = []
-        for el, text in zip(visible, texts):
-            low = text.lower()
-            digits_in_row = re.sub(r"\D", "", text)
-            if digits and len(digits) >= 4 and digits in digits_in_row:
-                hits.append(el)
-            elif needle and needle in low:
-                hits.append(el)
-            elif parts and all(part in low for part in parts):
-                hits.append(el)
+        hits = [el for el, text in zip(visible, texts) if self._row_is_patient(text, must_contain)]
         if len(hits) == 1:
             if self._dob_conflict(texts[visible.index(hits[0])], dob, must_contain):
                 return False

@@ -396,31 +396,31 @@ try:
     # 9. A report: found by name + DOB, put on the case nearest its collected
     #    date (within 7 days), uploaded to Specimen Results and marked Reviewed.
     gina = {"name": "TESTER, GINA", "mrn": "70009", "dob": "04/05/1970",
-            "cases": [case("11/10/2099"), case("11/25/2099")]}
+            "cases": [case("11/10/2025"), case("11/25/2025")]}
     load(d, [gina])
-    rep = scan("SPEC_20991124_A.pdf")
+    rep = scan("SPEC_20251124_A.pdf")
     u = make(auto_close=False)
     wait = m.WebDriverWait(d, 15)
     t = time.time()
-    r = u.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2099")
+    r = u.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2025")
     ev = events(d)
     check(f"Pathology report uploaded and reviewed ({time.time() - t:.1f}s)", r is True)
     check("…on the case nearest the collected date (11/25, not 11/10)",
-          "report 11/25/2099 SPEC_20991124_A" in ev and "reviewed 11/25/2099 SPEC_20991124_A" in ev
+          "report 11/25/2025 SPEC_20251124_A" in ev and "reviewed 11/25/2025 SPEC_20251124_A" in ev
           and not any(e.startswith("report 11/10") for e in ev))
 
     # 10. The same report again (a retry after Done): not uploaded a second time.
     u2 = make(auto_close=False); u2._path_uploaded = dict(u._path_uploaded)
     before = len([e for e in events(d) if e.startswith("report")])
-    r = u2.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2099")
+    r = u2.process_path_patient(rep, "Tester, Gina 04/05/1970", wait, date_collected="11/24/2025")
     check("the same report again: not uploaded twice",
           len([e for e in events(d) if e.startswith("report")]) == before)
 
     # 11. The chart opened shows another DOB than the report: nothing uploaded.
     load(d, [gina])
     u = make(auto_close=False)
-    r = u.process_path_patient(scan("SPEC_20991124_B.pdf"), "Tester, Gina 04/05/1971", wait,
-                               date_collected="11/24/2099")
+    r = u.process_path_patient(scan("SPEC_20251124_B.pdf"), "Tester, Gina 04/05/1971", wait,
+                               date_collected="11/24/2025")
     check("chart DOB differs from the report's: nothing uploaded",
           r is False and not any(e.startswith("report") for e in events(d)))
 

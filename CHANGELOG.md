@@ -4,8 +4,36 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files fixes from a review: a typed MRN is never swapped in any SIS pass, and more
+## Browser and case fixes from a review: a search clicks only the patient searched, and more
 2026-12-17
+
+A code review of the SIS search and case code (`browser.py`, `cases.py`) found these. Each is
+fixed and tested.
+
+- **A search that shows several patients clicks only the one searched for.**
+  - Name + DOB search: the row must have the same DOB, the same last name and a close spelling
+    of the first name. Before, a row matched on the DOB alone, so another patient born the same
+    day (a twin, say) could be opened when the patient searched wasn't in SIS.
+  - MRN or ID search: the number must appear whole in the row, never as part of a longer number
+    or digits running across the MRN and the DOB.
+- **A case is never closed without knowing its date.** This mainly affects the F6 shortcut on a
+  page whose DOS can't be read. Before, it clicked the first sign icon on the page, which can
+  reopen a signed case or close another one. When the case is found, only that case's own sign
+  icon is used.
+- **Override needs this case's own phase times.** A case table showing only some of its times no
+  longer borrows other cases' times from the page.
+- **Two cases on the same date, no printed date of service:** the files and the close now go to
+  the same case (the one the close step finds by that date).
+- **Pathology's nearest-case fallback never uses a case booked after today.**
+- **A second signed op note whose text never loads** now reads "can't tell" instead of "blank", so
+  the case's reason on the unclosed list is right.
+- **Smaller fixes:**
+  - a case panel still closing is no longer taken for open;
+  - a page redraw while closing a case no longer fails the close;
+  - after signing back in during Check Files, the log no longer says "the run goes on".
+
+## Check Files fixes from a review: a typed MRN is never swapped in any SIS pass, and more
+2026-12-17 · `eadc21c`
 
 A code review of Check Files (`check_files.py`) found these. Each is fixed and tested.
 

@@ -70,7 +70,7 @@ class PathologyMixin:
                 panel_body = best_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
                 is_collapsed = (
                     bool(best_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
-                    or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+                    or (panel_body and "in" not in (panel_body[0].get_attribute("class") or "").split())
                 )
                 if is_collapsed:
                     self.log(f"    Step 3: Expanding collapsed case panel...")

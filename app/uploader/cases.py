@@ -22,7 +22,7 @@ class CasesMixin:
         panel_body = matched_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
         is_collapsed = (
             bool(matched_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
-            or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+            or (panel_body and "in" not in (panel_body[0].get_attribute("class") or "").split())
         )
         if is_collapsed:
             self.log(f"    Step 4: Expanding collapsed case panel...")
@@ -177,17 +177,19 @@ class CasesMixin:
                 self.log(f"    Op note in SIS: {got['count']} op note(s) in Physician → Op Notes, none signed yet")
                 return False
             # The shown note first, then each other signed one (its tab is clicked).
-            order = sorted(got["signedIdx"], key=lambda i: i != got["selIdx"])
+            first_sel = got["selIdx"]         # the note open at first (got changes below)
+            order = sorted(got["signedIdx"], key=lambda i: i != first_sel)
             best = unread = 0
             for i in order:
-                if i != got["selIdx"]:
+                if i != first_sel:
                     tabs = self.driver.find_elements(
                         By.CSS_SELECTOR, '[ng-repeat="item in opNotesCtrl.opNoteslistForCase"]')
                     if i >= len(tabs):
                         continue
                     self.driver.execute_script("arguments[0].click();", tabs[i])
                     got = self._read_op_notes(limit=8.0, want_idx=i)
-                    if got is None:
+                    if got is None:            # its tab never loaded: can't be judged
+                        unread += 1
                         continue
                 if got["selSigned"] and got["words"] >= self.OP_NOTE_MIN_WORDS:
                     self.log(f"    ✓ Op note in SIS: signed, {got['words']} words, in Physician → Op Notes")
@@ -256,7 +258,9 @@ class CasesMixin:
                 return same[0]["panel"]
 
             if closest_fallback and target:
-                live = [c for c in cases if not c["canceled"]]
+                from datetime import date as _date
+                # Not a case booked for later: the specimen was taken already.
+                live = [c for c in cases if not c["canceled"] and c["date"] <= _date.today()]
                 if live:
                     near = min(live, key=lambda c: abs((c["date"] - target).days))
                     gap = abs((near["date"] - target).days)
@@ -304,6 +308,12 @@ class CasesMixin:
                     newest, newest_dt, newest_text = panel, dt, text
             if later:
                 self.log(f"    ({later} case(s) dated after today left out: booked for later)")
+            if newest_text:
+                # Two cases on that date: the one the later steps (Un-Sign, close)
+                # find by this date, so the files and the close go to the same case.
+                same = self._find_panel_by_date(newest_text)
+                if same is not None:
+                    newest = same
             return newest, newest_text
         except Exception as e:
             self.log(f"    ⚠ _most_recent_case_panel error: {e}")
@@ -317,9 +327,9 @@ class CasesMixin:
         try:
             sel = (By.CSS_SELECTOR, "table.module-times td.time-data")
             cells = root.find_elements(*sel) if root is not None else []
-            if len(cells) < 6:
+            if not cells:          # the block shows no times table: the page's
                 cells = self.driver.find_elements(*sel)
-            if len(cells) < 6:
+            if len(cells) < 6:     # some missing: never complete (no Override)
                 return False
             for cell in cells:
                 classes = cell.get_attribute("class") or ""
@@ -336,7 +346,7 @@ class CasesMixin:
         js = r"""
             var root = arguments[0] || document;
             var cells = root.querySelectorAll('table.module-times td.time-data');
-            if (cells.length < 6) cells = document.querySelectorAll('table.module-times td.time-data');
+            if (cells.length === 0) cells = document.querySelectorAll('table.module-times td.time-data');
             var clean = function (t) {
                 return (t || '').replace(/[^A-Za-z \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
             };
@@ -563,6 +573,13 @@ class CasesMixin:
         """
         self._last_sign_incomplete = None
         self._last_close_note = None   # why it stayed open, for the unclosed-cases list
+        if not target_date:
+            # Without the case's date the right sign icon can't be told apart, and the
+            # icon is a sign/un-sign toggle: the first one on the page could reopen a
+            # signed case, or close another one.
+            self.log("    Close case: the case's date is not known — not closing it (close it in SIS)")
+            self._last_close_note = "The case's date could not be read"
+            return False
         try:
             # Step 1: Click the Facesheet home button to get to the case summary
             # On the chart's case summary already (Close Unclosed Cases and the close
@@ -591,9 +608,14 @@ class CasesMixin:
                 )
                 # The page being left (Attachments' Add Attachment button, or the Op Notes
                 # form after the op note check), to see it go.
+                def _shown(el):
+                    try:
+                        return el.is_displayed()
+                    except StaleElementReferenceException:   # redrawn meanwhile: not it
+                        return False
                 leaving = [el for el in self.driver.find_elements(
                     By.XPATH, "//button[contains(text(), 'Add Attachment')]")
-                    + self.driver.find_elements(By.TAG_NAME, "op-notes") if el.is_displayed()]
+                    + self.driver.find_elements(By.TAG_NAME, "op-notes") if _shown(el)]
                 self.driver.execute_script("arguments[0].click();", home_btn)
                 waited = self._wait_case_summary(leaving[0] if leaving else None)
                 self.log(f"    Close case: case summary ready ({waited:.1f}s)")
@@ -609,7 +631,7 @@ class CasesMixin:
                     panel_body = sign_panel.find_elements(By.CSS_SELECTOR, ".panel-collapse")
                     is_collapsed = (
                         bool(sign_panel.find_elements(By.CSS_SELECTOR, "i.case-expand-icon.glyphicon-plus"))
-                        or (panel_body and "in" not in (panel_body[0].get_attribute("class") or ""))
+                        or (panel_body and "in" not in (panel_body[0].get_attribute("class") or "").split())
                     )
                     if is_collapsed:
                         self.log(f"    Close case: Expanding collapsed case panel...")
@@ -654,9 +676,13 @@ class CasesMixin:
             # Step 2: Click the sign pencil icon to open the confirmation popup
             self.log(f"    Close case: clicking Sign Case icon...")
             if sign_icon_el is None:
-                sign_icon_el = WebDriverWait(self.driver, 8).until(
-                    EC.element_to_be_clickable((By.ID, "cdetails_unsign_icon"))
-                )
+                # Only this case's own icon (the first on the page may be another case's).
+                def _own_icon(d):
+                    for el in case_root.find_elements(By.ID, "cdetails_unsign_icon"):
+                        if el.is_displayed():
+                            return el
+                    return False
+                sign_icon_el = WebDriverWait(self.driver, 8).until(_own_icon)
             self.driver.execute_script(
                 "angular.element(arguments[0]).triggerHandler('click');", sign_icon_el
             )

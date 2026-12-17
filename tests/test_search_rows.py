@@ -53,4 +53,23 @@ u.driver = Redraw("SMITH, ANN 67890 Female", None, None)
 r = u._click_search_result(None, "12345")
 chk("ID search: the lone row is used, as before (Records checks the chart's MRN next)", r is True)
 
+# Several rows: only the row that is this patient is clicked (made-up names and numbers).
+ROWS = ["SMITH, JOHN 12345 M, 01/02/1990 (36 yrs)", "SMITH, JANE 12346 F, 01/02/1990 (36 yrs)",
+        "DOE, AMY 51234 F, 03/04/1950 (76 yrs)", "SMYTHE, JOHN 41234 M, 01/02/1990 (36 yrs)"]
+def several(search, rows=ROWS):
+    u.driver = Page(0, 0.0, rows)
+    return u._click_search_result(None, search), u.driver.clicked
+r, c = several("Smith, John 01/02/1990")
+chk("name + DOB: the row with that last name, first name and DOB is clicked", r and c == ROWS[0])
+r, c = several("Smith, John 01/02/1990", ROWS[1:])
+chk("…another patient born the same day (a twin) is never clicked in its place", r is False and c is None)
+r, c = several("Smith, Jon 1/2/1990")
+chk("…a close spelling of the first name and an unpadded DOB still find the row", r and c == ROWS[0])
+r, c = several("12345")
+chk("ID search: the row with that whole number is clicked", r and c == ROWS[0])
+r, c = several("1234")
+chk("…part of a longer number, or digits across MRN and DOB, never match", r is False and c is None)
+r, c = several("23461", ["SMITH, JANE 12346 F, 01/02/1990 (36 yrs)", "DOE, AMY 51234 F, 03/04/1950 (76 yrs)"])
+chk("…(digits running from the MRN into the DOB don't count)", r is False and c is None)
+
 print("\nALL PASS" if ok else "\nSOME FAILED")

@@ -600,6 +600,10 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
             return
         try:
             dos = self._get_dos_from_page()
+            if not dos:
+                self.log("[F6] The case's DOS could not be read on this page — not signing "
+                         "(open the case summary, or sign it in SIS)")
+                return
             self.log(f"[F6] DOS: {dos}")
             wait = WebDriverWait(self.driver, 10)
             self.sign_department(wait, mrn="macro", target_date=dos)

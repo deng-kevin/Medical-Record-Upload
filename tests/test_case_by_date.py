@@ -46,12 +46,26 @@ name, _ = find([Panel("a", "03/04/2099", score=1), Panel("b", "03/04/2099", scor
 check("two live cases on the date: the one with the most recorded", name == "b")
 name, _ = find([Panel("other", "03/01/2099")], "03/04/2099")
 check("no case on the date: None (Records)", name is None)
-name, _ = find([Panel("near canceled", "03/05/2099", canceled=True), Panel("live", "03/01/2099")], "03/04/2099", closest=True)
+name, _ = find([Panel("near canceled", "03/05/2025", canceled=True), Panel("live", "03/01/2025")], "03/04/2025", closest=True)
 check("nearest-date fallback skips a canceled case", name == "live")
-name, logs = find([Panel("far", "02/01/2099")], "03/04/2099", closest=True)
+name, logs = find([Panel("far", "02/01/2025")], "03/04/2025", closest=True)
 check("nearest case more than 7 days away: not used", name is None and any("not using it" in l for l in logs))
 name, _ = find([Panel("broken", "", broken=True), Panel("good", "03/04/2099")], "03/04/2099")
 check("a panel that can't be read is skipped, not the whole search", name == "good")
 name, _ = find([Panel("undated", ""), Panel("good", "3/4/2099")], "03/04/2099")
 check("dates compared as dates (3/4/2099 = 03/04/2099)", name == "good")
+from datetime import date, timedelta
+fmt = lambda d: d.strftime("%m/%d/%Y")
+today = date.today()
+name, _ = find([Panel("booked later", fmt(today + timedelta(days=2))), Panel("past", fmt(today - timedelta(days=5)))],
+               fmt(today - timedelta(days=1)), closest=True)
+check("nearest-date fallback: a case booked after today is never used, even when nearer", name == "past")
+
+# The newest case (no printed date) is the one the later steps find by that date.
+u = U.__new__(U); u.logs = []; u.log = u.logs.append
+u._open_past_cases = lambda: None
+u.driver = Driver([Panel("stub", "03/04/2025", score=0), Panel("real", "03/04/2025", score=5),
+                   Panel("older", "01/02/2025", score=6)])
+p, text = u._most_recent_case_panel()
+check("two cases on the newest date: the same one Un-Sign and the close will use", p.name == "real" and text == "03/04/2025")
 print("\nALL PASS" if ok else "\nSOME FAILED")
