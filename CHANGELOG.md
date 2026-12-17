@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files says how long the run will take
+## The taskbar button shows how far the run has got
 2026-12-17
+
+- **The program's taskbar button fills green as patients are done**, so a run can be followed from
+  any program.
+- **It turns yellow while the program waits for you** (sign-in, a question in the retries, or a
+  stopped run), and ends full green ("Finished ✓") or red when files need a look in the results
+  window.
+- It is worked out from the same progress text as the window title ("7/20"), through Windows'
+  own taskbar progress (ITaskbarList3, called with ctypes). If Windows refuses, one line goes to
+  the log file and the button stays plain.
+
+## Check Files says how long the run will take
+2026-12-17 · `c5275fc`
 
 - **When Check Files finishes, the log and the status beside Check Files give an estimate** of
   the run's length (for example "~25 min") for the patients or reports still to upload.

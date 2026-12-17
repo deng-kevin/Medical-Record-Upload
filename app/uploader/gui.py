@@ -626,8 +626,71 @@ class GuiMixin:
             self._pump_depth = depth
 
     def _set_title_progress(self, text=None):
-        """Show run progress in the window title so it's visible from the taskbar."""
+        """Show run progress in the window title so it's visible from the taskbar,
+        and as the fill of the program's taskbar button."""
         self.root.title(f"{text} – {self._base_title}" if text else self._base_title)
+        t = text or ""
+        m = re.fullmatch(r"(\d+)/(\d+)", t)
+        if m:                                    # patient 3 of 20: two done
+            self._taskbar_progress("normal", int(m[1]) - 1, int(m[2]))
+        elif not t:
+            self._taskbar_progress("none")
+        elif t.startswith("Finished ✓"):
+            self._taskbar_progress("normal", 1, 1)
+        elif t.startswith("Finished"):
+            self._taskbar_progress("error", 1, 1)      # red: files need a look
+        elif t.startswith("Stopped") or "input needed" in t or "Sign in" in t:
+            self._taskbar_progress("paused")           # yellow: waiting for you
+        else:
+            self._taskbar_progress("busy")             # Starting, Retrying …
+
+    # ITaskbarList3 progress states
+    _TASKBAR_STATES = {"none": 0, "busy": 1, "normal": 2, "error": 4, "paused": 8}
+
+    def _taskbar_progress(self, state, done=None, total=None):
+        """Main thread. The taskbar button's fill (Windows 7 and later), through the
+        ITaskbarList3 COM interface called with ctypes. Anything going wrong just
+        leaves the button plain: it is only a hint, the window shows the same."""
+        self._taskbar_state = (state, done, total)
+        if os.name != "nt" or self.__dict__.get("_taskbar_failed"):
+            return
+        try:
+            tb = self.__dict__.get("_taskbar_com")
+            if tb is None:
+                import uuid
+                class GUID(ctypes.Structure):
+                    _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD),
+                                ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+                guid = lambda g: GUID.from_buffer_copy(uuid.UUID(g).bytes_le)
+                ole32 = ctypes.windll.ole32
+                ole32.CoInitialize(None)          # already done (or another mode): fine
+                ptr = ctypes.c_void_p()
+                hr = ole32.CoCreateInstance(
+                    ctypes.byref(guid("56FDF344-FD6D-11d0-958A-006097C9A090")),   # TaskbarList
+                    None, 1, ctypes.byref(guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf")),  # ITaskbarList3
+                    ctypes.byref(ptr))
+                if hr != 0 or not ptr.value:
+                    raise OSError(f"CoCreateInstance {hr:#x}")
+                vtable = ctypes.cast(ctypes.cast(ptr, ctypes.POINTER(ctypes.c_void_p))[0],
+                                     ctypes.POINTER(ctypes.c_void_p))
+                fn = lambda i, *args: ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *args)(vtable[i])
+                fn(3)(ptr)                                            # HrInit
+                tb = self._taskbar_com = (
+                    ptr, fn(9, wintypes.HWND, ctypes.c_ulonglong, ctypes.c_ulonglong),  # SetProgressValue
+                    fn(10, wintypes.HWND, ctypes.c_int))                                # SetProgressState
+            ptr, set_value, set_state = tb
+            hwnd = int(self.root.wm_frame(), 16)
+            hr = set_state(ptr, hwnd, self._TASKBAR_STATES[state])
+            if not hr and total:
+                hr = set_value(ptr, hwnd, max(0, min(done or 0, total)), total)
+            if hr:
+                raise OSError(f"taskbar call {hr & 0xFFFFFFFF:#x}")
+        except Exception as e:
+            self._taskbar_failed = True
+            try:
+                self._log_file_only(f"Taskbar progress not shown: {short_error(e)}")
+            except Exception:
+                pass
 
     def _get_attention(self, win=None, sound=True):
         """Bring a window to the front, beep, and flash its taskbar button until

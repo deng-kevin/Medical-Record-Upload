@@ -275,6 +275,10 @@ upload history, so a run in the second could upload what the first had just uplo
   or lock, and the run carries on. Once it ends, Windows sleeps as usual.
 - When the program needs an answer, its window comes back to the front and its taskbar button
   flashes, even when it was minimized.
+- **The taskbar button shows how far the run has got**, so you can see it from any program:
+  it fills green as patients are done, turns yellow while the program waits for you (sign-in, a
+  question in the retries, or a stopped run), and ends full green ("Finished ✓") or red (files
+  need a look in the results window). The window title says the same in words ("7/20").
 
 ## Files and folders
 

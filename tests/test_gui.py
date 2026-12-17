@@ -768,5 +768,17 @@ check("a failed window update is in the log file with its traceback",
       "UI update failed (broken_update)" in logged and "made-up failure" in logged
       and "Traceback" in logged)
 
+# The taskbar button's fill follows the run (real Windows taskbar, through COM).
+seen = []
+for text in ("Starting", "3/20", "Retry – input needed", "Finished – 2 need attention",
+             "Finished ✓", "Stopped – 4 not reached", None):
+    app._set_title_progress(text)
+    seen.append(app._taskbar_state)
+check(f"taskbar fill: busy, 2 of 20, yellow when waiting, red/green at the end, cleared ({seen[1]})",
+      [st[0] for st in seen] == ["busy", "normal", "paused", "error", "normal", "paused", "none"]
+      and seen[1] == ("normal", 2, 20))
+check("…shown through the real taskbar without an error",
+      not app.__dict__.get("_taskbar_failed") and app.__dict__.get("_taskbar_com"))
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")
