@@ -26,6 +26,11 @@ for name in sorted(os.listdir(here)):
         if not bad2:
             second_try.append(name)
             first = [l.strip() for l in text.splitlines() if "FAIL" in l][:3]
+            if not first:
+                # No failed check: an error stopped it. Its last line says which.
+                errs = [l.strip() for l in text.splitlines()
+                        if l.strip() and not l.startswith((" ", "\t", "PASS", "Traceback"))]
+                first = [("error: " + errs[-1])[:200]] if errs else []
             print(f"ok    {name}  ({passes2} checks passed, on a second try; the first run had: "
                   f"{' | '.join(first) or 'an error'})")
             continue

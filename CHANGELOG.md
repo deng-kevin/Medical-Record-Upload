@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## What's new is listed in the log when the program opens after an update
+## Tests: a test that passes on a second try says which error stopped the first
 2026-12-17
+
+- `run_all.py` runs a failing test file once more, since a busy computer can push a timing
+  test over its limit. When the first run stopped on an error, not a failed check, it only said
+  "an error". It now shows the error's last line, so a rare failure can be traced.
+- This happened once today in `test_case_summary_wait.py`. It didn't happen again in six runs
+  of that test on its own.
+
+## What's new is listed in the log when the program opens after an update
+2026-12-17 · `8c82e25`
 
 - You update by closing and reopening the program, but nothing said what had changed.
 - Now, when it opens, the log lists the changes since you last opened it: newest first, at most
