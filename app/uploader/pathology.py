@@ -250,7 +250,7 @@ class PathologyMixin:
 
         except TimeoutException as e:
             self.log(f"    ERROR: Timeout at Step {step}")
-            self.log(f"    Detail: {str(e).splitlines()[0]}")
+            self.log(f"    Detail: {error_detail(e)}")
             self._note_failure(step)
             return False
         except Exception as e:

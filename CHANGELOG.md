@@ -4,8 +4,24 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Startup-error test cleans up after its console check too
+## Log: a wait that ran out says "SIS didn't answer in time", not "Message: None"
 2026-12-17
+
+- When Selenium gives up waiting for something on the SIS page, its error has no message, so
+  several log lines and questions read "Message: None", "Message:" or "Message: Message:".
+- One shared helper now gives the detail without Selenium's "Message:" prefix. A wait that ran
+  out reads "SIS didn't answer in time". It is used by:
+  - opening the browser;
+  - the run's upload timeout and Pathology's timeout detail;
+  - closing a case (Close Unclosed Cases, and the close retry);
+  - the case-signed check;
+  - Check Files' SIS check ("Could not check (…)"), including what you're asked.
+- "Close case timed out …" no longer ends in an empty "Detail: Message:". The step that timed
+  out is the "Close case: clicking …" line just above it in the log.
+- Test: three kinds of timeout give one clean line, keeping a real detail when Selenium gave one.
+
+## Startup-error test cleans up after its console check too
+2026-12-17 · `8f1b185`
 
 - The test added in the last change wrote its made-up console error to the program's real
   `data/logs/startup_error.txt`, and its cleanup only knew the other made-up error, so the file

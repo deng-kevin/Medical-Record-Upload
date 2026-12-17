@@ -198,7 +198,7 @@ class RecordsMixin:
             return True
 
         except TimeoutException as e:
-            self.log(f"    ERROR: Timeout while uploading for MRN {mrn}: {str(e).splitlines()[0]}")
+            self.log(f"    ERROR: Timeout while uploading for MRN {mrn}: {error_detail(e)}")
             self._note_failure(f"records upload MRN {mrn}")
             return False
         except Exception as e:

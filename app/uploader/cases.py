@@ -209,7 +209,7 @@ class CasesMixin:
             return False
         except Exception as e:
             self.log(f"    Op note in SIS: could not read Physician → Op Notes "
-                     f"({str(e).splitlines()[0] if str(e) else e}) — can't tell")
+                     f"({error_detail(e)}) — can't tell")
             return None
 
     def check_profile_complete(self, wait):
@@ -794,10 +794,15 @@ class CasesMixin:
                 return True
 
         except TimeoutException as e:
+            # A wait that runs out has no message ("Message: "): the step is the
+            # "Close case: …" line just above in the log.
+            detail = error_detail(e)
+            if detail == "SIS didn't answer in time":
+                detail = ""
             self.log(
                 f"    ⚠ Close case timed out for MRN {mrn} — "
-                f"a required button was not found or not clickable. "
-                f"Detail: {str(e).splitlines()[0]}"
+                f"a required button was not found or not clickable"
+                + (f". Detail: {detail}" if detail else "")
             )
             return False
         except Exception as e:
@@ -1069,7 +1074,7 @@ class CasesMixin:
                 self.log(f"    ✗ Not closed: {reason} still unsigned in SIS")
             return False
         except Exception as e:
-            self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {str(e).splitlines()[0] if str(e) else e}")
+            self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {error_detail(e)}")
             return False
 
     def _op_note_ready(self, date):

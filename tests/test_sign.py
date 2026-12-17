@@ -121,6 +121,23 @@ r = u.sign_department(None, "00000", target_date="11/18/2026")
 check("dated case not found again: not closed, no sign icon clicked",
       r is False and u.driver.t_icon is None and any("could not be found again" in l for l in u.logs))
 
+# A wait that runs out says which kind of failure, without Selenium's empty "Message:".
+from selenium.common.exceptions import TimeoutException as _TO
+for exc, want_detail in ((_TO(), None), (_TO("Message: \n  (Session info: chrome=1)"), None),
+                         (_TO("waiting for the Yes button"), "waiting for the Yes button")):
+    u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+    u.logs = []; u.log = u.logs.append
+    u.driver = Page("normal")
+    def boom(d, closest_fallback=False, exc=exc):
+        raise exc
+    u._find_panel_by_date = boom
+    r = u.sign_department(None, "00000", target_date="11/18/2026")
+    line = next((l for l in u.logs if "timed out" in l), "")
+    check(f"timeout {str(exc)[:30]!r}: one clean line"
+          + (f" with its detail" if want_detail else ", no empty 'Message:'"),
+          r is False and line and "Message" not in line and "Session info" not in line
+          and ((want_detail in line) if want_detail else "Detail" not in line))
+
 # A case that already reads "Case Signed" is left alone: the icon would toggle it open.
 u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
 u.logs = []; u.log = u.logs.append

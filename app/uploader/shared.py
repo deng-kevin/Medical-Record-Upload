@@ -95,7 +95,7 @@ def _move_old_data(app_dir, data_dir):
     return notes
 
 
-__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'ElementClickInterceptedException', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'short_error', 'short_trace', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
+__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'ElementClickInterceptedException', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'error_detail', 'short_error', 'short_trace', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
 
 
 def short_error(e):
@@ -106,6 +106,15 @@ def short_error(e):
         text = text.split(cut)[0]
     text = text.strip().splitlines()[0] if text.strip() else type(e).__name__
     return text[:300]
+
+
+def error_detail(e):
+    """short_error without Selenium's "Message:" prefix. A wait that ran out with
+    no message ("Message: None") reads "SIS didn't answer in time"."""
+    text = re.sub(r"^(Message:\s*)+", "", short_error(e)).strip()
+    if text in ("", "None", "TimeoutException"):
+        return "SIS didn't answer in time" if "Timeout" in type(e).__name__ else type(e).__name__
+    return text
 
 
 def short_trace():

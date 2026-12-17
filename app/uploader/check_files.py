@@ -713,9 +713,9 @@ class CheckFilesMixin:
                 problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
             except Exception as e:
                 unchecked.append((filename, fp))
-                self.log(f"    ⚠ Could not check ({str(e).splitlines()[0][:80]}) — "
+                self.log(f"    ⚠ Could not check ({error_detail(e)[:80]}) — "
                          f"it is looked up once more at the end")
-                self._note_fix(fp, f"SIS check: could not check ({str(e).splitlines()[0][:80]})")
+                self._note_fix(fp, f"SIS check: could not check ({error_detail(e)[:80]})")
                 lost = self._sis_check_lost()
                 if lost:
                     unchecked.extend(todo[idx:])
@@ -754,7 +754,7 @@ class CheckFilesMixin:
                 try:
                     problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
                 except Exception as e:
-                    why = str(e).splitlines()[0][:80]
+                    why = error_detail(e)[:80]
                     if fp in first:       # failed before with a real answer: ask about that
                         problems.append((filename, fp, first[fp]))
                         self.log(f"    ⚠ Could not check again ({why}) — you'll be asked")
@@ -818,7 +818,7 @@ class CheckFilesMixin:
                 try:
                     problem, better = self._sis_check_one(mode, fp, current, date_of(fp))
                 except Exception as e:
-                    problem, better = f"Could not check ({str(e).splitlines()[0][:80]})", None
+                    problem, better = f"Could not check ({error_detail(e)[:80]})", None
                 you = ("Check in SIS: you clicked OK with the same text (case added in SIS?)"
                        if same else f"Check in SIS: you typed '{current}'")
                 if not problem:
