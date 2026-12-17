@@ -4,8 +4,30 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology run fixes from a review: an older report is never marked Reviewed, and more
+## Check Files fixes from a review: a typed MRN is never swapped in any SIS pass, and more
 2026-12-17
+
+A code review of Check Files (`check_files.py`) found these. Each is fixed and tested.
+
+- **An MRN you typed is never swapped, in every SIS pass.** Before, only the "Check in SIS"
+  question kept it as typed. In the first pass and the automatic recheck, an MRN you typed for an
+  unreadable facesheet could still be swapped. That happened when SIS showed nobody for a moment
+  and the facesheet's name and DOB matched another patient.
+- **Typed answers are remembered as typed.** This covers both MRNs typed in the "Check in SIS"
+  question and MRNs typed in an earlier Check Files, so a later Check Files never swaps them
+  either.
+- **Clearer reason when the name and DOB lookup finds the patient but there's still a problem.**
+  The question now says so (for example, "SIS has the facesheet's name and DOB as MRN …, but: no
+  case dated …"). Before, it only said the MRN was wrong.
+- **Stop in Check Files keeps what was read so far.** Before, Stop at a question threw away every
+  scan read in that Check Files, and the next one read them all again.
+- **Remembered results on a drive that isn't connected now** (a network or USB drive) are kept for
+  60 days instead of being deleted at the next Check Files.
+- **The background pre-read is used even when the Tesseract path in Settings has a stray space or
+  quotes.** Before, Check Files read every scan a second time.
+
+## Pathology run fixes from a review: an older report is never marked Reviewed, and more
+2026-12-17 · `d0b95d5`
 
 A code review of the Pathology run (`pathology.py`) found these. Each is fixed and tested.
 

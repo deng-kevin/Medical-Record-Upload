@@ -357,13 +357,13 @@ for how in ("closed", "signed out, Cancel", "signed out, signed in again"):
                                  ("a_007.pdf", "70003", "12/03/2026"), ("a_010.pdf", "70004", "12/04/2026")])
     state = {"tries": 0, "signed_in": True, "prompts": 0}
     real_one = u._sis_check_one
-    def one(mode, fp, search, date, real_one=real_one, state=state):
+    def one(mode, fp, search, date, real_one=real_one, state=state, **kw):
         state["tries"] += 1
         if fp.endswith("a_007.pdf") and state["tries"] == 3:
             if how == "closed": state["alive"] = False
             else: state["signed_in"] = False
             raise RuntimeError("no such window")
-        return real_one(mode, fp, search, date)
+        return real_one(mode, fp, search, date, **kw)
     u._sis_check_one = one
     state["alive"] = True
     u._browser_alive = lambda state=state: state["alive"]
@@ -384,4 +384,31 @@ for how in ("closed", "signed out, Cancel", "signed out, signed in again"):
               state["tries"] == 3 and not u.asked and any("not looked up" in l for l in u.logs))
         check(f"…the patient SIS couldn't find and the rest are left for the run ({note})",
               "1/4" in note and "3 could not be checked" in note)
+# 13. The name/DOB lookup in the SIS check: never for an MRN you typed.
+def byname(typed, charts, answers=()):
+    u = make("Records", charts, answers=answers)
+    names = files(u, "Records", [("t_001.pdf", "70010", "12/01/2026")])
+    fp = os.path.join(u.batch_folder, "t_001.pdf")
+    u.facesheet_who = {fp: (("TESTER", "TINA"), "05/06/1971")}
+    u.looked = []
+    u._mrn_from_facesheet_name = lambda f: u.looked.append(f) or "70031"
+    if typed:
+        u._typed_now = {fp}
+    return u, names, fp
+u, names, fp = byname(True, {"70031": ["12/01/2026"]}, answers=[None])
+u._check_patients_in_sis("Records", names, [])
+check("typed MRN that finds nobody: not swapped for the name match, you're asked",
+      not u.looked and len(u.asked) == 1 and u.mrn_cache[fp] == "70010")
+u, names, fp = byname(False, {"70031": ["12/01/2026"]})
+u._check_patients_in_sis("Records", names, [])
+check("…an MRN OCR read is swapped as before", u.looked and u.mrn_cache[fp] == "70031" and not u.asked)
+u, names, fp = byname(False, {"70031": ["11/01/2026"]}, answers=[None])
+u._check_patients_in_sis("Records", names, [])
+check(f"name match found but no case on the date: the question says so ({u.asked[0][2][:150] if u.asked else ''})",
+      len(u.asked) == 1 and "SIS has the facesheet's name and DOB as MRN 70031, but" in u.asked[0][2])
+u, names, fp = byname(False, {"70031": ["12/01/2026"]}, answers=["70031"])
+u._mrn_from_facesheet_name = lambda f: None
+u._check_patients_in_sis("Records", names, [])
+check("an MRN you type in the Check in SIS box is then treated as typed",
+      u.mrn_cache[fp] == "70031" and fp in u._typed_now)
 print("\nALL PASS" if ok else "\nSOME FAILED")

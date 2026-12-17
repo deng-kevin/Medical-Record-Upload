@@ -45,7 +45,8 @@ class CheckFilesMixin:
         self._new_since_logged, self._status_base = False, None
         self._check_stop = False
         self._ocr_stories = {}
-        self._tesseract_cmd = self.tesseract_entry.get()
+        # The same path the background pre-read used, so its readings are found.
+        self._tesseract_cmd = self._find_tesseract() or self.tesseract_entry.get()
         self._sis_check_on = self._sis_check_enabled()   # read here, on the window's thread
         self._set_checking_state(True)
         self.check_status_label.config(text="Scanning…", foreground="blue")
@@ -77,6 +78,7 @@ class CheckFilesMixin:
             if self.test_mode.get():
                 scan_files = self._first_not_done(self._check_folder, scan_files)
                 label = f"{label} (TEST MODE — the first one not uploaded yet)"
+            self._check_scope = (mode, scan_files)     # saved if you press Stop
 
             self.log("")
             self._log_banner(f"CHECK FILES  ·  {mode}  ·  {os.path.basename(self._check_folder)}  ·  "
@@ -132,6 +134,8 @@ class CheckFilesMixin:
                              else self.date_collected_cache)[full_path] = memo["date"]
                         if memo.get("report_date"):
                             self.report_date_cache[full_path] = memo["report_date"]
+                        if memo.get("typed"):
+                            self._typed_now.add(full_path)    # still never swapped in the SIS check
                         self.log(f"  [{idx}/{len(scan_files)}] {filename}  ↷ remembered from "
                                  f"{memo.get('when', 'an earlier Check Files')}")
                         self.log(f"    ✓ {'MRN' if mode == 'Records' else 'Search'}: {memo['result']}"
@@ -219,13 +223,7 @@ class CheckFilesMixin:
                     result = self._mrn_response_q.get()  # blocks until user responds
 
                     if result == "__STOP__":
-                        self.log(f"  — Check Files stopped by user")
-                        self._start_after_check = False
-                        self._dialog_polling_active = False
-                        self._ui(self._set_checking_state, False)
-                        self._ui(lambda: self.check_status_label.config(
-                            text="Stopped by user", foreground="orange"))
-                        return
+                        return self._end_check_stopped()
                     elif result:
                         self.mrn_cache[full_path] = result
                         if mode == "Records":
@@ -563,6 +561,9 @@ class CheckFilesMixin:
 
     def _end_check_stopped(self):
         self.log("  — Check Files stopped by user")
+        scope = self.__dict__.pop("_check_scope", None)
+        if scope:
+            self._store_check_results(*scope)   # what was read so far isn't read again
         self._start_after_check = False
         self._dialog_polling_active = False
         self._ui(self._set_checking_state, False)
@@ -652,9 +653,10 @@ class CheckFilesMixin:
                     if not problem:
                         self.__dict__.setdefault("dob_cache", {})[full_path] = (
                             found, self.facesheet_who[full_path][1])
-                        self._note_fix(full_path, f"SIS check: MRN {search} was not this patient; "
-                                                  f"found by name and DOB: {found}", found)
-                        return None, better or found
+                        return None, better or found      # the caller notes the swap
+                    # The right patient is found; what is left is about them, not the MRN.
+                    return (f"MRN {search} is not this patient. SIS has the facesheet's name and "
+                            f"DOB as MRN {found}, but: {problem}", None)
                 self._last_failure_hint = hint
             if not (mode == "Pathology" and nobody
                     and self._path_search_by_last_name(wait, search)):
@@ -734,6 +736,7 @@ class CheckFilesMixin:
         self.log(f"CHECKING {len(todo)} PATIENT(S) IN SIS (nothing is uploaded)")
         self.log(f"{'='*60}")
         confirmed = self.__dict__.setdefault("_sis_confirmed", set())
+        typed_now = self.__dict__.setdefault("_typed_now", set())   # never swapped by name
         problems, unchecked = [], []
         lost = None
         for idx, (filename, fp) in enumerate(todo, 1):
@@ -743,7 +746,8 @@ class CheckFilesMixin:
             self._check_progress(f"Checking in SIS {idx}/{len(todo)}")
             self.log(f"  [{idx}/{len(todo)}] {filename}: {search}")
             try:
-                problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
+                problem, better = self._sis_check_one(mode, fp, search, date_of(fp),
+                                                      name_fallback=fp not in typed_now)
             except Exception as e:
                 unchecked.append((filename, fp))
                 self.log(f"    ⚠ Could not check ({error_detail(e)[:80]}) — "
@@ -763,7 +767,7 @@ class CheckFilesMixin:
                                        f"found the patient, listed in SIS as '{better}'", better)
                 else:   # Records: the MRN found nobody, or a patient with another DOB
                     self._note_fix(fp, f"SIS check: MRN '{search}' was not this patient; SIS lists "
-                                       f"them as '{better}'", better)
+                                       f"them as '{better}' (found by the facesheet's name and DOB)", better)
             if problem:
                 self.log(f"    ✗ {problem}")
                 problems.append((filename, fp, problem))
@@ -789,7 +793,8 @@ class CheckFilesMixin:
                 search = self.mrn_cache[fp]
                 self.log(f"  {filename}: {search}")
                 try:
-                    problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
+                    problem, better = self._sis_check_one(mode, fp, search, date_of(fp),
+                                                          name_fallback=fp not in typed_now)
                 except Exception as e:
                     why = error_detail(e)[:80]
                     if fp in first:       # failed before with a real answer: ask about that
@@ -866,6 +871,7 @@ class CheckFilesMixin:
                     self.mrn_cache[fp] = better or current
                     self.log(f"  ✓ Patient and case found — the run will use '{self.mrn_cache[fp]}'")
                     confirmed.add(fp)
+                    typed_now.add(fp)             # your answer: remembered as typed, never swapped
                     self._note_fix(fp, f"{you} -> patient and case found"
                                        + (f"; SIS lists them as '{better}'" if better and better != current else ""),
                                    self.mrn_cache[fp])
@@ -977,7 +983,12 @@ class CheckFilesMixin:
                     entry["sis"] = old["sis"]
                 mem[key] = entry
             with self.__dict__.setdefault("_check_memory_lock", threading.Lock()):
-                for k in [k for k in mem if not os.path.exists(k)]:   # scans moved or deleted
+                # Scans moved or deleted. A folder that can't be reached now (a network
+                # or USB drive) keeps its entries for 60 days.
+                stale = time.strftime("%Y-%m-%d", time.localtime(time.time() - 60 * 86400))
+                for k in [k for k in mem if not os.path.exists(k)
+                          and (os.path.isdir(os.path.dirname(k))
+                               or str(mem[k].get("when", ""))[:10] < stale)]:
                     del mem[k]
                 tmp = self._check_memory_path() + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as fh:

@@ -175,4 +175,33 @@ run_check(u9)
 check("an unreadable memory file: Check Files still runs (reads the scans), with a note",
       u9.check_files_complete and "scan_003.pdf" in u9.reads and "scan_000.pdf" not in u9.reads
       and any("could not be read" in l for l in u9.logs))
+
+# 8. Stop at a question keeps what was read: the next Check Files doesn't read those again.
+os.remove(os.path.join(data, "check_results.json"))
+us = run_check(make(answers=["__STOP__"]))
+saved = json.load(open(os.path.join(data, "check_results.json"), encoding="utf-8"))["files"]
+check("Stop at the question: the scans read so far are saved",
+      us.asked == ["scan_003.pdf"] and not getattr(us, "check_files_complete", False)
+      and {os.path.basename(k) for k in saved} == {"scan_000.pdf", "scan_006.pdf"})
+u10 = run_check(make(answers=["70002"]))
+check("…the next Check Files reads only the one that was asked about",
+      u10.reads == ["scan_003.pdf"])
+check("a remembered MRN you typed is still treated as typed (never swapped by name)",
+      fp("scan_003.pdf") in run_check(make())._typed_now)
+
+# 9. A folder that can't be reached now (an unplugged drive) keeps its entries; a scan
+#    gone from a folder that is there is dropped.
+mem = json.load(open(os.path.join(data, "check_results.json"), encoding="utf-8"))["files"]
+offline = os.path.normcase(os.path.abspath(os.path.join(folder + "_unplugged", "x_001.pdf")))
+gone_here = os.path.normcase(os.path.abspath(fp("deleted_001.pdf")))
+old_off = os.path.normcase(os.path.abspath(os.path.join(folder + "_unplugged", "x_004.pdf")))
+base = dict(next(iter(mem.values())))
+mem[offline] = dict(base, when=time.strftime("%Y-%m-%d %H:%M"))
+mem[gone_here] = dict(base, when=time.strftime("%Y-%m-%d %H:%M"))
+mem[old_off] = dict(base, when="2020-01-01 09:00")
+json.dump({"version": 1, "files": mem}, open(os.path.join(data, "check_results.json"), "w", encoding="utf-8"))
+run_check(make())
+after = json.load(open(os.path.join(data, "check_results.json"), encoding="utf-8"))["files"]
+check("an unreachable folder's entries are kept; a deleted scan's and a long-gone folder's are dropped",
+      offline in after and gone_here not in after and old_off not in after)
 print("\nALL PASS" if ok else "\nSOME FAILED")
