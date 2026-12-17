@@ -151,7 +151,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   example "phase times not all filled: 2 of 6 empty", naming the empty slots when SIS's table
   has headings). Only a plain error is retried by itself at the end of the run: when SIS said
   why, the same answer would come back. It opens a checklist,
-  all ticked. Untick any case that should stay open, then **Close ticked cases**. When the list
+  all ticked. Untick any case that should stay open, then **Close ticked cases**. The box at the
+  end lists each case still open, with why. When the list
   has cases left open for different reasons, **Tick only:** ticks just the cases with one reason
   (for example only those waiting for an op note). Each case's **SIS** button opens that patient
   in Chrome to look first (the chart only). **Copy MRNs** copies the ticked cases' MRNs,

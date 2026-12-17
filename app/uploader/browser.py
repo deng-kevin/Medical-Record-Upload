@@ -534,7 +534,6 @@ class BrowserMixin:
         in the first name, e.g. 'Cyde' for 'Clyde'). Searches the last name only
         and clicks a row ONLY if its DOB matches exactly, its first name is a close
         spelling match, and it is the only such row. Returns True if clicked."""
-        import difflib
         m = re.match(r"^\s*([^,]+?)\s*,\s*(.+?)\s+(\d{2}/\d{2}/\d{4})\s*$", search_string or "")
         if not m:
             return False          # a chart ID / MRN search — nothing to fall back to

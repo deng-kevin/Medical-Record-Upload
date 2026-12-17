@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
+## Close Unclosed Cases: the box at the end lists each case still open, with why
+2026-12-17
+
+- **Before:** the box at the end of Close Unclosed Cases said only "N could not be closed (see the
+  log)", so finding out which cases, and why, meant reading the log.
+- **Now:** it lists each case still open: MRN, case date, and the reason (for example "Specimen
+  Results not completed", "phase times not all filled: 2 of 6 empty", "no signed op note yet").
+  It shows up to 10, then "… and N more". The log keeps a one-line summary.
+- Also: an unused import removed from the Pathology last-name search (found by a static check).
+- Tests: the box names the case still open and its reason, and the log line reads right.
+
 ## Closing a case waits for the chart's summary or its home button, whichever shows first
-2026-12-16
+2026-12-16 · `4d71efb`
 
 - **Fixed (closing a case opened from a search).** Close Unclosed Cases and the end-of-run close
   retry open the patient straight onto the chart's case summary, which has no home button.

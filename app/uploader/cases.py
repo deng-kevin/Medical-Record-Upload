@@ -957,22 +957,27 @@ class CasesMixin:
                     closed += 1
                     self._forget_unclosed(e["mrn"], e["date"])
                 else:
-                    failed.append(e)
                     # Keep the list's reason current (e.g. op note found now, but
                     # Specimen Results still open).
                     note = self.__dict__.get("_last_close_note")
                     if note and note != e.get("reason"):
                         self._set_unclosed_reason(e["mrn"], e["date"], note)
+                    failed.append(dict(e, reason=note or e.get("reason") or "could not close (error)"))
                     if self._stop_if_browser_gone():
                         break
             stopped = not self.processing
             left = len(chosen) - closed - len(failed)
-            text = (f"Closed {closed} of {len(chosen)} case(s)."
-                    + (f"\n{len(failed)} could not be closed (see the log): still in the list."
-                       if failed else "")
-                    + (f"\n{left} not tried ({self.__dict__.get('_stop_reason') or 'stopped'})."
-                       if stopped and left else ""))
-            self.log("\n" + text.replace("\n", " "))
+            # Each case still open, with why, so the log needn't be read for it.
+            shown = [f"  • MRN {f['mrn']} · {f['date']}: {f['reason']}" for f in failed[:10]]
+            if len(failed) > 10:
+                shown.append(f"  … and {len(failed) - 10} more (see the log)")
+            head = f"Closed {closed} of {len(chosen)} case(s)."
+            open_note = f"{len(failed)} still open (they stay in the list)" if failed else ""
+            not_tried = (f"{left} not tried ({self.__dict__.get('_stop_reason') or 'stopped'})."
+                         if stopped and left else "")
+            self.log("\n" + " ".join(x for x in (head, open_note and open_note + ".", not_tried) if x))
+            text = (head + (f"\n\n{open_note}:\n" + "\n".join(shown) if failed else "")
+                    + (f"\n\n{not_tried}" if not_tried else ""))
             self._ui(messagebox.showinfo, "Close Unclosed Cases", text)
         except Exception as e:
             self.log(f"ERROR: Close Unclosed Cases stopped: {short_error(e)}")

@@ -148,6 +148,12 @@ u._close_cases_worker(u._load_unclosed())
 left = [e["mrn"] for e in make()._load_unclosed()]
 check("closed case leaves the list, the one that failed stays", left == ["70005"])
 check("summary says what happened", any("Closed 1 of 2" in str(b) for b in boxes) and u.processing is False)
+box = next(str(b) for b in boxes if "Closed 1 of 2" in str(b))
+check("…and lists each case still open with why (no need to read the log)",
+      "1 still open" in box and "MRN 70005" in box and "Specimen Results not completed" in box
+      and "see the log" not in box)
+check("the log gets the one-line summary", any(l.strip().startswith("Closed 1 of 2 case(s). 1 still open")
+                                               for l in u.logs))
 check("a case left open for its op note is checked for one first; one that failed with an error isn't",
       asked_op_note == {"70001": True, "70005": False})
 kept = make()._load_unclosed()
