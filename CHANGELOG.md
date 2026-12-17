@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records: the facesheet name is read with a middle initial too (68 of 68)
+## Check Files shows where it is: "Reading 7/20 · about 40 s left"
 2026-12-17
+
+- While Check Files worked, the status beside the button said "Scanning…" until the end. To see
+  how far along it was, you had to watch the log.
+- Now it shows the step it's on:
+  - **Reading N/M**, plus the time left once two files are read. The time comes from the pace so
+    far, with the files read at once counted in.
+  - **Checking in SIS N/M** while patients are looked up.
+  - **Waiting for your answer…** while a question is open, whether about an MRN it couldn't read
+    or one SIS didn't confirm.
+- The result replaces it at the end, as before.
+- Tests: a whole Check Files run shows reading, the SIS check, a question, then the result, in
+  that order. The time left is checked for none-yet, seconds, minutes and done.
+
+## Records: the facesheet name is read with a middle initial too (68 of 68)
+2026-12-17 · `4827b0a`
 
 - The facesheet name added two changes ago (for finding an MRN in SIS by name and DOB) was not
   read when the name had a middle initial with a period ("Name: LAST, FIRST M. Sex: …"). That

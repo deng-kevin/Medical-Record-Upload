@@ -227,9 +227,18 @@ u._dialog_polling_active = True
 states = []
 u._set_checking_state = states.append
 u._ui = lambda f, *a, **k: f(*a, **k)
+shown = []
+u.check_status_label = types.SimpleNamespace(config=lambda **kw: shown.append(kw.get("text")))
 u._do_check_files()
 log = "\n".join(u.logs)
 check("full Check Files: SIS phase ran after OCR", "CHECKING 2 PATIENT(S) IN SIS" in log)
+check(f"status shows where it is: reading, a question, the SIS check, then the result ({len(shown)} updates)",
+      "Reading 1/2" in shown and "Waiting for your answer…" in shown and "Checking in SIS 2/2" in shown
+      and shown.index("Reading 1/2") < shown.index("Checking in SIS 1/2") and "Checking in SIS" not in shown[-1])
+T = U._time_left
+check("time left: none before two files are read, then from the pace so far",
+      T(9, 1, 20) == "" and T(5, 2, 20) == " · about 45 s left" and T(10, 2, 20) == " · about 2 min left" and T(60, 2, 20) == " · about 9 min left"
+      and T(10, 20, 20) == "" and T(1, 2, 3) == " · about 5 s left")
 check("full Check Files: starts with its own banner (mode, folder, time)",
       re.search(r"▌ CHECK FILES  ·  Records  ·  sischeck_\w+  ·  started \d\d:\d\d", log))
 check("full Check Files: wrong MRN asked about, skipped, left out",

@@ -109,9 +109,14 @@ class CheckFilesMixin:
                             job = pool.submit(self._scan_one, mode, full_path)
                     jobs.append((filename, full_path, job, memo))
 
+                to_read = sum(1 for j in jobs if j[2] is not None)
+                read_done, read_t0 = 0, time.monotonic()
                 for idx, (filename, full_path, job, memo) in enumerate(jobs, 1):
                     if self._check_stop:
                         return self._end_check_stopped()
+                    if job is not None:
+                        self._check_progress(f"Reading {idx}/{len(scan_files)}" + self._time_left(
+                            time.monotonic() - read_t0, read_done, to_read))
                     if memo is not None:
                         # Found by an earlier Check Files, file unchanged: not read again.
                         self.mrn_cache[full_path] = memo["result"]
@@ -135,6 +140,7 @@ class CheckFilesMixin:
                         success_count += 1
                         continue
                     got = job.result()
+                    read_done += 1
                     if got is None or self._check_stop:
                         return self._end_check_stopped()
                     kinds.append((idx, filename, self._looks_like(got.get("raw"))))
@@ -200,6 +206,7 @@ class CheckFilesMixin:
                 self.log(f"{'─'*60}")
 
                 for filename, full_path, ocr_hint in failed_items:
+                    self._check_progress("Waiting for your answer…")
                     self.log(f"\n  Prompting for: {filename}")
                     self._mrn_request_q.put((filename, full_path, ocr_hint, "", None))
                     result = self._mrn_response_q.get()  # blocks until user responds
@@ -580,6 +587,23 @@ class CheckFilesMixin:
             return None
         return f"{m.group(1).strip().title()}, {m.group(2).strip().title()} {m.group(3)}"
 
+    def _check_progress(self, text):
+        """Where Check Files is, next to the folder ("Reading 7/20 · about 40 s left")."""
+        label = self.__dict__.get("check_status_label")
+        if label is not None:
+            self._ui(lambda: label.config(text=text, foreground="blue"))
+
+    @staticmethod
+    def _time_left(elapsed, done, total):
+        """" · about N s left" from the pace so far (files read at once included);
+        nothing until two files are read, or when none are left."""
+        if done < 2 or total <= done:
+            return ""
+        left = elapsed / done * (total - done)
+        if left < 60:
+            return f" · about {max(5, int(round(left / 5.0)) * 5)} s left"
+        return f" · about {int(round(left / 60.0))} min left"
+
     def _mrn_from_facesheet_name(self, full_path):
         """Records: the MRN of the one SIS patient with this facesheet's name and
         exact DOB, or None (not read, nobody, or more than one)."""
@@ -708,6 +732,7 @@ class CheckFilesMixin:
             if self._check_stop:
                 return self._end_check_stopped() or "__STOP__"
             search = self.mrn_cache[fp]
+            self._check_progress(f"Checking in SIS {idx}/{len(todo)}")
             self.log(f"  [{idx}/{len(todo)}] {filename}: {search}")
             try:
                 problem, better = self._sis_check_one(mode, fp, search, date_of(fp))
@@ -800,8 +825,10 @@ class CheckFilesMixin:
                         f"case is missing in SIS, add it there first, then click OK with "
                         f"the same text. Skip leaves this file out of the run.")
                 self.log(f"\n  Asking about: {filename}")
+                self._check_progress("Waiting for your answer…")
                 self._mrn_request_q.put((filename, fp, hint, current, "Check in SIS"))
                 answer = self._mrn_response_q.get()
+                self._check_progress("Checking in SIS…")
                 if answer == "__STOP__":
                     return self._end_check_stopped() or "__STOP__"
                 if not answer:

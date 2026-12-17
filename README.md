@@ -78,7 +78,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      open. Scans added to the open folder later (the scanner still going) are noticed too: the
      file count is updated and they are read in the background.
 4. **Click Check Files** (or go straight to Start Processing, which runs Check Files first when
-   it hasn't been run for this folder and mode). This does two things before anything is uploaded:
+   it hasn't been run for this folder and mode). The status beside it shows where it is
+   ("Reading 7/20 · about 40 s left", "Checking in SIS 3/12", "Waiting for your answer…").
+   This does two things before anything is uploaded:
    - It reads every scan, three at a time, so this part takes less than half as long as
      before. Most of this is already done by the time you click: as soon as the program opens
      (or you pick a folder or mode), it reads the scans in the background while you sign in to
