@@ -321,6 +321,50 @@ class CasesMixin:
         except Exception:
             return False
 
+    def _phase_time_gaps(self, root=None):
+        """How many of the case's phase time slots are empty: (empty, total, names).
+        names: each empty slot's column heading (and row label) when SIS's table
+        has them, letters only; [] when it has none (then only the count is told)."""
+        js = r"""
+            var root = arguments[0] || document;
+            var cells = root.querySelectorAll('table.module-times td.time-data');
+            if (cells.length < 6) cells = document.querySelectorAll('table.module-times td.time-data');
+            var clean = function (t) {
+                return (t || '').replace(/[^A-Za-z \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
+            };
+            var out = {total: cells.length, empty: 0, names: []};
+            Array.prototype.forEach.call(cells, function (c) {
+                var empty = c.classList.contains('not-started') || !(c.innerText || '').trim();
+                if (!empty) return;
+                out.empty++;
+                var table = c.closest('table'), name = '';
+                var head = table && (table.querySelector('thead tr') || table.querySelector('tr th') &&
+                                     table.querySelector('tr th').parentElement);
+                if (head && head !== c.parentElement && head.cells[c.cellIndex])
+                    name = clean(head.cells[c.cellIndex].innerText);
+                var first = c.parentElement && c.parentElement.cells[0];
+                if (first && first !== c && !first.classList.contains('time-data'))
+                    name = (clean(first.innerText) + ' ' + name).trim();
+                if (name) out.names.push(name);
+            });
+            return out;"""
+        try:
+            r = self.driver.execute_script(js, root) or {}
+            empty, total = int(r.get("empty") or 0), int(r.get("total") or 0)
+            names = [str(n) for n in (r.get("names") or []) if str(n).strip()]
+            if len(names) != empty:
+                names = []            # not every slot named: the count alone, no guess
+            return empty, total, names
+        except Exception:
+            return 0, 0, []
+
+    def _phase_gap_note(self, root=None):
+        """'2 of 6 empty: Recovery End, …' (or just '2 of 6 empty'), or ''."""
+        empty, total, names = self._phase_time_gaps(root)
+        if not empty or not total:
+            return ""
+        return f"{empty} of {total} empty" + (": " + ", ".join(names) if names else "")
+
     def _open_past_cases(self):
         """Open the patient page's Past cases section if it is closed, and wait until
         it reads open (its icon turns from + to −), at most the old fixed 0.5 s.
@@ -579,10 +623,12 @@ class CasesMixin:
             # Whether all 3 phases have Start+End times (decides whether Override is
             # allowed), read on this case after it is expanded.
             has_all_times = self._check_all_phase_times(case_root)
+            gaps = "" if has_all_times else self._phase_gap_note(case_root)
             if has_all_times:
                 self.log(f"    ✓ All 3 phases have Start/End times — will override if validation error appears")
             else:
-                self.log(f"    — Phase times incomplete — will not override validation errors")
+                self.log(f"    — Phase times incomplete{' (' + gaps + ')' if gaps else ''} — "
+                         f"will not override validation errors")
 
             # Step 2: Click the sign pencil icon to open the confirmation popup
             self.log(f"    Close case: clicking Sign Case icon...")
@@ -632,7 +678,8 @@ class CasesMixin:
                 self.log(f"    ⚠ Sign blocked by SIS: {err_text or '(SIS gave no message)'}")
                 self._last_close_note = (
                     "Specimen Results not completed" if re.search(r"specimen\s+results", err_text, re.I)
-                    else "blocked by SIS: " + re.sub(r"\s+", " ", err_text)[:70])
+                    else ("blocked by SIS: " + re.sub(r"\s+", " ", err_text)[:70]) if err_text
+                    else None)        # no message: a plain error (retried at the end of the run)
                 ok_btn = WebDriverWait(self.driver, 5).until(
                     EC.element_to_be_clickable(
                         (By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']")
@@ -724,7 +771,8 @@ class CasesMixin:
                 self._click_sign_popup_ok()
                 self._click_sign_confirmation_no()
                 self.log(f"    — Case NOT closed for MRN {mrn}: validation errors + incomplete phase times.")
-                self._last_close_note = "phase times not all filled (SIS validation error)"
+                self._last_close_note = ("phase times not all filled" + (f": {gaps}" if gaps else "")
+                                         + " (SIS validation error)")
                 return False
 
             except TimeoutException:
@@ -833,10 +881,12 @@ class CasesMixin:
         copy_btn.pack(side=tk.RIGHT)
         # A list with more than one reason: tick only the cases left open for one,
         # e.g. only those waiting for an op note.
+        # Grouped by the reason's main part: "phase times not all filled: 2 of 6
+        # empty" and "…: 1 of 6 empty" are one choice.
+        group = lambda r: re.split(r"[:(]", r or "(no reason noted)")[0].strip() or "(no reason noted)"
         reasons = {}
         for e in items:
-            reasons[e.get("reason") or "(no reason noted)"] = \
-                reasons.get(e.get("reason") or "(no reason noted)", 0) + 1
+            reasons[group(e.get("reason"))] = reasons.get(group(e.get("reason")), 0) + 1
         if len(reasons) > 1:
             choices = [f"All ({len(items)})"] + [f"{r} ({n})" for r, n in
                                                  sorted(reasons.items(), key=lambda kv: -kv[1])]
@@ -846,7 +896,7 @@ class CasesMixin:
             def only(_event=None):
                 want = keys[which.current()]
                 for e, v in zip(items, ticks):
-                    v.set(want is None or (e.get("reason") or "(no reason noted)") == want)
+                    v.set(want is None or group(e.get("reason")) == want)
                 show_count()
             which.bind("<<ComboboxSelected>>", only)
             which.pack(side=tk.RIGHT, padx=(0, 12))
@@ -932,6 +982,10 @@ class CasesMixin:
                 self.log("  ✓ Closed on the retry")
             else:
                 self.log("  ✗ Still not closed — it stays in Close Unclosed Cases")
+                note = self.__dict__.get("_last_close_note")
+                if note:
+                    self._set_unclosed_reason(mrn, date, note)
+                    self.__dict__.setdefault("_close_why", {})[(mrn, fn)] = note
                 if self._stop_if_browser_gone():
                     break
 

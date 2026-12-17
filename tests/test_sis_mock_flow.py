@@ -125,6 +125,24 @@ try:
           r is True and len([e for e in ev if e.startswith("upload")]) == 3)
     check("…and the case is on the Close Unclosed Cases list",
           [(e["mrn"], e["date"]) for e in u._load_unclosed()] == [("70004", "11/20/2099")])
+    why = u._load_unclosed()[0]["reason"]
+    check(f"…with the real reason, how many times are empty ({why})",
+          why == "phase times not all filled: 6 of 6 empty (SIS validation error)")
+    check("…and no automatic close retry (the same answer would come back)",
+          not u.__dict__.get("_close_retry"))
+    check("…the run results row says why", u._close_why.get(("70004", "20991120_001.pdf")) == why)
+
+    # 4b. One time missing, the table has headings: the empty slot is named.
+    load(d, [{"name": "TESTER, DORA", "mrn": "70017", "dob": "07/08/1985",
+              "cases": [case("11/20/2099", times=[True, True, True, True, True, False],
+                             timeHeads=["Pre Start", "Pre End", "Op Start", "Op End", "Rec Start", "Rec End"],
+                             error="Missing items: phase times")]}])
+    u = make()
+    u.upload_patient_files("70017", scan("20991120_011.pdf"), scan("20991120_012.pdf"),
+                           scan("20991120_013.pdf"), date_of_service="11/20/2099")
+    why = [e["reason"] for e in u._load_unclosed() if e["mrn"] == "70017"]
+    check(f"one slot empty, table has headings: it is named ({why})",
+          why == ["phase times not all filled: 1 of 6 empty: Rec End (SIS validation error)"])
 
     # 5. No Signed Op Note attached and Physician → Op Notes empty: uploaded, not
     #    closed, listed for Close Unclosed Cases.

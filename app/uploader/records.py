@@ -157,10 +157,18 @@ class RecordsMixin:
                         self._forget_unclosed(mrn, target_date)
                     else:
                         reason = getattr(self, "_last_sign_incomplete", None)
+                        why = self.__dict__.get("_last_close_note")
                         if not reason:
-                            self._note_unclosed(mrn, target_date, demo_file, "could not close (error)")
-                            self.__dict__.setdefault("_close_retry", []).append(
-                                (mrn, target_date, os.path.basename(demo_file)))
+                            # SIS said why (phase times, Specimen Results, its own
+                            # message): kept as the reason, and not retried, since the
+                            # same answer would come back. A plain error is retried.
+                            self._note_unclosed(mrn, target_date, demo_file,
+                                                why or "could not close (error)")
+                            self.__dict__.setdefault("_close_why", {})[
+                                (mrn, os.path.basename(demo_file))] = why
+                            if not why:
+                                self.__dict__.setdefault("_close_retry", []).append(
+                                    (mrn, target_date, os.path.basename(demo_file)))
                         if reason:
                             self._incomplete_profiles.append(
                                 (mrn, os.path.basename(demo_file), {reason})
@@ -253,6 +261,7 @@ class RecordsMixin:
             failed_upload_items = []  # (patient_num, mrn, demo_file, insurance_file, records_file, date_of_service)
             mrn_failed_files = []   # (patient_num, filename)
             self._close_case_failures = []   # (mrn, filename) — sign_department returned False
+            self._close_why = {}             # (mrn, filename) -> why SIS kept it open, if it said
             self._close_retry = []           # (mrn, case date, filename) — closing failed with an error
             self._incomplete_profiles = []   # (mrn, filename, missing_set) — profile missing required files
             failure_hints = {}               # demo_file -> why THIS patient failed (shown in its retry box)
@@ -590,7 +599,9 @@ class RecordsMixin:
                 rows.append(("Skipped by you", fn, f"Patient {p_num} · MRN {mrn}",
                              "Marked processed during retry", os.path.join(folder, fn)))
             for mrn, fn in self._close_case_failures:
-                rows.append(("Case not closed", fn, f"MRN {mrn}", "Close case did not succeed",
+                why = self.__dict__.get("_close_why", {}).get((mrn, fn))
+                rows.append(("Case not closed", fn, f"MRN {mrn}",
+                             ("Left open: " + why) if why else "Close case did not succeed",
                              os.path.join(folder, fn)))
             for mrn, fn, missing in self._incomplete_profiles:
                 rows.append(("Incomplete profile", fn, f"MRN {mrn}",

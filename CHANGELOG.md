@@ -4,8 +4,29 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Three leftover variables removed (found by a static check)
+## A case SIS keeps open for missing phase times says so, with how many are empty
 2026-12-16
+
+- **Fixed: a case SIS kept open for a reason was listed as "could not close (error)".**
+  - **Before:** when SIS refused to close a case because phase times were missing (or with its
+    own message), the run knew why but didn't use it. The case went into Close Unclosed Cases
+    as "could not close (error)", and the results said "Close case did not succeed". It was
+    also retried at the end of the run, which can't help: the same answer comes back. Today's
+    patient 2 was one of these.
+  - **Now:**
+    - The reason SIS gave is kept, in the list and in the results row ("Left open: …").
+    - Phase times say how many slots are empty, for example "phase times not all filled: 2 of
+      6 empty". When SIS's time table has column headings, the empty slots are named. When it
+      has none, only the count is given, never a guess. The log line says the same.
+    - Only a plain error (or SIS giving no message) is retried at the end of the run.
+    - The automatic close retry keeps the list's reason up to date.
+  - In Close Unclosed Cases, **Tick only:** groups reasons by their main part, so "…2 of 6
+    empty" and "…1 of 6 empty" are one choice.
+- Tests: on the made-up SIS page, all six slots empty gives "6 of 6 empty", with no retry and
+  the reason in the results. One empty slot under a heading is named.
+
+## Three leftover variables removed (found by a static check)
+2026-12-16 · `c4db28a`
 
 - Code only, no change in behavior. A static check of the whole program (pyflakes) found no
   undefined names. It found three variables that were set but never used, left over from

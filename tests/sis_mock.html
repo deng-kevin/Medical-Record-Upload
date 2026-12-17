@@ -100,8 +100,12 @@ function showSummary() {
   var html = "";
   current.cases.forEach(function (c, ci) {
     var cells = "";
-    for (var k = 0; k < 6; k++) cells += c.times ? '<td class="time-data">07:0' + k + '</td>'
-                                                 : '<td class="time-data not-started"></td>';
+    // times: true/false for all six slots, or a list of six; timeHeads: column headings.
+    var filled = Array.isArray(c.times) ? c.times : [0, 1, 2, 3, 4, 5].map(function () { return c.times; });
+    for (var k = 0; k < 6; k++) cells += filled[k] ? '<td class="time-data">07:0' + k + '</td>'
+                                                   : '<td class="time-data not-started"></td>';
+    var heads = c.timeHeads ? '<thead><tr>' + c.timeHeads.map(function (h) {
+      return '<th>' + esc(h) + '</th>'; }).join("") + '</tr></thead>' : "";
     html += '<case-details id="case' + ci + '"><div class="case-head" id="head' + ci + '">'
       + (c.signed ? "Case Signed" : "Case Not Signed") + '</div>'
       + '<i id="cdetails_unsign_icon" onclick="signClick(' + ci + ')">&#9998;</i>'
@@ -109,7 +113,7 @@ function showSummary() {
       + esc(c.date) + '</span></div>'
       + (c.canceled ? '<span class="canceled-badge">Canceled</span>' : '')
       + '<a class="accordion-toggle" href="#" onclick="return false">Case</a>'
-      + '<div class="panel-collapse collapse in"><table class="module-times"><tr>' + cells + '</tr></table>'
+      + '<div class="panel-collapse collapse in"><table class="module-times">' + heads + '<tr>' + cells + '</tr></table>'
       + '<div ng-click="CaseDetailsCtrl.attachmentsClick()" onclick="showAttachments(' + ci + ')">Attachments</div>'
       + '<div class="task-panel-text" onclick="showSpecimen(' + ci + ')">Specimen Results</div>'
       + '</div></div><div class="spec" id="spec' + ci + '"></div></case-details>';

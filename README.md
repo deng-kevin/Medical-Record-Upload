@@ -147,7 +147,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   whose text never loads is "can't tell" (listed as "op note text didn't load in SIS"), never
   counted as blank, and checked again by Close Unclosed Cases.
 - **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
-  closing failed with an error, or because no signed op note was found. It opens a checklist,
+  closing failed with an error, because no signed op note was found, or because SIS refused (for
+  example "phase times not all filled: 2 of 6 empty", naming the empty slots when SIS's table
+  has headings). Only a plain error is retried by itself at the end of the run: when SIS said
+  why, the same answer would come back. It opens a checklist,
   all ticked. Untick any case that should stay open, then **Close ticked cases**. When the list
   has cases left open for different reasons, **Tick only:** ticks just the cases with one reason
   (for example only those waiting for an op note). **Copy MRNs** copies the ticked cases' MRNs,

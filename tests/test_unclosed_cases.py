@@ -252,7 +252,9 @@ check("checklist closed or cancelled: nothing is closed", u._pick_unclosed(cases
 mixed = [{"mrn": "71001", "date": "11/18/2099", "file": "a.pdf", "reason": "no op note attachment"},
          {"mrn": "71002", "date": "11/18/2099", "file": "b.pdf", "reason": "phase times not all filled"},
          {"mrn": "71003", "date": "11/19/2099", "file": "c.pdf", "reason": "no op note attachment"},
-         {"mrn": "71003", "date": "11/20/2099", "file": "d.pdf", "reason": "no op note attachment"}]
+         {"mrn": "71003", "date": "11/20/2099", "file": "d.pdf", "reason": "no op note attachment"},
+         {"mrn": "71004", "date": "11/21/2099", "file": "e.pdf",
+          "reason": "phase times not all filled: 2 of 6 empty (SIS validation error)"}]
 seen = {}
 def drive_mixed():
     dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
@@ -274,8 +276,8 @@ def drive_mixed():
     btn("Close ticked cases").invoke()
 root.after(200, drive_mixed)
 picked = u._pick_unclosed(mixed)
-check(f"mixed reasons: a 'Tick only' chooser with each reason and its count ({seen.get('choices')})",
-      seen.get("choices") == ["All (4)", "no op note attachment (3)", "phase times not all filled (1)"])
+check(f"mixed reasons: a 'Tick only' chooser with each reason (its main part) and its count ({seen.get('choices')})",
+      seen.get("choices") == ["All (5)", "no op note attachment (3)", "phase times not all filled (2)"])
 check("…choosing 'no op note' ticks only those cases",
       [e["file"] for e in picked] == ["a.pdf", "c.pdf", "d.pdf"])
 check(f"…Copy MRNs copies the ticked ones, each MRN once ({seen.get('clip')})",
