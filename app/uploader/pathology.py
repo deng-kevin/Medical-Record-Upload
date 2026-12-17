@@ -288,6 +288,7 @@ class PathologyMixin:
         """Process all specimen result PDFs in the path folder."""
         finished = False
         _eta_stop = None
+        self._scan_mode = "Pathology"     # this run thread's mode, never read from the window
         try:
             if not self.batch_folder:
                 self._ui(messagebox.showerror, "Error", "Please select a batch folder first")

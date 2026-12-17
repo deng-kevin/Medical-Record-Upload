@@ -230,6 +230,7 @@ class RecordsMixin:
         """Main processing function"""
         finished = False
         _eta_stop = None
+        self._scan_mode = "Records"     # this run thread's mode, never read from the window
         try:
             if not self.batch_folder:
                 self._ui(messagebox.showerror, "Error", "Please select a batch folder first")

@@ -1,6 +1,7 @@
 """Reading names, DOBs, MRNs, chart IDs and dates from OCR text lines.
 Pure functions: no browser, no window, no files."""
 import re
+import threading
 
 # --- OCR FIELD READERS (pure) ---
 # Read a value that sits next to its own label. Never take the first
@@ -8,7 +9,7 @@ import re
 
 _DIGIT_FIX = str.maketrans({
     "O": "0", "o": "0", "Q": "0", "D": "0",
-    "I": "1", "l": "1", "|": "1",
+    "I": "1", "l": "1", "|": "1", "!": "1",
     "S": "5", "s": "5",
     "B": "8",
     "Z": "2", "z": "2",
@@ -35,7 +36,10 @@ _DOS_LABEL_RE = re.compile(
 _DOB_LABEL_RE = re.compile(
     r"\b(?:DOB|D\.O\.B\.?|Date\s+of\s+Birth|Birth(?:\s+\S+){0,2}\s*Date|Born)\b"
     # "'t Date", "`t Date", "ai Date" when Birth was not read. Not "Sign-out Date".
-    r"|(?<!Sign-)(?<!Sign\s)(?:^|[\s:])[^A-Za-z\s]{0,3}[A-Za-z]{1,3}\s+Date\b"
+    r"|(?<!Sign-)(?<!Sign\s)(?:^|[\s:])[^A-Za-z\s]{0,3}"
+    # …but not another short label: Rpt Date, Svc Date, Adm Date, Rec Date and the like.
+    r"(?!(?:rpt|svc|srv|adm|eff|dos|exp|rec|rcv|col|end|due|req|ord|ref|run|lab|pay|ins)\s)"
+    r"[A-Za-z]{1,3}\s+Date\b"
     # "Date: 03/09/1961" when Birth was not read. A 19xx year is not the case date.
     r"|(?:^|[\s:])Date(?=\s*:?\s*\d{1,2}[/\-\.]\d{1,2}[/\-\.]19\d{2})",
     re.IGNORECASE,
@@ -313,7 +317,9 @@ def _mrn_from_lines(lines, label_re=None, reject_re=None, stop_re=None, prefix_m
             if stop:
                 after = after[:stop.start()]
         regions = [(after, 0, text)]
-        if i + 1 < len(lines):
+        # The next line only when the label line itself has no number: a ZIP code or
+        # phone part below a printed MRN must not tie with it.
+        if i + 1 < len(lines) and not _digit_runs(after):
             nxt, _ = _line_text_and_spans(lines[i + 1])
             if nxt and not label_re.search(nxt) and not reject_re.search(nxt):
                 if stop_re:
@@ -631,7 +637,7 @@ def _parse_last_comma_first(slice_text):
         first_bits.append(bit)
     while (
         len(first_bits) > 1
-        and re.sub(r"[^a-z]", "", first_bits[-1].lower()) in _PAGE_REFERRING_SURNAMES
+        and re.sub(r"[^a-z]", "", first_bits[-1].lower()) in _page_referring_surnames()
     ):
         first_bits.pop()
     first = " ".join(first_bits)
@@ -668,7 +674,14 @@ from .local_config import ORDERING_PHYSICIANS as _ORDERING_PHYSICIANS  # noqa: E
 # Surnames of the referring doctor on the report being read. A patient who shares
 # a doctor's surname is still the patient: "Ann Healwell" only loses Healwell when
 # Healwell is the referring doctor on that report.
-_PAGE_REFERRING_SURNAMES = set()
+# The referring doctors' surnames on the page being read, per reading thread
+# (Check Files reads several reports at once: one report's doctors never leak
+# into another's patient name).
+_PAGE_REFERRING = threading.local()
+
+
+def _page_referring_surnames():
+    return getattr(_PAGE_REFERRING, "surnames", set())
 
 
 def _referring_surnames(lines):
@@ -1288,8 +1301,7 @@ def _prefer_fuller_given_name(cands):
 
 def _name_dob_from_lines(lines):
     """Patient is Last, First in the header. DOB is the birth date, not the case date."""
-    global _PAGE_REFERRING_SURNAMES
-    _PAGE_REFERRING_SURNAMES = _referring_surnames(lines)
+    _PAGE_REFERRING.surnames = _referring_surnames(lines)
     dob, _dob_ranked = _date_from_lines(
         lines,
         _DOB_LABEL_RE,
@@ -1390,4 +1402,4 @@ def _patient_dob(lines):
     return best if seen <= {best} else None
 
 
-__all__ = ['_patient_dob', '_facesheet_name', '_ADDRESS_RE', '_ADDRESS_START_RE', '_BAD_NAME_PREFIX_RE', '_CHART_LABEL_RE', '_CHART_REJECT_RE', '_COLLECTED_LABEL_RE', '_COLUMN_HEADER_RE', '_DIGIT_FIX', '_DOB_LABEL_RE', '_DOS_LABEL_RE', '_ID_STOP_RE', '_MRN_LABEL_RE', '_MRN_REJECT_RE', '_NAME_ONLY_RE', '_NAME_WORD', '_NOT_CASE_DATE_RE', '_NOT_NAME_WORD', '_NOT_PATIENT_RE', '_ORDERING_PHYSICIANS', '_PAGE_REFERRING_SURNAMES', '_PATIENT_LABEL_RE', '_PATIENT_VALUE_STOP_RE', '_PINYIN', '_PINYIN_LONG', '_REPORT_DATE_RE', '_SIGNOUT_RE', '_SKIP_NAME_LINE_RE', '_STATE_ABBR', '_after_label_colon', '_bare_header_id', '_best_unique', '_case_label_match', '_chart_id_from_lines', '_column_right', '_comma_names_in_text', '_cut_title_words', '_date_from_lines', '_date_year', '_dates_in_text', '_digit_runs', '_dob_before_case_date', '_find_patient_label', '_format_date_parts', '_given_extends', '_header_name_candidates', '_is_credential', '_is_lab_word', '_is_ordering_physician', '_is_patient_scrap', '_is_patientish', '_is_pinyin_name', '_is_printed_state', '_is_section_word', '_line_text_and_spans', '_lone_birth_date', '_mrn_from_lines', '_name_candidates_from_lines', '_name_dob_from_lines', '_parse_last_comma_first', '_parse_patient_words', '_parse_spaced_name', '_patient_name_slice', '_prefer_fuller_given_name', '_referring_surnames', '_repair_pinyin_given', '_split_name_words', '_stitch_split_year', '_token', '_words_in_column', 're']
+__all__ = ['_patient_dob', '_facesheet_name', '_ADDRESS_RE', '_ADDRESS_START_RE', '_BAD_NAME_PREFIX_RE', '_CHART_LABEL_RE', '_CHART_REJECT_RE', '_COLLECTED_LABEL_RE', '_COLUMN_HEADER_RE', '_DIGIT_FIX', '_DOB_LABEL_RE', '_DOS_LABEL_RE', '_ID_STOP_RE', '_MRN_LABEL_RE', '_MRN_REJECT_RE', '_NAME_ONLY_RE', '_NAME_WORD', '_NOT_CASE_DATE_RE', '_NOT_NAME_WORD', '_NOT_PATIENT_RE', '_ORDERING_PHYSICIANS', '_PAGE_REFERRING', '_page_referring_surnames', '_PATIENT_LABEL_RE', '_PATIENT_VALUE_STOP_RE', '_PINYIN', '_PINYIN_LONG', '_REPORT_DATE_RE', '_SIGNOUT_RE', '_SKIP_NAME_LINE_RE', '_STATE_ABBR', '_after_label_colon', '_bare_header_id', '_best_unique', '_case_label_match', '_chart_id_from_lines', '_column_right', '_comma_names_in_text', '_cut_title_words', '_date_from_lines', '_date_year', '_dates_in_text', '_digit_runs', '_dob_before_case_date', '_find_patient_label', '_format_date_parts', '_given_extends', '_header_name_candidates', '_is_credential', '_is_lab_word', '_is_ordering_physician', '_is_patient_scrap', '_is_patientish', '_is_pinyin_name', '_is_printed_state', '_is_section_word', '_line_text_and_spans', '_lone_birth_date', '_mrn_from_lines', '_name_candidates_from_lines', '_name_dob_from_lines', '_parse_last_comma_first', '_parse_patient_words', '_parse_spaced_name', '_patient_name_slice', '_prefer_fuller_given_name', '_referring_surnames', '_repair_pinyin_given', '_split_name_words', '_stitch_split_year', '_token', '_words_in_column', 're']

@@ -4,8 +4,34 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Browser and case fixes from a review: a search clicks only the patient searched, and more
+## Scan reading fixes from a review: reports read at once keep their own details, and more
 2026-12-17
+
+A code review of the scan reading (`ocr.py`, `reading.py`) found these. Each is fixed and tested.
+All 137 saved readings (OCR replay) still come out exactly the same.
+
+- **Two reports read at the same time no longer mix up their referring doctors.** Check Files
+  reads 3 scans at once, and they shared one list of the report's referring doctors. One
+  report's doctors could make another report's patient lose a first-name word, or keep a
+  doctor's surname in it. Each reading thread now has its own list.
+- **MRN reading:**
+  - a "1" that OCR reads as "!" is read as a 1, instead of being dropped (one digit short);
+  - a ZIP code or other number on the line under a printed MRN no longer ties with a 6-digit
+    MRN, which made it "unclear". The next line is looked at only when the label line has no
+    number.
+- **"Rpt Date", "Svc Date", "Adm Date" and similar short labels are no longer taken for a garbled
+  "Birth Date"** when the real birth label can't be read.
+- **An MRN read on the top half of a facesheet is kept** when the whole-page read loses it. The
+  date still comes from the whole page.
+- **The OCR debug report:**
+  - it shows the text that was actually used, not a second (despeckled) read that was thrown
+    away; the date fallback searches that text too;
+  - a 2-page report's text is trimmed like a 1-page one, instead of page 2 being added whole;
+  - Copy OCR debug no longer fails while Check Files is reading.
+- **A run no longer reads the mode from the window** to save its OCR replay records.
+
+## Browser and case fixes from a review: a search clicks only the patient searched, and more
+2026-12-17 · `ff134e6`
 
 A code review of the SIS search and case code (`browser.py`, `cases.py`) found these. Each is
 fixed and tested.

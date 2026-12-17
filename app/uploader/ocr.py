@@ -68,20 +68,32 @@ class OcrMixin:
             # Tesseract reads half a page in ~57% of the time (20 more: same MRN and
             # date as the full page on all). Anything missing: the whole page, as before.
             lines = self._read_pdf_lines(pdf_path, max_pages=1, top=0.5)
-            if not (lines and _mrn_from_lines(lines)[0] and _date_from_lines(
+            date_lines = None       # the page the date is read from, when not `lines`
+            top_has_mrn = bool(lines and _mrn_from_lines(lines)[0])
+            if not (top_has_mrn and _date_from_lines(
                     lines, _DOS_LABEL_RE, avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE))[0]):
+                top_lines, top_text = lines, self._ocr_text_state()
                 lines = self._read_pdf_lines(pdf_path, max_pages=1)
+                if top_has_mrn and not (lines and _mrn_from_lines(lines)[0]):
+                    # The whole page lost the MRN the top half had (lines grouped
+                    # differently): the top half's MRN, the whole page's date.
+                    self.log("    The whole-page read lost the MRN the top half had — keeping that one")
+                    date_lines, lines = lines, top_lines
+                    self._ocr_text_state(top_text)
             if not (lines and _mrn_from_lines(lines)[0]):
                 # Second look before anyone is asked: the same page, despeckled.
+                kept = self._ocr_text_state()
                 again = self._read_pdf_lines(pdf_path, max_pages=1, despeckle=True)
                 if again and _mrn_from_lines(again)[0]:
                     self.log("    No MRN on the first read; found on a second, despeckled read")
                     lines = again
+                else:
+                    self._ocr_text_state(kept)    # the text shown and searched is what was used
             if not lines:
                 return None
             mrn, ranked = _mrn_from_lines(lines)
             dos, dos_ranked = _date_from_lines(
-                lines, _DOS_LABEL_RE, avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE)
+                date_lines or lines, _DOS_LABEL_RE, avoid_res=(_DOB_LABEL_RE, _COLLECTED_LABEL_RE)
             )
             self._structured_dos = dos
             self._dos_ranked = dos_ranked
@@ -213,7 +225,7 @@ class OcrMixin:
             read = getattr(self, "_ocr_reads", {}).get(pdf_path, {})
             record = {
                 "version": 1,
-                "mode": self.mode.get(),
+                "mode": self._scan_mode or self.mode.get(),
                 "file": os.path.basename(pdf_path),
                 "saved": time.strftime("%Y-%m-%d %H:%M"),
                 "read": read.get("result"),
@@ -436,6 +448,15 @@ class OcrMixin:
         self._last_ocr_text = " ".join(page.replace("\n", " ") for page in raw_pages)
         return all_lines
 
+    def _ocr_text_state(self, restore=None):
+        """The last read's text (raw, flat, column notes); with `restore`, put a saved
+        one back, so a read that wasn't used never shows or is searched."""
+        if restore is None:
+            # getattr: these are per-thread fields, not in the object's __dict__.
+            return (getattr(self, "_last_ocr_text_raw", None), getattr(self, "_last_ocr_text", None),
+                    getattr(self, "_ocr_column_notes", None))
+        self._last_ocr_text_raw, self._last_ocr_text, self._ocr_column_notes = restore
+
     def _note_ocr_candidates(self, title, ranked):
         if not ranked:
             return
@@ -447,7 +468,11 @@ class OcrMixin:
     def _record_ocr_debug(self, pdf_path, result, when=None):
         """Keep what the OCR saw for this file (header lines and candidates)."""
         raw = self._last_ocr_text_raw or ""
-        head, sep, notes = raw.partition("\n\n--- ")
+        # The candidate notes start at the first "--- Title ---" that isn't a page break
+        # (a page break would leave page 2 untrimmed among the notes).
+        cut = re.search(r"\n\n--- (?!Page Break ---)", raw)
+        head, sep, notes = ((raw[:cut.start()], cut.group(0), raw[cut.end():]) if cut
+                            else (raw, "", ""))
         kept = []
         for line in head.splitlines():
             if not line.strip() or line.strip() == "--- Page Break ---":
@@ -570,7 +595,8 @@ class OcrMixin:
         stories = getattr(self, "_ocr_stories", {}) or {}
         if not stories:
             return ""
-        items = [(p, s, *self._story_verdict(p, s)) for p, s in stories.items()]
+        # A copy: reading threads may add a file meanwhile (Copy OCR debug during Check Files).
+        items = [(p, s, *self._story_verdict(p, s)) for p, s in list(stories.items())]
         look = [i for i in items if i[4]]
         right = [i for i in items if not i[4]]
         mode = next(iter(stories.values()))["mode"]
@@ -623,7 +649,7 @@ class OcrMixin:
             return
         path = self._write_ocr_debug()
         if path:
-            look = sum(1 for p, s in stories.items() if self._story_verdict(p, s)[2])
+            look = sum(1 for p, s in list(stories.items()) if self._story_verdict(p, s)[2])
             self.log(f"OCR debug updated ({look} file(s) need a look): {path}")
 
     def _write_ocr_debug(self):
@@ -796,11 +822,14 @@ class OcrMixin:
                 return bool(ls) and bool(_chart_id_from_lines(ls)[0] or _name_dob_from_lines(ls)[0])
             if not _usable(lines):
                 # Second look before anyone is asked: the same pages, despeckled.
+                kept = self._ocr_text_state()
                 again = self._read_pdf_lines(pdf_path, max_pages=2, gray=True, despeckle=True)
                 if _usable(again):
                     self.log("    No patient ID or name + DOB on the first read; "
                              "found on a second, despeckled read")
                     lines = again
+                else:
+                    self._ocr_text_state(kept)    # the text shown and searched is what was used
             if not lines:
                 return None, None, None
             chart, chart_ranked = _chart_id_from_lines(lines)
