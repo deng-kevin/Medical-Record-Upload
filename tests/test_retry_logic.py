@@ -66,7 +66,7 @@ def check(name, cond):
 # ---- Records: medical record fails on attempt 1, retry same MRN ----
 u = make()
 calls, fail_once = [], {"Medical Record"}
-def fake_upload(path, t, wait):
+def fake_upload(path, t, wait, **kw):
     calls.append(t)
     if t in fail_once:
         fail_once.discard(t)
@@ -84,6 +84,52 @@ check("all three already on this case: nothing uploaded, department not un-signe
       calls == [] and any("not un-signing the department" in l for l in u.logs)
       and not any("Checking for 'Un-Sign Department'" in l for l in u.logs))
 check("records retry succeeds", r2 is True)
+
+# ---- Records: Done clicked, SIS slow to list it: the retry doesn't upload it twice ----
+us = make()
+listed = {"rows": ["Signed Op Note op_note"]}
+us._attachment_rows_text = lambda *a, **k: list(listed["rows"])
+sent = []
+fails = {'n': 1}
+def slow_list(path, t, wait, before=None):
+    sent.append((t, len(before or [])))
+    if t == "Medical Record" and fails["n"]:
+        fails["n"] -= 1
+        us._unconfirmed_upload = (path, t, len(before or []))
+        raise Exception("rec.pdf did not appear in the attachment list")
+us.upload_single_attachment = slow_list
+r1 = us.upload_patient_files("70004", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+listed["rows"].append("Medical Record scan_xyz")          # it showed up after all
+sent.clear()
+r2 = us.upload_patient_files("70004", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+check("slow to list: attempt 1 fails, the retry sees it now and uploads nothing",
+      r1 is False and r2 is True and sent == [] and any("shows up now" in l for l in us.logs))
+us = make(); fails['n'] = 1; listed["rows"] = ["Signed Op Note op_note"]; sent.clear()
+us._attachment_rows_text = lambda *a, **k: list(listed["rows"])
+us.upload_single_attachment = slow_list
+us.upload_patient_files("70005", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+sent.clear()
+r3 = us.upload_patient_files("70005", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+check("…when it still isn't listed, the retry uploads it again", r3 is True and sent == [("Medical Record", 0)])
+
+# ---- Reviewed buttons: hidden ones don't count; two rows naming the file ----
+class B:
+    def __init__(s, shown=True, row=""): s.shown, s.row = shown, row
+    def is_displayed(s): return s.shown
+class RevPage:
+    def __init__(s, buttons): s.buttons, s.clicked = buttons, None
+    def find_elements(s, by, sel): return s.buttons
+    def execute_script(s, js, *a):
+        if "closest" in js: return a[0].row
+        if "triggerHandler" in js: s.clicked = a[0]
+v = make(); v._scroll_specimen_lists = lambda: None; v._scroll_into_panel = lambda el: None
+older = B(row="report_older 11/01")
+v.driver = RevPage([B(shown=False), older])
+check("a hidden Reviewed button isn't counted", v._reviewed_button_count() == 1)
+same1, same2, other = B(row="SPEC_A_2025 first"), B(row="SPEC_A_2025 again"), B(row="unrelated")
+v.driver = RevPage([same1, same2, other])
+check("two rows name the file: the last of those is clicked, never another report's",
+      v._click_reviewed_for_file("C:/x/SPEC_A_2025.pdf", allow_last_guess=False) and v.driver.clicked is same2)
 
 # ---- Records: retry with a DIFFERENT MRN uploads everything ----
 calls.clear(); fail_once.add("Medical Record")

@@ -57,7 +57,7 @@ def records_patient(missing=frozenset(), signed=True, sign_reason=None, mrn="700
     u._chart_conflicts_with_mrn = lambda mrn: False
     u._find_panel_by_date = lambda d, closest_fallback=False: El()
     u._note_failure = lambda step: None
-    u.upload_single_attachment = lambda path, t, w: None
+    u.upload_single_attachment = lambda path, t, w, **kw: None
     req = U.REQUIRED_ATTACHMENT_TYPES
     u.check_profile_complete = lambda w: (not missing, set(req) - set(missing), set(missing))
     def sign(w, mrn, target_date=None):

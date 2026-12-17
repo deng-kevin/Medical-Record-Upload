@@ -49,7 +49,7 @@ def run(rows):
     m.time.sleep = lambda s: None
     set_everywhere("WebDriverWait", lambda d, t, **kw: types.SimpleNamespace(until=lambda c: El()))
     uploaded = []
-    u.upload_single_attachment = lambda path, t, w: uploaded.append(t)
+    u.upload_single_attachment = lambda path, t, w, **kw: uploaded.append(t)
     ok = u.upload_patient_files("70001", r"C:\scan\12092026_002.pdf", r"C:\scan\12092026_003.pdf",
                                 r"C:\scan\12092026_004.pdf", date_of_service="11/18/2026")
     return ok, uploaded, u.logs

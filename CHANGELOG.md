@@ -4,8 +4,37 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Scan reading fixes from a review: reports read at once keep their own details, and more
+## Upload and settings fixes from a review: a slow SIS list never causes a second upload, and more
 2026-12-17
+
+A code review of the upload checks and saved lists (`attachments.py`, `settings.py`) found these.
+Each is fixed and tested.
+
+- **Records uploads:**
+  - **a retry no longer uploads a file twice when SIS was slow to list it.** If Done was clicked
+    but the new row hadn't shown, the retry counts that type's rows again first; the file is
+    uploaded again only if it still isn't there;
+  - **an older row of the same type no longer confirms an upload** when the attachment list
+    hadn't finished loading: the list read just before (settled) is used as "before";
+  - **an empty attachment list must stay empty for 1 s** before it counts as empty, so files
+    already on a case are recognised.
+- **Pathology's Reviewed click:**
+  - hidden Reviewed buttons no longer count;
+  - when the same report is listed twice, one of its own rows is used, never another
+    report's;
+  - a list redrawn during the click is looked at again instead of failing.
+- **The list of unclosed cases is never reset by a file that's locked for a moment** (Windows or
+  an antivirus scan). Before, it was taken for a broken file, moved aside, and the list started
+  over. Now a locked file is read again; if it still can't be, the change is skipped rather than
+  saving a list without the other cases.
+- **Clear History that fails** no longer leaves the history empty in memory, so the next upload
+  can't save a history of one file over the real one.
+- **Scans added while the folder couldn't be read** (a network drive dropping for a moment) are
+  still noticed.
+- **Settings that can't be saved are said once in the log** instead of being lost silently.
+
+## Scan reading fixes from a review: reports read at once keep their own details, and more
+2026-12-17 · `b3edbe0`
 
 A code review of the scan reading (`ocr.py`, `reading.py`) found these. Each is fixed and tested.
 All 137 saved readings (OCR replay) still come out exactly the same.

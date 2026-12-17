@@ -125,18 +125,34 @@ class RecordsMixin:
             # Duplicate guard: a row already showing this scan's file name AND type
             # means it is on the case already (e.g. history was cleared and re-run).
             existing_rows = self._attachment_rows_text()
+            unconfirmed = prior.setdefault("unconfirmed", {})   # type -> its rows before Done
             for steps, path, att_type in uploads:
                 if att_type in prior["types"]:
                     self.log(f"    {steps}: {att_type} was uploaded on an earlier attempt — skipping")
                     continue
-                if any(self._row_names_file(row, path) and att_type.lower() in row.lower()
-                       for row in existing_rows):
+                of_type = [r for r in existing_rows if att_type.lower() in r.lower()]
+                if any(self._row_names_file(row, path) for row in of_type):
                     self.log(f"    {steps}: {os.path.basename(path)} is already attached to this "
                              f"case as {att_type} — not uploading it again")
                     prior["types"].add(att_type)
                     continue
+                if att_type in unconfirmed and len(of_type) > unconfirmed[att_type]:
+                    # An earlier attempt clicked Done but SIS was slow to list it: it is
+                    # there now (one more row of this type than before that upload).
+                    self.log(f"    {steps}: {att_type} from the earlier attempt shows up now — "
+                             f"not uploading it again")
+                    prior["types"].add(att_type)
+                    unconfirmed.pop(att_type, None)
+                    continue
                 self.log(f"    {steps}: Uploading {att_type}...")
-                self.upload_single_attachment(path, att_type, wait)
+                try:
+                    self.upload_single_attachment(path, att_type, wait, before=of_type)
+                except Exception:
+                    pend = self.__dict__.get("_unconfirmed_upload")
+                    if pend and pend[0] == path and pend[1] == att_type:
+                        unconfirmed[att_type] = pend[2]
+                    raise
+                unconfirmed.pop(att_type, None)
                 prior["types"].add(att_type)
 
             # Safety: dismiss the Add Attachment panel if still open so the

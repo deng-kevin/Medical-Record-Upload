@@ -66,6 +66,7 @@ u.logs = []; u.log = u.logs.append
 clicked = []
 class Btn:
     def __init__(self, row): self.row = row
+    def is_displayed(self): return True
 def script(js, *args):
     if "closest('tr" in js: return args[0].row
     if "triggerHandler" in js: clicked.append(args[0].row)

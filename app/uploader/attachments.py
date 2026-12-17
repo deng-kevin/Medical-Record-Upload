@@ -55,7 +55,8 @@ class AttachmentsMixin:
                 return []
             if len(rows) != last:
                 last, since = len(rows), time.time()
-            elif time.time() - since >= settle or time.time() >= deadline:
+            # An empty list may still be loading: it must stay empty for 1 s.
+            elif time.time() - since >= (settle if rows else max(settle, 1.0)) or time.time() >= deadline:
                 return rows
             if time.time() >= deadline:
                 return rows
@@ -151,14 +152,27 @@ class AttachmentsMixin:
             return False
         return self._row_names_file(text, file_path)
 
+    _REVIEWED_SEL = "button[ng-click='specResCtrl.onReviewed(attachment,true)']"
+
+    def _reviewed_buttons(self):
+        """The Reviewed buttons shown on the page (a hidden template or collapsed
+        row's button is not one)."""
+        shown = []
+        for btn in self.driver.find_elements(By.CSS_SELECTOR, self._REVIEWED_SEL):
+            try:
+                if btn.is_displayed():
+                    shown.append(btn)
+            except StaleElementReferenceException:
+                continue
+        return shown
+
     def _reviewed_button_count(self):
         try:
-            return len(self.driver.find_elements(
-                By.CSS_SELECTOR, "button[ng-click='specResCtrl.onReviewed(attachment,true)']"))
+            return len(self._reviewed_buttons())
         except Exception:
             return 0
 
-    def _click_reviewed_for_file(self, file_path, allow_last_guess=True, need_name=False):
+    def _click_reviewed_for_file(self, file_path, allow_last_guess=True, need_name=False, _again=False):
         """Scroll the specimen list and click Reviewed on the report just uploaded.
 
         allow_last_guess=False (retry without a new upload): only click a button
@@ -175,14 +189,7 @@ class AttachmentsMixin:
         time.sleep(0.15)
         buttons = []
         for _try in range(3):
-            buttons = []
-            for btn in self.driver.find_elements(
-                By.CSS_SELECTOR, "button[ng-click='specResCtrl.onReviewed(attachment,true)']"
-            ):
-                try:
-                    buttons.append(btn)
-                except StaleElementReferenceException:
-                    continue
+            buttons = self._reviewed_buttons()
             if buttons:
                 break
             time.sleep(0.8)
@@ -208,6 +215,10 @@ class AttachmentsMixin:
         if len(matched) == 1:
             target = matched[0]
             self.log("    Step 7: Reviewed button is on the row for this file")
+        elif matched:
+            # The same report attached more than once: the newest of its rows.
+            target = matched[-1]
+            self.log(f"    Step 7: {len(matched)} rows name this file — using the last one")
         elif need_name:
             self.log(f"    ✗ No new Reviewed button appeared and none of the {len(buttons)} "
                      f"names this file — not guessing (it would be an older report)")
@@ -228,11 +239,21 @@ class AttachmentsMixin:
                 f"    Step 7: {len(buttons)} Reviewed buttons, filename not on a row — "
                 "using the last one (the new upload)"
             )
-        self._scroll_into_panel(target)
-        time.sleep(0.1)
-        self.driver.execute_script(
-            "angular.element(arguments[0]).triggerHandler('click');", target
-        )
+        try:
+            self._scroll_into_panel(target)
+            time.sleep(0.1)
+            self.driver.execute_script(
+                "angular.element(arguments[0]).triggerHandler('click');", target
+            )
+        except StaleElementReferenceException:
+            # The list was redrawn under the click: look again, once.
+            if _again:
+                self.log("    ✗ The report list kept changing — Reviewed not clicked")
+                self._reviewed_miss = "ambiguous"
+                return False
+            self.log("    Step 7: the report list was redrawn — looking again")
+            time.sleep(0.5)
+            return self._click_reviewed_for_file(file_path, allow_last_guess, need_name, _again=True)
         time.sleep(0.5)   # kept: lets SIS save Reviewed before the next search
         return True
 
@@ -256,12 +277,17 @@ class AttachmentsMixin:
             time.sleep(0.2)
         return False if (before and now) else None
 
-    def upload_single_attachment(self, file_path, attachment_type, wait):
-        """Upload a single attachment with specified type"""
+    def upload_single_attachment(self, file_path, attachment_type, wait, before=None):
+        """Upload a single attachment with specified type. before: this type's rows
+        from a settled read of the list (one quick read here when not given).
+        After a failure, self._unconfirmed_upload is (file_path, type, rows before)
+        when Done was clicked but the new row wasn't seen: it may have landed."""
+        self._unconfirmed_upload = None
         try:
             # The list as it is now: an earlier attachment of the same type (a return
             # visit) must not count as this upload.
-            before = self._rows_of_type(attachment_type)
+            if before is None:
+                before = self._rows_of_type(attachment_type)
 
             # Step: Click "Add Attachment" button
             self.log(f"      → Clicking 'Add Attachment'...")
@@ -322,6 +348,7 @@ class AttachmentsMixin:
                 self.log(f"      → (modal close timeout, waiting 2s extra)")
                 time.sleep(2)
 
+            self._unconfirmed_upload = (file_path, attachment_type, len(before))
             confirmed = self._confirm_upload(file_path, attachment_type, before)
             if confirmed is False:
                 raise Exception(
@@ -336,6 +363,7 @@ class AttachmentsMixin:
                     )
                 self.log(f"      ⚠ Could not re-read the attachment list to confirm {attachment_type}")
 
+            self._unconfirmed_upload = None
             self.log(f"      ✓ Successfully uploaded {attachment_type}")
 
         except Exception as e:

@@ -95,11 +95,15 @@ class SettingsMixin:
             try:
                 os.replace(self._processed_path, kept)
             except Exception as e:
+                saved = self._processed_entries
                 try:                              # renaming failed: empty it instead
                     self._processed_entries = []
                     self._write_processed_atomic()
                     kept = ""
                 except Exception:
+                    # Not cleared: the history in memory stays whole, so the next
+                    # upload doesn't save a history of one file over the real one.
+                    self._processed_entries = saved
                     self.log(f"⚠ Could not clear the history: {e}")
                     return None
             folder = os.path.dirname(self._processed_path)
@@ -339,9 +343,11 @@ class SettingsMixin:
                 or self.__dict__.get("processing")):
             return False
         sig = self._folder_signature(folder)
+        if sig is None:
+            return False      # can't be read right now (a network drive): keep the last list
         before = self.__dict__.get("_folder_sig")
         self._folder_sig = sig
-        if sig is None or before is None or sig == before:
+        if before is None or sig == before:
             return False
         added = len({n for n, _ in sig} - {n for n, _ in before})
         self._update_files_label()
@@ -495,19 +501,32 @@ class SettingsMixin:
     def _unclosed_path(self):
         return os.path.join(self._data_dir, "unclosed_cases.json")
 
-    def _load_unclosed(self):
+    def _load_unclosed(self, for_change=False):
         """[{mrn, date, file, reason, when}] — [] when there is none or it can't be read.
-        An unreadable file is copied aside first (…json.unreadable-<date>), so the
-        next save doesn't wipe out the cases it listed without a trace."""
+        A file that isn't a list of cases is copied aside first (…json.unreadable-<date>),
+        so the next save doesn't wipe out the cases it listed without a trace. A file
+        that can't be opened for a moment (Windows: being replaced, or an antivirus
+        scan) is tried again; if it still can't, for_change=True raises OSError so the
+        change is skipped instead of saving a list without the cases on file."""
         path = self._unclosed_path()
+        for attempt in range(5):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                break
+            except FileNotFoundError:
+                return []
+            except OSError:
+                if attempt == 4:
+                    if for_change:
+                        raise
+                    return []
+                time.sleep(0.1)
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(text)
             if not isinstance(data, list):
                 raise ValueError("expected a list")
             return [e for e in data if isinstance(e, dict) and e.get("mrn") and e.get("date")]
-        except FileNotFoundError:
-            return []
         except Exception as e:
             try:
                 import shutil
@@ -525,7 +544,14 @@ class SettingsMixin:
             tmp = self._unclosed_path() + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(items, f, indent=1)
-            os.replace(tmp, self._unclosed_path())
+            for attempt in range(5):      # the list may be open for a moment (Windows)
+                try:
+                    os.replace(tmp, self._unclosed_path())
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.1)
         except Exception as e:
             self.log(f"⚠ Could not save the list of unclosed cases: {e}")
         self._ui(self._refresh_close_cases_btn)
@@ -534,8 +560,13 @@ class SettingsMixin:
         """A run left this case open: keep it for Close Unclosed Cases (one entry per
         MRN + case date; a newer reason replaces the old one)."""
         with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
-            items = [e for e in self._load_unclosed()
-                     if (e["mrn"], e["date"]) != (mrn, date)]
+            try:
+                items = [e for e in self._load_unclosed(for_change=True)
+                         if (e["mrn"], e["date"]) != (mrn, date)]
+            except OSError as e:
+                self.log(f"⚠ The list of unclosed cases couldn't be opened ({e}); "
+                         f"MRN {mrn}, case {date} was not added to it")
+                return
             items.append({"mrn": mrn, "date": date, "file": os.path.basename(file_path or ""),
                           "reason": reason, "when": time.strftime("%Y-%m-%d %H:%M")})
             self._save_unclosed(items)
@@ -543,7 +574,10 @@ class SettingsMixin:
     def _set_unclosed_reason(self, mrn, date, reason):
         """Update why a listed case is still open (its place in the list stays)."""
         with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
-            items = self._load_unclosed()
+            try:
+                items = self._load_unclosed(for_change=True)
+            except OSError:
+                return                    # left as it is: never saved without the others
             for e in items:
                 if (e["mrn"], e["date"]) == (mrn, date):
                     e["reason"] = reason
@@ -552,7 +586,10 @@ class SettingsMixin:
     def _forget_unclosed(self, mrn, date):
         """The case is closed now (by a run or by Close Unclosed Cases)."""
         with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
-            items = self._load_unclosed()
+            try:
+                items = self._load_unclosed(for_change=True)
+            except OSError:
+                return                    # left as it is: never saved without the others
             keep = [e for e in items if (e["mrn"], e["date"]) != (mrn, date)]
             if len(keep) != len(items):
                 self._save_unclosed(keep)
@@ -612,5 +649,13 @@ class SettingsMixin:
             with open(tmp, 'w', encoding='utf-8') as f:
                 json.dump(self._settings, f, indent=2)
             os.replace(tmp, self._config_path)
-        except Exception:
-            pass
+            self._settings_save_warned = False
+        except Exception as e:
+            # Said once (it is called often), so lost settings are never a mystery.
+            if not self.__dict__.get("_settings_save_warned"):
+                self._settings_save_warned = True
+                try:
+                    self.log(f"⚠ Settings could not be saved ({short_error(e)}); they will be "
+                             f"lost when the program closes.")
+                except Exception:
+                    pass
