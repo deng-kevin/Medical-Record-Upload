@@ -198,6 +198,7 @@ class GuiMixin:
                                         font=bold_font, spacing1=6, spacing3=6)
         self.log_text.tag_configure("check", background="#455a64", foreground="white",
                                     font=bold_font, spacing1=6, spacing3=6)
+        self._setup_log_find(log_frame)
 
         # Make the window resizable
         self.root.columnconfigure(0, weight=1)
@@ -208,6 +209,106 @@ class GuiMixin:
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
     
+    # ------------------------------------------------------------------ #
+    #  Find in the log (Ctrl+F)                                           #
+    # ------------------------------------------------------------------ #
+
+    def _setup_log_find(self, log_frame):
+        """A find bar under the log, hidden until Ctrl+F: every match is marked,
+        Enter / ▼ goes to the next, Shift+Enter / ▲ to the one before, Escape
+        closes it. It starts at the newest match (the end of the log)."""
+        bar = ttk.Frame(log_frame)
+        self._find_bar = bar
+        self._find_var = tk.StringVar()
+        self._find_hits, self._find_at = [], -1
+        ttk.Label(bar, text="Find in log:").pack(side=tk.LEFT)
+        self._find_entry = ttk.Entry(bar, textvariable=self._find_var, width=32)
+        self._find_entry.pack(side=tk.LEFT, padx=(6, 4))
+        ttk.Button(bar, text="▲", width=3, command=lambda: self._find_step(-1)).pack(side=tk.LEFT)
+        ttk.Button(bar, text="▼", width=3, command=lambda: self._find_step(1)).pack(side=tk.LEFT,
+                                                                                   padx=(2, 0))
+        self._find_count = ttk.Label(bar, text="", foreground="#555555")
+        self._find_count.pack(side=tk.LEFT, padx=10)
+        ttk.Button(bar, text="✕", width=3, command=self._find_close).pack(side=tk.RIGHT)
+        self.log_text.tag_configure("found", background="#fff59d", foreground="black")
+        self.log_text.tag_configure("found_now", background="#ffb74d", foreground="black")
+        self._find_var.trace_add("write", lambda *a: self._find_refresh())
+        self._find_entry.bind("<Return>", lambda e: self._find_step(1))
+        self._find_entry.bind("<Shift-Return>", lambda e: self._find_step(-1))
+        self._find_entry.bind("<Escape>", self._find_close)
+        for key in ("<Control-f>", "<Control-F>"):
+            self.root.bind(key, self._find_open)
+
+    def _find_open(self, event=None):
+        self._find_bar.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(6, 0))
+        self._find_entry.focus_set()
+        self._find_entry.select_range(0, tk.END)
+        self._find_refresh()
+        return "break"
+
+    def _find_close(self, event=None):
+        for tag in ("found", "found_now"):
+            self.log_text.tag_remove(tag, "1.0", tk.END)
+        self._find_hits, self._find_at = [], -1
+        self._find_bar.grid_remove()
+        self.log_text.focus_set()
+        return "break"
+
+    def _find_search(self):
+        """Mark every match; returns where each starts (at most 5000)."""
+        t, q = self.log_text, self._find_var.get()
+        for tag in ("found", "found_now"):
+            t.tag_remove(tag, "1.0", tk.END)
+        hits = []
+        if q:
+            at = "1.0"
+            while len(hits) < 5000:
+                pos = t.search(q, at, stopindex=tk.END, nocase=True)
+                if not pos:
+                    break
+                end = f"{pos}+{len(q)}c"
+                t.tag_add("found", pos, end)
+                hits.append(pos)
+                at = end
+        # Above the run banners' and colours' own looks.
+        t.tag_raise("found")
+        t.tag_raise("found_now")
+        return hits
+
+    def _find_refresh(self):
+        """The text to find changed: mark it again and show the newest match."""
+        self._find_hits = self._find_search()
+        self._find_at = len(self._find_hits) - 1
+        self._find_show()
+
+    def _find_step(self, step):
+        """Next (1) or previous (-1) match. Searched again first: the log keeps
+        growing while the bar is open."""
+        current = self._find_hits[self._find_at] if 0 <= self._find_at < len(self._find_hits) else None
+        self._find_hits = self._find_search()
+        if not self._find_hits:
+            self._find_at = -1
+        elif current in self._find_hits:
+            self._find_at = (self._find_hits.index(current) + step) % len(self._find_hits)
+        else:
+            self._find_at = (len(self._find_hits) - 1) if step < 0 else 0
+        self._find_show()
+        return "break"
+
+    def _find_show(self):
+        t, q = self.log_text, self._find_var.get()
+        t.tag_remove("found_now", "1.0", tk.END)
+        if not q:
+            self._find_count.config(text="")
+        elif not self._find_hits:
+            self._find_count.config(text="no match")
+        else:
+            pos = self._find_hits[self._find_at]
+            t.tag_add("found_now", pos, f"{pos}+{len(q)}c")
+            t.see(pos)
+            more = "+" if len(self._find_hits) >= 5000 else ""
+            self._find_count.config(text=f"{self._find_at + 1} of {len(self._find_hits)}{more}")
+
     # The troubleshooting guide is being rewritten: most problems are now caught
     # by the program itself (Check Files, the SIS check, retries, the results
     # window), so the old guide no longer applied.

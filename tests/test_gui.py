@@ -588,5 +588,32 @@ check("a run's start and end bars share its colour",
 check("bar colours are real backgrounds", app.log_text.tag_cget(tag_at(f"▌ RUN {last}  ·")[0], "background") != "")
 check("column-reading lines are not in the log", "one column at a time" not in full and "Column: " not in full)
 
+# Find in the log (Ctrl+F): every match marked, starting at the newest; Enter and
+# Shift+Enter move through them; the count says where; Escape closes the bar.
+app.log("FINDME first 70001"); app.log("other line"); app.log("findme second 70001"); pump(root, 0.3)
+app._find_open(); pump(root, 0.1)
+check("Ctrl+F shows the find bar", app._find_bar.winfo_ismapped())
+check("Ctrl+F is bound on the window", bool(root.bind("<Control-f>")))
+app._find_var.set("findme"); pump(root, 0.1)
+n = len(app._find_hits)
+check(f"every match is marked, case ignored ({n} found)",
+      n >= 2 and len(app.log_text.tag_ranges("found")) == 2 * n)
+cur = lambda: app.log_text.get(*app.log_text.tag_ranges("found_now")[:2])
+line_of = lambda: app.log_text.get(f"{app.log_text.tag_ranges('found_now')[0]} linestart",
+                                   f"{app.log_text.tag_ranges('found_now')[0]} lineend")
+check("it starts at the newest match", "second" in line_of() and cur().lower() == "findme")
+check(f"…and says where ({app._find_count.cget('text')})", app._find_count.cget("text") == f"{n} of {n}")
+app._find_entry.event_generate("<Shift-Return>"); pump(root, 0.1)
+check("Shift+Enter: the match before", "first" in line_of())
+app._find_entry.event_generate("<Return>"); pump(root, 0.1)
+check("Enter: the next one", "second" in line_of())
+app._find_entry.event_generate("<Return>"); pump(root, 0.1)
+check("…past the last it wraps to the first", app._find_count.cget("text") == f"1 of {n}")
+app._find_var.set("no such text zzz"); pump(root, 0.1)
+check("nothing found: says so", app._find_count.cget("text") == "no match" and not app.log_text.tag_ranges("found"))
+app._find_entry.event_generate("<Escape>"); pump(root, 0.2)
+check("Escape closes the bar and clears the marks",
+      not app._find_bar.winfo_ismapped() and not app.log_text.tag_ranges("found"))
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

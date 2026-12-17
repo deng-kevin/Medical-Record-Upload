@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Show in SIS: open a run result's patient in Chrome with one click
+## Find in the log with Ctrl+F
 2026-12-16
+
+- **New: Ctrl+F opens a find bar under the log.** A run writes thousands of lines (the 16:39
+  run: about 3,600), so finding one patient meant scrolling.
+  - Every match is marked in yellow, and the current one in orange. Case is ignored.
+  - It starts at the **newest** match. **Enter** (or ▼) goes to the next one, **Shift+Enter**
+    (or ▲) to the one before, wrapping around. A count shows "3 of 12", or "no match".
+  - The log keeps growing while the bar is open: each step searches again, so new lines count.
+  - **Escape** (or ✕) closes the bar and clears the marks.
+- Tests: the real window marks every match, starts at the newest, steps both ways and wraps,
+  says "no match", and Escape closes it.
+
+## Show in SIS: open a run result's patient in Chrome with one click
+2026-12-16 · `4fac97f`
 
 - **New in the run results window: Show in SIS.** Select a row, for example a failed upload or
   a case not closed, and click **Show in SIS**. The program:

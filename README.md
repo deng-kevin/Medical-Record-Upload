@@ -212,6 +212,9 @@ space from the log. Close it with **Close**, the X, or Escape:
   during a run, the run stops and nothing not yet uploaded is marked done. The same holds during
   Check Files' SIS check: when signed out it asks you to sign in again, and when Chrome is closed
   it stops looking patients up at once (the run checks them as it goes).
+- **Find in the log (Ctrl+F):** a find bar opens under the log. Every match is marked, starting
+  at the newest. **Enter** goes to the next one and **Shift+Enter** to the one before, with a
+  count like "3 of 12". **Escape** closes it. Handy for an MRN, a file name, or "✗".
 - **Copy OCR Debug:** copies the OCR debug report, to paste into the chat with Claude when the
   OCR misreads something. For every scanned file it shows what the OCR read, every correction
   (what you typed in Check Files, Check in SIS or a retry, or the spelling SIS found), and the
