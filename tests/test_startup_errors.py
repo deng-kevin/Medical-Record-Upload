@@ -1,5 +1,5 @@
 """Startup safety net: an error while starting is saved and shown, never silent."""
-import os, sys, subprocess, tempfile, shutil, importlib.util, types
+import io, os, sys, subprocess, tempfile, shutil, importlib.util, types
 here = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "app", "medical_records_uploader.py")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -36,11 +36,27 @@ real = ctypes.windll
 ctypes.windll = types.SimpleNamespace(user32=types.SimpleNamespace(
     MessageBoxW=lambda h, text, title, flags: shown.append((text, title, flags))))
 os.environ.pop("MRU_NO_ERROR_DIALOG", None)
+real_stderr = sys.stderr
+sys.stderr = None                    # as under pythonw (the shortcut): no console
 try:
     raise ModuleNotFoundError("No module named 'selenium'")
 except ModuleNotFoundError as e:
     m._report_fatal_error(type(e), e, e.__traceback__)
+finally:
+    sys.stderr = real_stderr
+# From a console (python.exe, a test): printed there, no box that would hang unseen.
+console = io.StringIO()
+sys.stderr = console
+try:
+    try:
+        raise ValueError("made-up console error")
+    except ValueError as e:
+        m._report_fatal_error(type(e), e, e.__traceback__)
+finally:
+    sys.stderr = real_stderr
 ctypes.windll = real
+check("started from a console: the error is printed there, and no box waits for a click",
+      "made-up console error" in console.getvalue() and len(shown) == 1)
 check("a message box is shown with the error and where it was saved",
       shown and "could not start" in shown[0][0] and "selenium" in shown[0][0] and "startup_error.txt" in shown[0][0])
 check("missing package -> the box says how to fix it", shown and "setup.bat" in shown[0][0])

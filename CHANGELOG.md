@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records: an MRN the scan didn't give, or got wrong, is found in SIS by name and DOB
+## Started from a console, a fatal error is printed instead of waiting in a hidden box
 2026-12-17
+
+- The program's last-resort error handler shows a Windows message box. This matters under
+  `pythonw` (the desktop shortcut and `launch.bat`), where there is no console.
+- Started with `python.exe` (scripts, tests), that box waited unseen for a click, and the
+  process hung with no output. It now prints the error to the console there. It is still saved
+  in `data/logs/startup_error.txt`.
+- The shortcut and `launch.bat` both use `pythonw`, so what you see doesn't change.
+- Test: with no console, the box is still shown; from a console, the error is printed and no
+  box is shown.
+
+## Records: an MRN the scan didn't give, or got wrong, is found in SIS by name and DOB
+2026-12-17 · `92743c4`
 
 - **Automatic correction instead of a question.** Before, when Check Files couldn't read a
   facesheet's MRN, it asked you to type it (twice in yesterday's logs). When the MRN found
