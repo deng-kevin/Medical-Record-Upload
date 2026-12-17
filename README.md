@@ -96,6 +96,8 @@ new since you last opened it (the newest 8; all of them are in `CHANGELOG.md`).
      the whole page is read only when either is missing there. If a name, MRN or date
      can't be read, it first reads the scan a second time with a despeckle filter (it removes
      dots and dust, as on a dirty scanner glass or a faxed page), and only then asks you to type it.
+     The question shows a picture of the top of the scan (MRN, name and dates), so you can read
+     it there without opening the PDF.
    - It looks up every patient in SIS and finds the case the run will use. In Records it also
      compares the facesheet's DOB with the birth date SIS shows for that MRN: when they differ,
      the MRN was probably misread as another patient's, so that chart is never opened and you are

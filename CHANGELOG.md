@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Tests: a test that passes on a second try says which error stopped the first
+## The MRN and name/DOB questions show a picture of the top of the scan
 2026-12-17
+
+- When a scan couldn't be read, the question showed the raw OCR text and an "Open File" button.
+  To see the real MRN or name, you opened the PDF in Chrome and came back.
+- Now both questions show the top 42% of the scan's first page, where the MRN, name, DOB and
+  dates are, drawn about 0.4 s after the question opens:
+  - Records' "MRN Not Found";
+  - Pathology's "Name / DOB Not Found".
+- The raw OCR text box is shorter when the picture is shown. The box is never taller than the
+  screen. "Open File" is still there for the rest of the scan.
+- No file, or no Poppler: the question looks as before.
+- Tests (real Poppler, made-up scan): the picture is the top of the page, 740 pixels wide, and
+  both questions show it. A missing file gives no picture.
+
+## Tests: a test that passes on a second try says which error stopped the first
+2026-12-17 · `328d51f`
 
 - `run_all.py` runs a failing test file once more, since a busy computer can push a timing
   test over its limit. When the first run stopped on an error, not a failed check, it only said

@@ -68,6 +68,28 @@ try:
     got = u.extract_mrn_from_pdf(low)
     check(f"MRN in the bottom half: the whole page is read too ({got})", got == "70456")
     check(f"…and its date ({u._extract_date_of_service()})", u._extract_date_of_service() == "11/30/2026")
+
+    # The question box's picture of the scan's top (MRN, name and dates).
+    import tkinter as tk
+    root = tk.Tk(); root.withdraw()
+    u.root = root
+    pv = u._scan_preview(usual)
+    check(f"picture for the question box: top of the page, 740 wide ({pv and (pv.width(), pv.height())})",
+          pv is not None and pv.width() == 740 and 300 < pv.height() < 500)
+    check("no picture for a file that isn't there (the box opens without one)",
+          u._scan_preview(os.path.join(work, "missing.pdf")) is None)
+    shown = []
+    def look_then_skip():
+        box = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
+        shown.extend(w for w in box.winfo_children() if isinstance(w, tk.Label) and w.cget("image"))
+        box.destroy()
+    root.after(800, look_then_skip)
+    answer = u._ask_mrn_manually("scan_001.pdf", "raw text", full_path=usual)
+    check("the MRN question box shows the picture", answer is None and len(shown) == 1)
+    root.after(800, look_then_skip); shown.clear()
+    u._ask_search_string_manually("scan_004.pdf", "raw text", full_path=low)
+    check("the Pathology name/DOB question box shows it too", len(shown) == 1)
+    root.destroy()
 finally:
     shutil.rmtree(work, ignore_errors=True)
 print("\nALL PASS" if ok else "\nSOME FAILED")

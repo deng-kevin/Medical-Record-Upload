@@ -1077,7 +1077,10 @@ class GuiMixin:
 
         dialog = tk.Toplevel(self.root)
         dialog.title(dialog_title or "MRN Not Found")
-        dialog.geometry("620x480")
+        # The top of the scan, where the patient's details are, so they can be read
+        # here instead of opening the PDF in Chrome.
+        preview = self._scan_preview(full_path) if full_path else None
+        dialog.geometry(f"780x{min(860, self.root.winfo_screenheight() - 80)}" if preview else "620x480")
         dialog.resizable(True, True)
         dialog.grab_set()
 
@@ -1090,10 +1093,15 @@ class GuiMixin:
             ttk.Button(file_frame, text="Open File",
                        command=lambda: self._open_pdf_in_chrome(full_path)).pack(side=tk.LEFT, padx=(10, 0))
 
+        if preview:
+            dialog._preview = preview          # Tk shows nothing if the image is not kept
+            ttk.Label(dialog, text="Top of the scan:").pack(pady=(8, 2))
+            tk.Label(dialog, image=preview, borderwidth=1, relief="solid").pack(padx=10)
+
         if ocr_hint:
             ttk.Label(dialog, text="OCR text (raw):").pack(pady=(10, 2))
-            hint_box = scrolledtext.ScrolledText(dialog, height=10, width=72, wrap=tk.WORD,
-                                                 font=('Courier', 8))
+            hint_box = scrolledtext.ScrolledText(dialog, height=5 if preview else 10, width=72,
+                                                 wrap=tk.WORD, font=('Courier', 8))
             hint_box.pack(padx=10, fill=tk.BOTH, expand=True)
             hint_box.insert('1.0', ocr_hint)
             hint_box.configure(state='disabled')
@@ -1145,6 +1153,24 @@ class GuiMixin:
             entry.focus_set()
         dialog.wait_window()
         return result[0]
+
+    def _scan_preview(self, path, top=0.42, width=740):
+        """The top `top` of the scan's first page as a Tk image `width` pixels wide,
+        or None (no file, no Poppler, or it can't be drawn). About 0.3 s."""
+        try:
+            from PIL import Image, ImageTk
+            bin_dir = self.__dict__.get("_poppler_bin")
+            pages = pdf2image.convert_from_path(
+                path, dpi=110, first_page=1, last_page=1, grayscale=True,
+                **({"poppler_path": bin_dir} if bin_dir else {}))
+            if not pages:
+                return None
+            page = pages[0]
+            part = page.crop((0, 0, page.width, int(page.height * top)))
+            height = max(1, int(part.height * width / part.width))
+            return ImageTk.PhotoImage(part.resize((width, height), Image.LANCZOS))
+        except Exception:
+            return None
 
     @staticmethod
     def _clean_typed_mrn(text):
@@ -1206,7 +1232,10 @@ class GuiMixin:
         dialog_title: window title; if it contains 'Retry', OK button becomes 'Retry'."""
         dialog = tk.Toplevel(self.root)
         dialog.title(dialog_title or "Name / DOB Not Found")
-        dialog.geometry("620x480")
+        # The top of the scan, where the patient's details are, so they can be read
+        # here instead of opening the PDF in Chrome.
+        preview = self._scan_preview(full_path) if full_path else None
+        dialog.geometry(f"780x{min(860, self.root.winfo_screenheight() - 80)}" if preview else "620x480")
         dialog.resizable(True, True)
         dialog.grab_set()
 
@@ -1219,10 +1248,15 @@ class GuiMixin:
             ttk.Button(file_frame, text="Open File",
                        command=lambda: self._open_pdf_in_chrome(full_path)).pack(side=tk.LEFT, padx=(10, 0))
 
+        if preview:
+            dialog._preview = preview          # Tk shows nothing if the image is not kept
+            ttk.Label(dialog, text="Top of the scan:").pack(pady=(8, 2))
+            tk.Label(dialog, image=preview, borderwidth=1, relief="solid").pack(padx=10)
+
         if ocr_hint:
             ttk.Label(dialog, text="OCR text (raw):").pack(pady=(10, 2))
-            hint_box = scrolledtext.ScrolledText(dialog, height=10, width=72, wrap=tk.WORD,
-                                                 font=('Courier', 8))
+            hint_box = scrolledtext.ScrolledText(dialog, height=5 if preview else 10, width=72,
+                                                 wrap=tk.WORD, font=('Courier', 8))
             hint_box.pack(padx=10, fill=tk.BOTH, expand=True)
             hint_box.insert('1.0', ocr_hint)
             hint_box.configure(state='disabled')
