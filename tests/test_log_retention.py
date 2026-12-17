@@ -52,6 +52,18 @@ trim_logs(d)
 left = sorted(os.listdir(d))
 check("at most 30 logs, the newest", len(left) == 30 and left[-1] == "upload_log_20261215_143900.txt")
 
+# A session with no work but an error is kept (the newest such one only).
+d = tempfile.mkdtemp(prefix="logs_err_")
+ERR = QUIET + "[10:00:05.000] ERROR: Chrome could not start\nTraceback (most recent call last):\n"
+write("upload_log_20261216_090000.txt", RUN)
+write("upload_log_20261216_100000.txt", ERR)      # an older error session
+write("upload_log_20261216_110000.txt", ERR)      # the newest error session
+write("upload_log_20261216_120000.txt", QUIET)    # opened and closed after it
+trim_logs(d)
+left = sorted(os.listdir(d))
+check("the newest log with an error is kept even with no work in it; older ones and quiet ones go",
+      left == ["upload_log_20261216_090000.txt", "upload_log_20261216_110000.txt"])
+
 trim_logs(tempfile.mkdtemp(prefix="logs_empty_"))
 check("an empty logs folder is fine", True)
 print("\nALL PASS" if ok else "\nSOME FAILED")

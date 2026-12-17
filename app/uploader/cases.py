@@ -573,8 +573,8 @@ class CasesMixin:
         """
         self._last_sign_incomplete = None
         self._last_close_note = None   # why it stayed open, for the unclosed-cases list
-        if not target_date:
-            # Without the case's date the right sign icon can't be told apart, and the
+        if not re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{4}\s*", target_date or ""):
+            # Without the case's date (or with "--", "N/A" in its place) the right sign icon can't be told apart, and the
             # icon is a sign/un-sign toggle: the first one on the page could reopen a
             # signed case, or close another one.
             self.log("    Close case: the case's date is not known — not closing it (close it in SIS)")

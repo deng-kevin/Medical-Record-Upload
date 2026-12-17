@@ -8,6 +8,8 @@ class CheckFilesMixin:
     def check_files(self):
         """Scan every facesheet in the batch folder for its MRN.
         Files that fail OCR prompt the user for a manual entry."""
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            return     # F5 or a late click during a run or Check Files: never twice
         if not self.batch_folder:
             messagebox.showerror("Error", "Please select a batch folder first")
             return

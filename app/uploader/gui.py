@@ -595,7 +595,17 @@ class GuiMixin:
         return box.get("value")
 
     def _pump_ui(self):
-        """Main thread, every 100 ms: show queued log lines, then run queued UI calls."""
+        """Main thread, every 100 ms: show queued log lines, then run queued UI calls.
+        The next pass is booked first: a call that opens a box (it waits for you)
+        doesn't hold up the log and the other calls meanwhile."""
+        try:
+            self.root.after(100, self._pump_ui)
+        except tk.TclError:
+            return     # window destroyed
+        depth = self.__dict__.get("_pump_depth", 0)
+        if depth >= 3:
+            return     # boxes open inside boxes: wait for one to close
+        self._pump_depth = depth + 1
         try:
             self._flush_log_queue()
             for _ in range(200):
@@ -607,16 +617,13 @@ class GuiMixin:
                     fn(*args, **kwargs)
                 except Exception as e:
                     try:
-                        with self.__dict__.setdefault("_log_lock", threading.Lock()):
-                            self._log_file.write(f"[{time.strftime('%H:%M:%S')}] UI update failed: {e}\n")
+                        self._log_file_only(f"UI update failed ({getattr(fn, '__name__', fn)}): "
+                                            f"{short_error(e)}\n" + traceback.format_exc())
                     except Exception:
                         pass
                 self._flush_log_queue()
         finally:
-            try:
-                self.root.after(100, self._pump_ui)
-            except tk.TclError:
-                pass   # window destroyed
+            self._pump_depth = depth
 
     def _set_title_progress(self, text=None):
         """Show run progress in the window title so it's visible from the taskbar."""
@@ -1001,6 +1008,10 @@ class GuiMixin:
         if not mrn:
             self.log("[TEST] MRN dialog was skipped / cancelled")
             return
+        # It drives Chrome: never while a run, Check Files or Show in SIS does.
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            messagebox.showinfo("Input Test", "Wait until the run or Check Files has finished.")
+            return
 
         self.log(f"[TEST] MRN entered: {mrn} — navigating to patient profile...")
 
@@ -1241,7 +1252,9 @@ class GuiMixin:
                         eta_str = f"~{s}s remaining"
                     if not stop_event.is_set():
                         self._ui(self.progress_var.set, f"{prefix}  —  {eta_str}")
-                    self._eta_countdown_secs = secs - 1
+                    # Only if the run hasn't set a new estimate meanwhile.
+                    if self._eta_countdown_secs == secs:
+                        self._eta_countdown_secs = secs - 1
                 elif not stop_event.is_set():
                     self._ui(self.progress_var.set, prefix)
             time.sleep(1)

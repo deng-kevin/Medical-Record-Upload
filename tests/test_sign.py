@@ -191,6 +191,9 @@ u.driver = NoTouch()
 check("closing without the case's date: refused, the page isn't touched",
       u.sign_department(None, "00000", target_date=None) is False
       and any("date is not known" in l for l in u.logs))
+check("…nor with a placeholder such as '--' or 'N/A' in the date's place",
+      u.sign_department(None, "00000", target_date="--") is False
+      and u.sign_department(None, "00000", target_date="N/A") is False)
 
 # The sign pop-up's text, without its own buttons' labels run into the end.
 class _TextDriver:

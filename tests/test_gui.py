@@ -742,5 +742,31 @@ check("…the left-over scan is named in the summary",
       "Not uploaded:           1 scan(s) left over after the last group of 3: scan_99.pdf" in text)
 os.remove(extra)
 
+# During a run, Check Files can't be started (button or F5), even after a late
+# "Check Files finished" update.
+app._run_active = True
+app._set_checking_state(False)
+started = []
+real_set = app._set_checking_state
+app._set_checking_state = lambda a: started.append(a)
+app.check_files()
+app._set_checking_state = real_set
+check("during a run: Check Files stays off after a late update, and F5 starts nothing",
+      str(app.check_btn["state"]) == "disabled" and started == [])
+app._run_active = False
+app._set_checking_state(False)
+check("…and is usable again after the run", str(app.check_btn["state"]) == "normal")
+
+# A queued window update that fails is written to the log file with its traceback.
+def broken_update():
+    raise ValueError("made-up failure")
+t = threading.Thread(target=lambda: app._ui(broken_update)); t.start(); t.join()   # queued, as a run does
+pump(root, 0.4)
+app._log_file.flush()
+logged = open(app._log_file.name, encoding="utf-8", errors="replace").read()
+check("a failed window update is in the log file with its traceback",
+      "UI update failed (broken_update)" in logged and "made-up failure" in logged
+      and "Traceback" in logged)
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

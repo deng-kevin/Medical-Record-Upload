@@ -4,8 +4,28 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Upload and settings fixes from a review: a slow SIS list never causes a second upload, and more
+## Window and start-up fixes from a review: Input Test never drives Chrome during a run, and more
 2026-12-17
+
+A code review of the window and start-up code (`gui.py`, `app.py`) found these. Each is fixed and
+tested.
+
+- **Input Test (in Settings) no longer drives Chrome while a run or Check Files is using it.** It
+  could open another patient's chart in the middle of an upload.
+- **Check Files can't be started during a run**, by the button or F5, even after a late "Check
+  Files finished" update turned the button back on. It would have reset what the run was using.
+- **A message box that opens during a run no longer freezes the log** and the run's other window
+  updates until it's closed: the next pass of the update loop is booked before the calls run.
+- **A window update that fails is written to the log file with its traceback**, instead of one
+  short line.
+- **The log of a session that ended in an error is kept** even when no run or Check Files
+  happened (the newest such log only), so a failed start can still be looked at.
+- **The time-left countdown no longer overwrites a fresh estimate** with the old one.
+- **A case is never closed with a placeholder ("--", "N/A") where its date should be.**
+- Left as it is: the F10 delete shortcut (switched off in the code).
+
+## Upload and settings fixes from a review: a slow SIS list never causes a second upload, and more
+2026-12-17 · `a02726e`
 
 A code review of the upload checks and saved lists (`attachments.py`, `settings.py`) found these.
 Each is fixed and tested.

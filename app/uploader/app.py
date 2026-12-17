@@ -23,16 +23,22 @@ def trim_logs(logs_dir, keep=3, most=30):
     yesterday's run log. (Logs name patients, so they are not kept for long.)"""
     logs = sorted(os.path.join(logs_dir, f) for f in os.listdir(logs_dir)
                   if f.startswith("upload_log_") and f.endswith(".txt"))
-    worked = []
+    worked, idle = [], []
     for path in logs:
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                did_work = "\u258c " in f.read()      # the RUN / CHECK FILES bars
+                text = f.read()
         except OSError:
             continue
-        if did_work:
+        if "\u258c " in text:                      # the RUN / CHECK FILES bars
             worked.append(path)
         else:
+            idle.append((path, bool(re.search(r"Traceback|ERROR|CRITICAL|Something went wrong", text))))
+    # A session with no work is deleted, except the newest one that recorded an
+    # error (Chrome didn't open, a crash): kept so it can still be looked at.
+    newest_error = next((p for p, err in reversed(idle) if err), None)
+    for path, _err in idle:
+        if path != newest_error:
             try:
                 os.remove(path)
             except OSError:
@@ -433,8 +439,10 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         """While Check Files is scanning, Start stays off: both share the
         manual-input dialogs, and a run would use a half-built cache."""
         self._checking = active
-        self.check_btn['state'] = 'disabled' if active else 'normal'
-        if not getattr(self, "_run_active", False):
+        # During a run Check Files stays off (it would reset what the run is using).
+        running = getattr(self, "_run_active", False)
+        self.check_btn['state'] = 'disabled' if (active or running) else 'normal'
+        if not running:
             self.start_btn['state'] = 'disabled' if active else 'normal'
             # Stop also ends a Check Files scan (it can take a few minutes now
             # that it looks every patient up in SIS).
