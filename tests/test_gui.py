@@ -493,6 +493,35 @@ check("results window counts it as worked on the automatic retry", "Worked on th
 for w in wins: w.destroy()
 app._ask_search_string_manually = lambda *a, **k: None
 
+# Results rows: a no-date pick on a file you skipped, a file left out in Check Files,
+# and a report an earlier attempt also put in another chart.
+app.clear_processed_history(); app._processed_files = set()
+pcalls.clear()
+names = sorted(f for f in os.listdir(app.batch_folder) if f.endswith(".pdf"))
+left = os.path.join(app.batch_folder, names[5])
+app._check_left_out = {left}
+def picky(fp, ss, wait, date_collected=None):
+    pcalls.append(fp)
+    if fp.endswith(names[1]):                                   # no date: a case picked, then fails
+        app._no_date_picks[fp] = ("03/02/2026", 0, ss); return False
+    if fp.endswith(names[2]):                                   # also in another chart
+        app._path_also_attached[fp] = "Other, Pat 02/02/1960"
+    return True
+app.process_path_patient = picky
+app._ask_search_string_manually = lambda *a, **k: None          # retry -> Skip
+start_run(); pump(root, 2.0)
+wins = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not app._settings_win]
+tr = [w for w in wins[0].winfo_children()[1].winfo_children() if w.winfo_class() == "Treeview"] if wins else []
+vals = [tuple(tr[0].item(i, "values"))[:2] for i in tr[0].get_children()] if tr else []
+check(f"skipped in the retry box: no 'Check case … attached' row for it ({vals})",
+      ("Skipped by you", names[1]) in vals and ("Check case", names[1]) not in vals)
+check("left out in Check Files: its own row, not 'Skipped by you'",
+      ("Left out", names[5]) in vals and ("Skipped by you", names[5]) not in vals and left not in pcalls)
+check("a report also put in another chart gets a 'Check chart' row",
+      ("Check chart", names[2]) in vals)
+for w in wins: w.destroy()
+app._check_left_out = set()
+
 # ---------- Start runs Check Files first, then the run by itself ----------
 app.clear_processed_history()
 app.check_files_complete = False

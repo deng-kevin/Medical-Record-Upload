@@ -124,11 +124,23 @@ class PathologyMixin:
             # Retry of a report that already reached the chart (Done was clicked on
             # an earlier attempt, only Reviewed failed): do not upload it a second time.
             prior = self._path_uploaded.get(file_path)
+            if prior and not prior.get("seen", True) and prior["search"] == search_string:
+                # The earlier attempt saw no new Reviewed button after Done. One more
+                # than before now: it landed since. Otherwise it did not: upload again.
+                self._scroll_specimen_lists()
+                if self._reviewed_button_count() > prior["before"]:
+                    prior["seen"] = True
+                else:
+                    self.log("    The earlier attempt's report never showed up in the chart — "
+                             "uploading it again")
+                    self._path_uploaded.pop(file_path, None)
+                    prior = None
             if prior and prior["search"] != search_string:
                 self.log(
                     f"    ⚠ An earlier attempt already uploaded this report to the patient "
                     f"found by '{prior['search']}'. Uploading it to this patient as well."
                 )
+                self.__dict__.setdefault("_path_also_attached", {})[file_path] = prior["search"]
                 prior = None
             if prior:
                 step = "7 (Reviewed — report uploaded on an earlier attempt)"
@@ -207,10 +219,6 @@ class PathologyMixin:
                 self.log(f"    Step 6: Modal close timeout — waiting 2s extra")
                 time.sleep(2)
 
-            # Done was accepted: the report is in the chart. Remember it so a
-            # retry only clicks Reviewed instead of uploading a duplicate.
-            self._path_uploaded[file_path] = {"search": search_string}
-
             # Wait for the new report's Reviewed button: the count must go up and
             # then hold steady briefly (was a fixed 1 s). If it never goes up within
             # 3 s, carry on as before — Step 7 still checks for a matching button.
@@ -231,17 +239,34 @@ class PathologyMixin:
                         break
                 time.sleep(0.1)
             else:
-                self.log(f"    Step 6: New Reviewed button not seen yet — continuing")
+                if grew_at is None:
+                    self.log(f"    Step 6: New Reviewed button not seen yet — continuing")
+                else:
+                    self.log(f"    Step 6: New Reviewed button seen, the list still changing — continuing")
+            seen = grew_at is not None
+
+            # Done was clicked. Remember it so a retry doesn't upload a duplicate: with
+            # a new Reviewed button seen, a retry only clicks Reviewed; without one, a
+            # retry first counts the buttons again to tell whether it ever landed.
+            self._path_uploaded[file_path] = {"search": search_string, "seen": seen,
+                                              "before": reviewed_before}
 
             # Step 7: Reviewed — scroll to the new report and press it.
-            # No Reviewed button means the upload did not finish.
+            # No Reviewed button means the upload did not finish. Without a new
+            # button, only one whose row names this file is used (any other one
+            # belongs to an older report).
             step = "7 (Reviewed button)"
             self.log(f"    Step 7: Clicking Reviewed...")
-            if not self._click_reviewed_for_file(file_path):
+            if not self._click_reviewed_for_file(file_path, allow_last_guess=seen,
+                                                 need_name=not seen and reviewed_before > 0):
                 self.log("    ✗ No Reviewed button — this file is not complete")
                 self._last_failure_hint = (
                     "The report was uploaded, but Reviewed could not be clicked. Retry clicks "
                     "Reviewed only (no second upload). If you mark it Reviewed by hand, click Skip."
+                ) if seen else (
+                    "No new report showed up in the chart after Done, so nothing was marked "
+                    "Reviewed (an older report's button was left alone). Retry checks the chart "
+                    "again and uploads the report once more if it isn't there."
                 )
                 self._note_failure(step)
                 return False
@@ -296,10 +321,12 @@ class PathologyMixin:
             failed_path_items = []    # (file_path, filename, search_string, date_collected) — upload failures, retry-able
             skipped_path_files = []   # (filename) — OCR failed, user skipped (no search string)
             user_skipped_path = []    # (filename, search_string) — user skipped during retry
+            left_out_path = []        # filenames left out in Check Files (SIS check)
             failure_hints = {}        # file_path -> why THIS file failed (shown in its retry box)
             auto_retried_ok = 0       # failed once, worked on the automatic retry
             self._no_date_picks = {}  # file_path -> case chosen without a readable date
             self._path_uploaded = {}
+            self._path_also_attached = {}   # file_path -> search of the chart an earlier attempt used
             batch_start_time = time.time()
             self._timing_begin()
 
@@ -317,7 +344,8 @@ class PathologyMixin:
             def live():
                 """The counts under the progress bar."""
                 self._ui(self._show_counts, successful, len(failed_path_items),
-                         len(already_done_files) + len(user_skipped_path) + len(skipped_path_files))
+                         len(already_done_files) + len(user_skipped_path) + len(skipped_path_files)
+                         + len(left_out_path))
 
             reached = 0
             for idx, filename in enumerate(pdf_files, 1):
@@ -343,7 +371,7 @@ class PathologyMixin:
                     continue
                 if self.check_files_complete and file_path in self._check_left_out:
                     self.log(f"  ↷ Skipped in Check Files (SIS check) — leaving it out")
-                    user_skipped_path.append((filename, "skipped in Check Files"))
+                    left_out_path.append(filename)
                     continue
 
                 # Use pre-scanned cache if Check Files was run, otherwise OCR now
@@ -378,6 +406,7 @@ class PathologyMixin:
                         if search_string == "__STOP__":
                             self.log("  — Stopped by user from the input dialog")
                             self.processing = False
+                            reached = idx - 1      # this file is counted as not reached
                             break
                         if search_string:
                             self.log(f"  ✓ Search string (manual): {search_string}")
@@ -501,7 +530,8 @@ class PathologyMixin:
                         if response == "__STOP__":
                             self.log("  — Retry stopped by user")
                             self.processing = False
-                            still_failed.extend(failed_path_items[i:])
+                            still_failed.append((fp, fn, current_ss, dc))   # with the search last tried
+                            still_failed.extend(failed_path_items[i + 1:])
                             self._dialog_polling_active = False
                             failed_path_items = still_failed
                             break
@@ -527,6 +557,7 @@ class PathologyMixin:
                             failure_hints[fp] = getattr(self, "_last_failure_hint", "") or ""
                             self.log(f"  ✗ Still failed — prompting again...")
                             self._note_fix(fp, "Retry failed" + (f": {failure_hints[fp]}" if failure_hints[fp] else ""))
+                            self._stop_if_browser_gone()   # Chrome closed: the loop ends; signed out: waits
                     else:
                         # Main Stop pressed mid-retry: keep this file in the failed list.
                         still_failed.append((fp, fn, current_ss, dc))
@@ -565,6 +596,13 @@ class PathologyMixin:
             self.log(f"Failed:                 {len(failed_path_items)}")
             self.log(f"Skipped (no OCR/input): {len(skipped_path_files)}")
             self.log(f"Skipped by user:        {len(user_skipped_path)}")
+            if left_out_path:
+                self.log(f"Left out in Check Files: {len(left_out_path)} (offered again next run)")
+            also = self.__dict__.get("_path_also_attached", {})
+            for fp, other in also.items():
+                self.log(f"⚠ {os.path.basename(fp)}: also in the chart found by '{other}' (an earlier "
+                         f"attempt) — remove it there if that was the wrong patient")
+                self._session_log(f"CHECK: {os.path.basename(fp)} also uploaded to the chart found by {other}")
 
             if already_done_files:
                 self.log(f"\nAlready processed (skipped):")
@@ -608,8 +646,18 @@ class PathologyMixin:
             for fn, ss in user_skipped_path:
                 rows.append(("Skipped by you", fn, f"Search: {ss}", "Marked processed during retry",
                              os.path.join(folder, fn)))
+            for fn in left_out_path:
+                rows.append(("Left out", fn, "", "Left out in Check Files; offered again next run",
+                             os.path.join(folder, fn)))
+            for fp, other in also.items():
+                rows.append(("Check chart", os.path.basename(fp), f"Search: {other}",
+                             "An earlier attempt also put this report in that patient's chart — "
+                             "remove it there if that patient was wrong", fp))
             failed_paths = {fp for fp, _fn, _ss, _dc in failed_path_items}
-            no_date_ok = [(fp, v) for fp, v in self._no_date_picks.items() if fp not in failed_paths]
+            skipped_names = {fn for fn, _ss in user_skipped_path}
+            # Only reports that reached the chart: not failed, not skipped in a retry box.
+            no_date_ok = [(fp, v) for fp, v in self._no_date_picks.items()
+                          if fp not in failed_paths and os.path.basename(fp) not in skipped_names]
             for fp, (case_date, others, ss) in no_date_ok:
                 rows.append(("Check case", os.path.basename(fp), f"Search: {ss}",
                              f"Collected date unreadable — attached to the {case_date} case"
@@ -620,6 +668,8 @@ class PathologyMixin:
                       ("Failed", len(failed_path_items)),
                       ("No name / DOB", len(skipped_path_files)),
                       ("Skipped by you", len(user_skipped_path)),
+                      ("Left out in Check Files", len(left_out_path)),
+                      ("Also in another chart (check)", len(also)),
                       ("Already processed earlier", len(already_done_files)),
                       ("Not reached (stopped)", total - reached)]
             note = "Test mode: only one file was processed (the first not uploaded yet)." if test_run else ""

@@ -799,7 +799,7 @@ class GuiMixin:
             tree.tag_configure("skip", foreground="#777777")
             tag_for = {"Upload failed": "err", "No MRN": "err", "No name / DOB": "err",
                        "Case not closed": "warn", "Incomplete profile": "warn", "Check case": "warn",
-                       "Skipped by you": "skip"}
+                       "Check chart": "warn", "Skipped by you": "skip", "Left out": "skip"}
             for result, fn, who, detail, path in rows:
                 detail = " ".join(str(detail or "").split())
                 iid = tree.insert("", tk.END, values=(result, fn, who, detail),

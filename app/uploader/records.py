@@ -527,6 +527,7 @@ class RecordsMixin:
                                 dob_refused.add(p_demo)
                             self.log(f"  ✗ Still failed — prompting again...")
                             self._note_fix(p_demo, "Retry failed" + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
+                            self._stop_if_browser_gone()   # Chrome closed: the loop ends; signed out: waits
                     else:
                         # Main Stop pressed mid-retry: keep this patient in the failed list.
                         still_failed.append((p_num, current_mrn, p_demo, p_ins, p_rec, p_dos))

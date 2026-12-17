@@ -158,11 +158,14 @@ class AttachmentsMixin:
         except Exception:
             return 0
 
-    def _click_reviewed_for_file(self, file_path, allow_last_guess=True):
+    def _click_reviewed_for_file(self, file_path, allow_last_guess=True, need_name=False):
         """Scroll the specimen list and click Reviewed on the report just uploaded.
 
         allow_last_guess=False (retry without a new upload): only click a button
         whose row names this file, or the only button on the page.
+        need_name=True (no new button appeared after Done, and an older report has
+        one): only a button whose row names this file; the only button on the page
+        is the older report's.
         On failure self._reviewed_miss is "none" (no button at all) or
         "ambiguous" (buttons exist, none clearly belongs to this file)."""
         self._reviewed_miss = None
@@ -205,6 +208,11 @@ class AttachmentsMixin:
         if len(matched) == 1:
             target = matched[0]
             self.log("    Step 7: Reviewed button is on the row for this file")
+        elif need_name:
+            self.log(f"    ✗ No new Reviewed button appeared and none of the {len(buttons)} "
+                     f"names this file — not guessing (it would be an older report)")
+            self._reviewed_miss = "ambiguous"
+            return False
         elif len(buttons) == 1:
             target = buttons[0]
             self.log("    Step 7: Only one Reviewed button — using it")

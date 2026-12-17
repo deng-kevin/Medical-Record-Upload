@@ -102,7 +102,10 @@ real_send = El.send_keys
 El.send_keys = lambda self, *a: uploads.append(a) if a and str(a[0]).endswith(".pdf") else None
 results = iter([False, True])   # Reviewed: fails first, works on retry
 modes = []
-def fake_reviewed(fp, allow_last_guess=True):
+# The page: one more Reviewed button for each report sent (none before).
+u._reviewed_button_count = lambda: len(uploads)
+u._scroll_specimen_lists = lambda: None
+def fake_reviewed(fp, allow_last_guess=True, need_name=False):
     modes.append(allow_last_guess)
     res = next(results)
     u._reviewed_miss = None if res else "none"
@@ -123,7 +126,7 @@ check("failure hint explains Retry = Reviewed only", "Reviewed only" in hint_aft
 # ---- Pathology: ambiguous on retry -> no upload, no guess ----
 uploads.clear()
 u._path_uploaded = {"C:/x/path2.pdf": {"search": "Roe, Ann 02/02/1980"}}
-def amb(fp, allow_last_guess=True):
+def amb(fp, allow_last_guess=True, need_name=False):
     u._reviewed_miss = "ambiguous"; return False
 u._click_reviewed_for_file = amb
 p3 = u.process_path_patient("C:/x/path2.pdf", "Roe, Ann 02/02/1980", w)
@@ -134,11 +137,47 @@ check("ambiguous retry hint says mark by hand + Skip", "click Skip" in u._last_f
 uploads.clear()
 u._path_uploaded = {"C:/x/path3.pdf": {"search": "Poe, Ed 03/03/1990"}}
 seq = iter([False, True])
-def none_then_ok(fp, allow_last_guess=True):
+def none_then_ok(fp, allow_last_guess=True, need_name=False):
     r = next(seq); u._reviewed_miss = None if r else "none"; return r
 u._click_reviewed_for_file = none_then_ok
 p4 = u.process_path_patient("C:/x/path3.pdf", "Poe, Ed 03/03/1990", w)
 check("earlier upload never landed -> uploads again and succeeds", p4 is True and len(uploads) == 1)
+
+# ---- Pathology: no new Reviewed button after Done (an older report has one) ----
+# Step 7 must not click the older report's button; the retry counts again.
+uploads.clear()
+u._path_uploaded = {}
+older = 1                                    # an older unreviewed report is in the chart
+landed = {"v": False}                        # the new report never shows up
+u._reviewed_button_count = lambda: older + (1 if landed["v"] else 0)
+asked = []
+def strict(fp, allow_last_guess=True, need_name=False):
+    asked.append((allow_last_guess, need_name)); u._reviewed_miss = "ambiguous"; return False
+u._click_reviewed_for_file = strict
+p5 = u.process_path_patient("C:/x/path5.pdf", "Hoe, Al 05/05/1950", w)
+check("no new button after Done: Reviewed only for a row naming the file (no guess)",
+      p5 is False and asked == [(False, True)] and "older report" in u._last_failure_hint)
+check("…remembered as not seen", u._path_uploaded["C:/x/path5.pdf"]["seen"] is False)
+p6 = u.process_path_patient("C:/x/path5.pdf", "Hoe, Al 05/05/1950", w)
+check("retry, still no new button: the report is uploaded again", len(uploads) == 2
+      and any("never showed up in the chart" in l for l in u.logs))
+uploads.clear(); u.logs.clear(); asked.clear()
+u._path_uploaded = {"C:/x/path6.pdf": {"search": "Hoe, Al 05/05/1950", "seen": False, "before": 1}}
+landed["v"] = True                           # it showed up after all
+def ok_named(fp, allow_last_guess=True, need_name=False):
+    asked.append((allow_last_guess, need_name)); return True
+u._click_reviewed_for_file = ok_named
+p7 = u.process_path_patient("C:/x/path6.pdf", "Hoe, Al 05/05/1950", w)
+check("retry, the new button is there now: Reviewed only, no second upload",
+      p7 is True and not uploads and asked == [(False, False)])
+
+# ---- _click_reviewed_for_file: the only button on the page, row not naming the file ----
+v = make(); v._scroll_specimen_lists = lambda: None; v._row_names_file = lambda row, fp: False
+check("need_name: the only button (an older report's) is not clicked",
+      v._click_reviewed_for_file("C:/x/new.pdf", allow_last_guess=False, need_name=True) is False
+      and v._reviewed_miss == "ambiguous")
+check("without need_name the only button is still used (the normal case)",
+      v._click_reviewed_for_file("C:/x/new.pdf") is True)
 
 El.send_keys = real_send
 print("\nALL PASS" if ok else "\nSOME FAILED")

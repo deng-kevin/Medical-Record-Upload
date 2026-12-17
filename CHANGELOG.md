@@ -4,8 +4,36 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Records run fixes from a review: the DOB check stays on through retries, and more
+## Pathology run fixes from a review: an older report is never marked Reviewed, and more
 2026-12-17
+
+A code review of the Pathology run (`pathology.py`) found these. Each is fixed and tested.
+
+- **An older report is never marked Reviewed in place of the new one.** After Done, the program
+  waits for one more Reviewed button to appear. If none appears, it now clicks Reviewed only on a
+  row that names the file. Before, it clicked the last button on the page. When that was the only
+  one, it belonged to an older unreviewed report.
+- **A report that never reached the chart isn't treated as uploaded.** If no new Reviewed button
+  appeared, a retry first counts the buttons again:
+  - one more than before: the report landed, and Reviewed is clicked;
+  - otherwise: the report is uploaded again, instead of the retry clicking Reviewed on a report
+    that isn't there (and the file being marked done).
+- **The results window now has a "Check chart" row** when an earlier attempt also put a report in
+  another patient's chart (you retyped the search). Before, only one log line said so.
+- **Results window fixes:**
+  - **"Check case" rows:** no longer shown for a file you skipped in a retry box (that report was
+    never attached).
+  - **Files left out in Check Files:** now listed as "Left out" (offered again next run), not
+    "Skipped by you, marked processed during retry".
+  - **Stop in the question about a file:** the file now counts as not reached, instead of being in
+    no count at all.
+- **Chrome closed during the retry questions (both modes)** now stops the run, as it does
+  elsewhere. Being signed out of SIS waits for you to sign in again. Before, the same question
+  came back after every failed try.
+- **Stop in a Pathology retry question reports the search you typed last.**
+
+## Records run fixes from a review: the DOB check stays on through retries, and more
+2026-12-17 · `2cd9a19`
 
 A code review of the Records run (`records.py`) found these. Each is fixed and tested.
 
