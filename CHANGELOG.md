@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A case SIS keeps open for missing phase times says so, with how many are empty
+## An error in a background task is logged and shown instead of vanishing
 2026-12-16
+
+- **Fixed:** runs, Check Files and the reading of scans work in background threads. An error
+  none of their own checks caught was printed to a console, and the program (started from the
+  shortcut) has none. So it vanished: the work just stopped, with nothing in the log. Now it is
+  logged ("ERROR in a background task (<which>): …") with the full details in the log file, and
+  shown in the same "Something went wrong" box as an error in a button (at most one box every
+  5 seconds).
+
+## A case SIS keeps open for missing phase times says so, with how many are empty
+2026-12-16 · `463667c`
 
 - **Fixed: a case SIS kept open for a reason was listed as "could not close (error)".**
   - **Before:** when SIS refused to close a case because phase times were missing (or with its

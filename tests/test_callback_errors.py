@@ -37,6 +37,24 @@ t = time.time()
 while not fired and time.time() - t < 3:
     root.update(); time.sleep(0.01)
 check("an error in a timer doesn't stop the window", fired == [1])
+
+# An error no one caught in a background thread: logged in full and shown (it used
+# to vanish: Python prints it to a console the shortcut doesn't have).
+import threading
+boxes.clear(); u.logs.clear(); u._last_error_box = 0
+u._ui = lambda fn, *a, **k: fn(*a, **k)
+old_hook = threading.excepthook
+threading.excepthook = u._on_thread_error
+def crash():
+    raise KeyError("made-up thread failure")
+th = threading.Thread(target=crash, name="Check Files"); th.start(); th.join()
+threading.excepthook = old_hook
+check("an error in a background thread is logged, naming the task",
+      any("ERROR in a background task (Check Files): KeyError" in l for l in u.logs))
+check("…with the full details in the log file, and shown in a box",
+      "made-up thread failure" in u._log_file.getvalue().split("Traceback")[-1] and len(boxes) == 1)
+check("the program sets it up at start", "threading.excepthook = self._on_thread_error"
+      in open(sys.modules["uploader.app"].__file__, encoding="utf-8").read())
 root.destroy()
 
 boxes.clear()

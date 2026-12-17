@@ -154,6 +154,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         
         self.setup_gui()
         self.root.report_callback_exception = self._on_callback_error
+        threading.excepthook = self._on_thread_error
         self._boxes_get_attention()
         self._refresh_close_cases_btn()
         self.root.after(100, self._pump_ui)
@@ -230,6 +231,31 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
                 self._log_file.flush()
         except Exception:
             pass
+        self._on_callback_error_box(exc_type, exc)
+
+    def _on_thread_error(self, args):
+        """An error no one caught in a background thread (a run, Check Files,
+        reading scans). Python prints it to a console the shortcut doesn't have,
+        so it vanished: the work just stopped. Now it is logged in full and shown
+        like a window error (from the window's thread, which Tk needs)."""
+        if args.exc_type is SystemExit:
+            return
+        name = getattr(args.thread, "name", "background")
+        try:
+            self.log(f"ERROR in a background task ({name}): {args.exc_type.__name__}: {args.exc_value}")
+            detail = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+            with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                self._log_file.write(detail)
+                self._log_file.flush()
+        except Exception:
+            pass
+        try:
+            self._ui(self._on_callback_error_box, args.exc_type, args.exc_value)
+        except Exception:
+            pass
+
+    def _on_callback_error_box(self, exc_type, exc):
+        """The 'Something went wrong' box, at most one every 5 seconds."""
         now = time.time()
         if now - self.__dict__.get("_last_error_box", 0) < 5:
             return
