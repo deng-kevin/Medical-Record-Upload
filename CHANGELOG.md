@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The sign pop-up's text in the log no longer ends with its button labels
+## Closing a case waits for the chart's summary or its home button, whichever shows first
 2026-12-16
+
+- **Fixed (closing a case opened from a search).** Close Unclosed Cases and the end-of-run close
+  retry open the patient straight onto the chart's case summary, which has no home button.
+  Since `4cedf91` the program looks for that. But it looked only once: if the summary was
+  still being drawn at that moment, it went on to wait 8 s for a home button that never
+  comes, and the case stayed open ("Close case timed out … a required button was not
+  found"). Five closes failed this way today before `4cedf91`.
+- Now it waits up to 8 s for whichever shows first: the home button (another page of the chart,
+  as after uploading) or the summary's case panels. One page check per look instead of several.
+- Tests: the made-up SIS page closes from the summary with no time-out; the fake page with the
+  home button still closes as fast as before.
+
+## The sign pop-up's text in the log no longer ends with its button labels
+2026-12-16 · `b14e657`
 
 - When closing a case brought up SIS's sign pop-up, the log quoted its text with the pop-up's
   own buttons run into the end, for example "…can be signed: Order Signature OverrideOK". The

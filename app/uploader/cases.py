@@ -559,11 +559,21 @@ class CasesMixin:
             # Step 1: Click the Facesheet home button to get to the case summary
             # On the chart's case summary already (Close Unclosed Cases and the close
             # retry open the patient there): SIS has no home button on that page.
-            home_shown = [b for b in self.driver.find_elements(By.ID, "facesheet-home-button")
-                          if b.is_displayed()]
-            on_summary = not home_shown and any(
-                p.is_displayed() for p in self.driver.find_elements(
-                    By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"))
+            # Whichever shows first: the home button (on another page of the chart) or
+            # the summary's case panels with no home button. A one-time look could miss
+            # a summary still being drawn and then wait 8 s for a button it never has.
+            def _where(d):
+                return d.execute_script("""
+                    var vis = function (e) { return !!(e && e.offsetParent); };
+                    if (vis(document.getElementById('facesheet-home-button'))) return 'home';
+                    var p = document.querySelectorAll('.panel-default.ng-isolate-scope');
+                    for (var i = 0; i < p.length; i++) if (vis(p[i])) return 'summary';
+                    return false;""")
+            try:
+                where = WebDriverWait(self.driver, 8).until(_where)
+            except TimeoutException:
+                where = None              # neither: the home button wait below says so
+            on_summary = where == "summary"
             if on_summary:
                 self.log("    Close case: already on the case summary")
             else:

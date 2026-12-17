@@ -56,6 +56,7 @@ class Page:
                 return "Specimen Results must be completed" if self.now() > self.t_icon + 0.8 else ""
             return "Another user is editing"
         if "closest" in js: return El(self, "case")
+        if "'summary'" in js: return "home"          # where the chart is: a page with the home button
         if "triggerHandler" in js and a and getattr(a[0], "key", "") == "icon": self.t_icon = self.now()
         if "triggerHandler" in js and a and getattr(a[0], "key", "") == "override": self.t_yes = None
         return None
