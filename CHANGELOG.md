@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Start waits for Show in SIS to finish; a dim layer left with no pop-up is hidden
+## Pathology: "REFERRED" and other header words after a name are no longer read as part of it
 2026-12-16
+
+- **More accurate reading of Pathology names.** On referral and requisition copies, a word
+  printed right after the patient's name was taken as part of the first name. Today's
+  despeckled second read gave a search ending in "… REFERRED", which SIS can't find. These
+  words are now never part of a name: referred, referral, ordering, ordered, requisition,
+  provider, attending, facility, insurance, amended, preliminary.
+  - Example (made up): "TESTA, MARISOL REFERRED BY CLINIC" now reads as Testa, Marisol (before:
+    first name "Marisol Referred").
+- Checked against the 137 saved real reports: all read exactly as before.
+
+## Start waits for Show in SIS to finish; a dim layer left with no pop-up is hidden
+2026-12-16 · `5e70eb2`
 
 - **Fixed (rare):** Show in SIS opens a chart in the background (about 2 s). Clicking **Start
   Processing**, **Check Files** or **Close Unclosed Cases** in that moment would have had two

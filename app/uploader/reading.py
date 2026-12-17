@@ -140,6 +140,10 @@ _NOT_NAME_WORD = {
     "gallbladder", "reveals", "glistening", "smooth", "opening",
     "measuring", "cassette", "aggregate", "received",
     "two", "all", "one", "cm", "mm", "jall", "gener",
+    # Header words beside the name on referral / requisition copies (a despeckled
+    # second read once took "…, SUN REFERRED" for a name).
+    "referred", "referral", "ordering", "ordered", "requisition", "provider",
+    "attending", "facility", "insurance", "amended", "preliminary",
 }
 _STATE_ABBR = {
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN",

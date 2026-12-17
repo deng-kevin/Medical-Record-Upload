@@ -39,4 +39,12 @@ Testa, Marisol   Referring Physician: Doctorly, Sam
 Birth Date: 06/06/1976""")
 hdr = m._header_name_candidates(rh)
 chk("patient before the physician label on the same line is kept", any(last == "Testa" for (f, last), s, w in hdr) and all(last.lower() != "doctorly" for (f, last), s, w in hdr))
+# A referral copy: "REFERRED" (or "ORDERING", …) printed right after the name is not
+# part of the first name (a despeckled read gave the search "…, Marisol Referred").
+rr = L("""Sun Clinical Laboratories
+TESTA, MARISOL REFERRED BY CLINIC
+DOB: 06/06/1976""")
+val, ranked = m._name_dob_from_lines(rr)
+chk(f"header word after the name is not part of it ({val})",
+    val and val[0] == "MARISOL" and val[1] == "TESTA" and val[2] == "06/06/1976")
 print("\nALL PASS" if ok else "\nSOME FAILED")
