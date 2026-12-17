@@ -149,6 +149,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
 
         # Keep the file handle open for the session — much faster than
         # opening/closing on every log message
+        self._log_lock = threading.Lock()
         self._log_file = open(log_file_path, 'a', encoding='utf-8')
         
         self.setup_gui()
@@ -224,8 +225,9 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         detail = "".join(traceback.format_exception(exc_type, exc, tb))
         try:
             self.log(f"ERROR: {exc_type.__name__}: {exc}")
-            self._log_file.write(detail)
-            self._log_file.flush()
+            with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                self._log_file.write(detail)
+                self._log_file.flush()
         except Exception:
             pass
         now = time.time()

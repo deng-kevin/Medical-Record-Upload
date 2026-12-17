@@ -4,8 +4,17 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files stops looking patients up at once when Chrome closes or SIS signs you out
+## Log lines from several threads at once are written one at a time
 2026-12-16
+
+- **Fixed (rare):** Check Files reads 3 scans at a time, and the run, the background reading
+  and the window all write to the same log file. The writes weren't taken in turn, so two lines
+  arriving at the same moment could run into each other in the file. Every write to the log
+  file (lines, step timings, error details) now waits its turn.
+- README: the pop-up and signed-out behavior from the last two changes.
+
+## Check Files stops looking patients up at once when Chrome closes or SIS signs you out
+2026-12-16 · `c85a940`
 
 - **Fixed: a lost SIS made Check Files crawl through every patient left.**
   - **Before:** when Chrome was closed, or SIS signed you out partway through the SIS check,

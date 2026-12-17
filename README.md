@@ -201,7 +201,9 @@ space from the log. Close it with **Close**, the X, or Escape:
   program opens, the browser opens by itself as soon as that window is closed.
 - **Signed out mid-run:** if SIS signs you out during a run, the run waits and asks you to sign in
   again, then goes on (the failed patient is retried automatically). If Chrome itself is closed
-  during a run, the run stops and nothing not yet uploaded is marked done.
+  during a run, the run stops and nothing not yet uploaded is marked done. The same holds during
+  Check Files' SIS check: when signed out it asks you to sign in again, and when Chrome is closed
+  it stops looking patients up at once (the run checks them as it goes).
 - **Copy OCR Debug:** copies the OCR debug report, to paste into the chat with Claude when the
   OCR misreads something. For every scanned file it shows what the OCR read, every correction
   (what you typed in Check Files, Check in SIS or a retry, or the spelling SIS found), and the
@@ -216,7 +218,9 @@ space from the log. Close it with **Close**, the X, or Escape:
     date is never used);
   - a first name the scan garbled, found by last name + exact DOB;
   - a middle initial printed against the first name;
-  - SIS pop-up announcements (WalkMe) that cover the page.
+  - SIS pop-up announcements (WalkMe) that cover the page;
+  - other SIS pop-up windows left over the page, which would take every click: closed with their
+    own X (or Escape), never with one of their buttons. The log names each one it closed.
 - **It does not guess between patients.** Two possible matches always means a question for you.
 - **The log shows what SIS found:** after each patient search, one `Result:` line per row SIS
   returned (up to 8).

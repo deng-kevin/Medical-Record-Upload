@@ -307,8 +307,11 @@ class GuiMixin:
         formatted = f"[{timestamp}] {message}\n"
         try:
             # The log FILE gets milliseconds so step timings can be measured.
-            self._log_file.write(f"[{timestamp}.{int(now * 1000) % 1000:03d}] {message}\n")
-            self._log_file.flush()
+            # Several threads log at once (Check Files readers, the run, the
+            # main window): one at a time, so lines never run into each other.
+            with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                self._log_file.write(f"[{timestamp}.{int(now * 1000) % 1000:03d}] {message}\n")
+                self._log_file.flush()
         except Exception:
             pass
         timing = getattr(self, "_timing", None)
@@ -372,9 +375,9 @@ class GuiMixin:
                        f" avg {sec / counts[lab]:5.2f}s  {lab}")
         try:
             stamp = time.strftime("%H:%M:%S")
-            for line in out:
-                self._log_file.write(f"[{stamp}] {line}\n")
-            self._log_file.flush()
+            with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                self._log_file.write("".join(f"[{stamp}] {line}\n" for line in out))
+                self._log_file.flush()
         except Exception:
             pass
         self.log("Step timings for this run were written to the log file (logs folder).")
@@ -446,7 +449,8 @@ class GuiMixin:
                     fn(*args, **kwargs)
                 except Exception as e:
                     try:
-                        self._log_file.write(f"[{time.strftime('%H:%M:%S')}] UI update failed: {e}\n")
+                        with self.__dict__.setdefault("_log_lock", threading.Lock()):
+                            self._log_file.write(f"[{time.strftime('%H:%M:%S')}] UI update failed: {e}\n")
                     except Exception:
                         pass
                 self._flush_log_queue()
