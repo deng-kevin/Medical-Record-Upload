@@ -20,7 +20,8 @@ class El:
     def get_attribute(self, n): return ""
 
 class Page:
-    """scenario: 'ok' | 'override' | 'cannot' | 'nosignedtext'"""
+    """scenario: 'ok' | 'override' | 'cannot' | 'cannot_late' | 'nosignedtext'
+    ('cannot_late': SIS's error box shows first, its message 0.5 s later)"""
     def __init__(self, scenario):
         self.s, self.t_yes, self.signed_at = scenario, None, None
         self.t_icon = None
@@ -28,8 +29,8 @@ class Page:
     def present(self, key):
         n = self.now()
         if key == "home": return True
-        if key == "yes": return self.t_icon is not None and n > self.t_icon + 0.4 and self.s != "cannot" and self.t_yes is None
-        if key == "cannot": return self.s == "cannot" and self.t_icon is not None and n > self.t_icon + 0.3
+        if key == "yes": return self.t_icon is not None and n > self.t_icon + 0.4 and not self.s.startswith("cannot") and self.t_yes is None
+        if key == "cannot": return self.s.startswith("cannot") and self.t_icon is not None and n > self.t_icon + 0.3
         if key == "override": return self.s == "override" and self.t_yes is not None and n > self.t_yes + 0.8
         return False
     def case_text(self):
@@ -49,6 +50,11 @@ class Page:
         if not r: raise NoSuchElementException(val)
         return r[0]
     def execute_script(self, js, *a):
+        if "error_notification_message" in js:       # the message text, as SIS fills it in
+            if not self.present("cannot"): return ""
+            if self.s == "cannot_late":
+                return "Specimen Results must be completed" if self.now() > self.t_icon + 0.8 else ""
+            return "Another user is editing"
         if "closest" in js: return El(self, "case")
         if "triggerHandler" in js and a and getattr(a[0], "key", "") == "icon": self.t_icon = self.now()
         if "triggerHandler" in js and a and getattr(a[0], "key", "") == "override": self.t_yes = None
@@ -84,6 +90,21 @@ check("validation error -> not signed (phase times incomplete)", r is False and 
 
 r, secs, logs = run("cannot")
 check("'another user editing' -> False, caught right away", r is False and any("blocked" in l for l in logs) and secs < 3.5)
+
+u_late = None
+def run_keep(scenario):
+    global u_late
+    u = m.MedicalRecordsUploader.__new__(m.MedicalRecordsUploader)
+    u.logs = []; u.log = u.logs.append
+    u.driver = Page(scenario)
+    u._check_all_phase_times = lambda root=None: False
+    u._find_panel_by_date = lambda d, closest_fallback=False: El(u.driver, "panel")
+    u_late = u
+    return u.sign_department(None, "00000", target_date="11/18/2026"), u.logs
+r, logs = run_keep("cannot_late")
+check("SIS's message filled in after its box shows: the program waits and reads it",
+      r is False and any("Sign blocked by SIS: Specimen Results must be completed" in l for l in logs)
+      and u_late._last_close_note == "Specimen Results not completed")
 
 r, secs, logs = run("nosignedtext")
 print(f"  no 'Case Signed' text: took {secs:.1f}s")

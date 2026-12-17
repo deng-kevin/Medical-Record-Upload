@@ -4,8 +4,45 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Check Files remembers what it found, until Clear History
+## Closing a case from the chart's summary works; op note and SIS messages read once loaded
 2026-12-16
+
+Three faults found while watching today's Records run of 52 patients (all 52 uploaded, 0 failed,
+11 min 23 s, about 13 s each).
+
+- **The automatic close retry, and Close Unclosed Cases for a case that failed to close, could
+  never close a case.**
+  - Both open the patient by MRN, which lands on the chart's case summary. Closing then waited
+    up to 8 s for SIS's home button, which only exists inside a case (Attachments, Op Notes),
+    not on the summary. This was checked read-only on SIS: no home button on the summary page.
+  - In today's run both retries timed out this way. At 13:50 one case in Close Unclosed Cases
+    did too. The op-note cases there closed only because their check opens Attachments first.
+  - **Now,** when the case summary is already showing and there is no home button, closing goes
+    straight on: "Close case: already on the case summary".
+  - The fake SIS in the tests now matches the real one (home button only inside a case), with a
+    test that closes from the summary: closed in 2.5 s, no time-out.
+- **A signed op note whose text hadn't loaded was reported as "0 word(s) of content".**
+  - Patient 26 today: SIS showed 1 signed op note in Physician → Op Notes, but the program
+    stopped waiting for its text after 3 s and counted 0 words.
+  - **Now** it waits up to 6 s for the text. A signed note whose text still hasn't loaded is
+    "can't tell": the case stays open with the reason "op note text didn't load in SIS", and
+    Close Unclosed Cases checks it again. It is never reported as blank.
+  - The garbled log line "but the has only…" now reads "but it has only…".
+- **SIS's "can't sign" message was read before SIS had filled it in.**
+  - Patient 2 today logged "Sign blocked by SIS:" with nothing after it, so its unclosed reason
+    was "blocked by SIS:" instead of "Specimen Results not completed". Patient 3, a moment
+    later, read the same message in full.
+  - The box is noticed the moment it shows (a speed-up from earlier today), before its text is
+    in. **Now** the program waits up to 1.5 s for the text, and logs "(SIS gave no message)" if
+    there is none.
+- **Tests:**
+  - `test_sign.py`: a message that arrives 0.5 s after its box is read in full, and gives the
+    right reason;
+  - `test_sis_mock_flow.py`: op-note text that loads after 4 s counts, text that never loads is
+    "can't tell", and closing works from the summary.
+
+## Check Files remembers what it found, until Clear History
+2026-12-16 · `014bebc`
 
 - **Before:** what Check Files found was kept only while the program was open. After a restart,
   Check Files started over:

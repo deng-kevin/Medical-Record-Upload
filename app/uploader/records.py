@@ -184,7 +184,8 @@ class RecordsMixin:
                         # signed by then) and closes it if it is.
                         self._note_unclosed(mrn, target_date, demo_file,
                                             "no signed op note yet" if op_note is False
-                                            else "no op note attachment")
+                                            else self.__dict__.get("_op_note_why")
+                                            or "no op note attachment")
 
             return True
 

@@ -220,6 +220,41 @@ try:
           r is True and "note-tab 1" in ev and "signed 11/26/2099" in ev
           and any("signed, 60 words" in l for l in u.logs))
 
+    # 6g. A signed note whose text loads slowly (4 s) is still read and counts; one whose
+    #     text never loads is "can't tell": not closed, with that reason.
+    load(d, [{"name": "TESTER, TED", "mrn": "70017", "dob": "02/03/1976",
+              "cases": [case("11/27/2099", rows=[], opnotes=[{"signed": True, "words": 60, "textLag": 4000}])]}])
+    u = make()
+    r = u.upload_patient_files("70017", scan("20991127_001.pdf"), scan("20991127_002.pdf"),
+                               scan("20991127_003.pdf"), date_of_service="11/27/2099")
+    check("a signed op note whose text takes 4 s to load: read, counted, case closed",
+          r is True and "signed 11/27/2099" in events(d) and any("signed, 60 words" in l for l in u.logs))
+    load(d, [{"name": "TESTER, UMA", "mrn": "70018", "dob": "02/03/1977",
+              "cases": [case("11/28/2099", rows=[], opnotes=[{"signed": True, "words": 60, "textLag": -1}])]}])
+    u = make()
+    r = u.upload_patient_files("70018", scan("20991128_001.pdf"), scan("20991128_002.pdf"),
+                               scan("20991128_003.pdf"), date_of_service="11/28/2099")
+    ev = events(d)
+    check("a signed op note whose text never loads: can't tell, not closed, no '0 words'",
+          r is True and not any(e.startswith("sign-click") for e in ev)
+          and any("didn't load in SIS — can't tell" in l for l in u.logs)
+          and not any("0 word(s)" in l for l in u.logs)
+          and ("70018", "op note text didn't load in SIS") in [(e["mrn"], e["reason"]) for e in u._load_unclosed()])
+
+    # 6h. A plain close from the chart's case summary (Close Unclosed Cases for a case that
+    #     failed to close, and the automatic close retry): SIS shows no home button there,
+    #     so none is waited for. Before, this timed out after 8 s every time.
+    load(d, [{"name": "TESTER, VAL", "mrn": "70019", "dob": "02/03/1978",
+              "cases": [case("11/29/2099")]}])
+    u = make()
+    t0 = time.time()
+    r = u._close_one_case("70019", "11/29/2099")
+    took = time.time() - t0
+    check(f"close from the case summary (no home button there): closed, no time-out ({took:.1f}s)",
+          r is True and "signed 11/29/2099" in events(d)
+          and any("already on the case summary" in l for l in u.logs)
+          and not any("timed out" in l for l in u.logs) and took < 8)
+
     # 7. A name search that fits two patients: nobody is opened.
     load(d, [{"name": "SMITH, JOHN", "mrn": "70006", "dob": "01/01/1960", "cases": [case("11/22/2099")]},
              {"name": "SMITH, JOHNNY", "mrn": "70007", "dob": "02/02/1961", "cases": [case("11/22/2099")]}])

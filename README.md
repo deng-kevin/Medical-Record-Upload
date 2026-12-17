@@ -130,7 +130,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   SIS: if an op note there is signed ("Signed By:") and has real content (at least 20 words after
   its headings, not counting the heading names), that counts and the case is closed. An empty
   list, an unsigned note or a signed but (nearly) blank one leaves the case open, and so does a
-  page it can't read. With several notes, each signed one is opened until one has content.
+  page it can't read. With several notes, each signed one is opened until one has content. A
+  note's text can take SIS a few seconds to load: the program waits up to 6 s, and a signed note
+  whose text never loads is "can't tell" (listed as "op note text didn't load in SIS"), never
+  counted as blank, and checked again by Close Unclosed Cases.
 - **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
   closing failed with an error, or because no signed op note was found. It opens a checklist,
   all ticked. Untick any case that should stay open, then **Close ticked cases**. A case left

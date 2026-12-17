@@ -127,7 +127,8 @@ class CasesMixin:
 
     def _read_op_notes(self, limit=8.0, want_idx=None):
         """Read Physician → Op Notes once it has settled: the same reading for 0.6 s,
-        and the shown note's text loaded (or 3 s gone by: a note with no text at all).
+        and the shown note's text loaded (or 6 s gone by: SIS may be slow, so the
+        caller treats a signed note whose text never loaded as "can't tell").
         want_idx: wait for that note to be the one shown. None if it never loads."""
         last, since, start = None, time.time(), time.time()
         got = None
@@ -142,7 +143,7 @@ class CasesMixin:
                 last, since = key, time.time()
             elif (got is not None and time.time() - since >= 0.6
                   and (want_idx is None or got["selIdx"] == want_idx)
-                  and (got["textLoaded"] or not got["count"] or time.time() - start >= 3)):
+                  and (got["textLoaded"] or not got["count"] or time.time() - start >= 6)):
                 return got
             time.sleep(0.1)
         return got if (got is not None and (want_idx is None or got["selIdx"] == want_idx)) else None
@@ -154,6 +155,7 @@ class CasesMixin:
         notes were read and none is (empty list, unsigned, or signed but blank).
         None: it couldn't be told (no Physician section, the list never loaded) —
         a case is never closed on None."""
+        self._op_note_why = None
         try:
             found = self.driver.execute_script(self._PHYSICIAN_OP_NOTES_LINK_JS)
             if not found or not found.get("link"):
@@ -176,7 +178,7 @@ class CasesMixin:
                 return False
             # The shown note first, then each other signed one (its tab is clicked).
             order = sorted(got["signedIdx"], key=lambda i: i != got["selIdx"])
-            best = 0
+            best = unread = 0
             for i in order:
                 if i != got["selIdx"]:
                     tabs = self.driver.find_elements(
@@ -184,15 +186,25 @@ class CasesMixin:
                     if i >= len(tabs):
                         continue
                     self.driver.execute_script("arguments[0].click();", tabs[i])
-                    got = self._read_op_notes(limit=6.0, want_idx=i)
+                    got = self._read_op_notes(limit=8.0, want_idx=i)
                     if got is None:
                         continue
                 if got["selSigned"] and got["words"] >= self.OP_NOTE_MIN_WORDS:
                     self.log(f"    ✓ Op note in SIS: signed, {got['words']} words, in Physician → Op Notes")
                     return True
+                if got["selSigned"] and not got["textLoaded"]:
+                    unread += 1
+                    continue
                 best = max(best, got["words"] if got["selSigned"] else 0)
+            if unread:
+                # A note whose text never loaded can't be judged: never closed on it.
+                self._op_note_why = "op note text didn't load in SIS"
+                self.log(f"    Op note in SIS: {len(order)} signed op note(s) in Physician → Op Notes, but "
+                         f"the text of {unread} didn't load in SIS — can't tell (left open; Close "
+                         f"Unclosed Cases looks again)")
+                return None
             self.log(f"    Op note in SIS: {len(order)} signed op note(s) in Physician → Op Notes, but "
-                     f"{'the' if len(order) == 1 else 'each'} has only {best} word(s) of content "
+                     f"{'it' if len(order) == 1 else 'each'} has only {best} word(s) of content "
                      f"(at least {self.OP_NOTE_MIN_WORDS} needed) — not counted")
             return False
         except Exception as e:
@@ -498,18 +510,28 @@ class CasesMixin:
         self._last_close_note = None   # why it stayed open, for the unclosed-cases list
         try:
             # Step 1: Click the Facesheet home button to get to the case summary
-            self.log(f"    Close case: clicking Facesheet home button...")
-            home_btn = WebDriverWait(self.driver, 8).until(
-                EC.element_to_be_clickable((By.ID, "facesheet-home-button"))
-            )
-            # The page being left (Attachments' Add Attachment button, or the Op Notes
-            # form after the op note check), to see it go.
-            leaving = [el for el in self.driver.find_elements(
-                By.XPATH, "//button[contains(text(), 'Add Attachment')]")
-                + self.driver.find_elements(By.TAG_NAME, "op-notes") if el.is_displayed()]
-            self.driver.execute_script("arguments[0].click();", home_btn)
-            waited = self._wait_case_summary(leaving[0] if leaving else None)
-            self.log(f"    Close case: case summary ready ({waited:.1f}s)")
+            # On the chart's case summary already (Close Unclosed Cases and the close
+            # retry open the patient there): SIS has no home button on that page.
+            home_shown = [b for b in self.driver.find_elements(By.ID, "facesheet-home-button")
+                          if b.is_displayed()]
+            on_summary = not home_shown and any(
+                p.is_displayed() for p in self.driver.find_elements(
+                    By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"))
+            if on_summary:
+                self.log("    Close case: already on the case summary")
+            else:
+                self.log(f"    Close case: clicking Facesheet home button...")
+                home_btn = WebDriverWait(self.driver, 8).until(
+                    EC.element_to_be_clickable((By.ID, "facesheet-home-button"))
+                )
+                # The page being left (Attachments' Add Attachment button, or the Op Notes
+                # form after the op note check), to see it go.
+                leaving = [el for el in self.driver.find_elements(
+                    By.XPATH, "//button[contains(text(), 'Add Attachment')]")
+                    + self.driver.find_elements(By.TAG_NAME, "op-notes") if el.is_displayed()]
+                self.driver.execute_script("arguments[0].click();", home_btn)
+                waited = self._wait_case_summary(leaving[0] if leaving else None)
+                self.log(f"    Close case: case summary ready ({waited:.1f}s)")
 
             # Locate the correct sign icon, scoped to the date-matched panel when possible
             sign_icon_el = None
@@ -595,9 +617,19 @@ class CasesMixin:
             try:
                 if first != "error":
                     raise TimeoutException("no cannot-sign error")
-                err_el = self.driver.find_element(*err_sel)
-                err_text = err_el.text.strip()
-                self.log(f"    ⚠ Sign blocked by SIS: {err_text}")
+                # The box shows before SIS fills in its message: wait for the text.
+                err_text, deadline = "", time.time() + 1.5
+                while True:
+                    try:
+                        err_text = (self.driver.execute_script(
+                            "var e = document.querySelector(\"[data-test-id='error_notification_message']\");"
+                            "return e ? (e.innerText || e.textContent || '') : '';") or "").strip()
+                    except Exception:
+                        err_text = ""
+                    if err_text or time.time() > deadline:
+                        break
+                    time.sleep(0.1)
+                self.log(f"    ⚠ Sign blocked by SIS: {err_text or '(SIS gave no message)'}")
                 self._last_close_note = (
                     "Specimen Results not completed" if re.search(r"specimen\s+results", err_text, re.I)
                     else "blocked by SIS: " + re.sub(r"\s+", " ", err_text)[:70])
@@ -891,7 +923,7 @@ class CasesMixin:
             if self._chart_conflicts_with_mrn(mrn):
                 return False
             if check_op_note and not self._op_note_ready(date):
-                self._last_close_note = "no signed op note yet"
+                self._last_close_note = self.__dict__.get("_op_note_why") or "no signed op note yet"
                 return False
             if self.sign_department(wait, mrn, target_date=date):
                 return True
@@ -907,6 +939,7 @@ class CasesMixin:
         """Close Unclosed Cases, for a case left open for its op note: True when the
         case dated `date` now has a Signed Op Note attachment or a signed op note in
         Physician → Op Notes. Logs why not otherwise."""
+        self._op_note_why = None
         panel = self._find_panel_by_date(date)
         if not panel:
             self._log_open_panel_dates()
@@ -918,7 +951,10 @@ class CasesMixin:
             return True
         if self._physician_op_note_signed():
             return True
-        self.log("    ✗ No signed op note yet (attachment or Physician → Op Notes) — left open")
+        if self.__dict__.get("_op_note_why"):
+            self.log("    ✗ The op note's text didn't load in SIS — left open, try again later")
+        else:
+            self.log("    ✗ No signed op note yet (attachment or Physician → Op Notes) — left open")
         return False
 
     def _log_open_panel_dates(self):

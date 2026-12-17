@@ -56,11 +56,18 @@ function openPatient(i) {
   events.push("open " + current.mrn);
   document.getElementById("patient").innerHTML =
     '<div>' + esc(current.name) + ' &nbsp; MRN: ' + esc(current.mrn) + ' &nbsp; DOB: ' + esc(current.dob) + '</div>'
-    + '<button id="facesheet-home-button" onclick="showSummary()">Home</button><div id="view"></div>';
+    + '<span id="homeslot"></span><div id="view"></div>';
   setTimeout(showSummary, LAG);
 }
 
+// As in SIS: the home button is there only inside a case (Attachments, Op Notes),
+// not on the chart's case summary.
+function homeButton(on) {
+  var s = document.getElementById("homeslot");
+  if (s) s.innerHTML = on ? '<button id="facesheet-home-button" onclick="showSummary()">Home</button>' : "";
+}
 function showSummary() {
+  homeButton(false);
   var html = "";
   current.cases.forEach(function (c, ci) {
     var cells = "";
@@ -117,6 +124,7 @@ function toggleDept(el) {
   body.className = "panel-collapse collapse" + (open ? "" : " in");
 }
 function caseView(ci, content) {
+  homeButton(true);
   document.getElementById("view").innerHTML =
     sidebarHtml(ci, true) + sidebarHtml(ci, false) + '<div id="content">' + content + '</div>';
 }
@@ -161,10 +169,11 @@ function pickNote(ci, k) {
   var item = el.__scope.opNotesCtrl.opNoteslistForCase[k];
   events.push("note-tab " + k);
   el.__scope.opNotesCtrl.selectedItem = { opNoteId: item.opNoteId, signedBy: item.signedBy, textObject: { noteText: null } };
+  if (n.textLag === -1) return;              // its text never loads (SIS stuck)
   setTimeout(function () {
     el.__scope.opNotesCtrl.selectedItem = { opNoteId: item.opNoteId, signedBy: item.signedBy,
                                             textObject: { noteText: noteHtml(n) } };
-  }, LAG);
+  }, n.textLag || LAG);
 }
 
 function openModal(ci) {
