@@ -1355,18 +1355,19 @@ def _name_dob_from_lines(lines):
 
 
 _FACESHEET_NAME_RE = re.compile(
-    r"\bName\s*[:;]\s*([A-Za-z][A-Za-z'\- ]*?)\s*,\s*([A-Za-z][A-Za-z'\- ]*?)\s+(?:Sex|Gender)\b",
+    r"\bName\s*[:;]\s*([A-Za-z][A-Za-z'\- ]*?)\s*,\s*([A-Za-z][A-Za-z'\-. ]*?)\s+(?:Sex|Gender)\b",
     re.IGNORECASE)
 
 
 def _facesheet_name(lines):
     """(Last, First) from a facesheet's "Name: LAST, FIRST [MIDDLE] Sex: … MRN: …"
-    line, or None. On 68 saved real facesheets: 62 read exactly as SIS lists the
-    patient, 6 not read, none wrong."""
+    line, or None. On 68 saved real facesheets: all 68 read as SIS lists the
+    patient (first name, or first name and middle initial)."""
     for ln in lines or []:
         m = _FACESHEET_NAME_RE.search(ln.get("text") or "")
         if m:
-            last, first = m.group(1).strip(), m.group(2).strip()
+            # "First M." -> "First M", as searches are typed ("Last, First M DOB").
+            last, first = m.group(1).strip(), re.sub(r"\s+", " ", m.group(2).replace(".", " ")).strip()
             if len(re.sub(r"[^A-Za-z]", "", last)) >= 2 and re.sub(r"[^A-Za-z]", "", first):
                 return last, first
     return None

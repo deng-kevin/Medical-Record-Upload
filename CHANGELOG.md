@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Log: a wait that ran out says "SIS didn't answer in time", not "Message: None"
+## Records: the facesheet name is read with a middle initial too (68 of 68)
 2026-12-17
+
+- The facesheet name added two changes ago (for finding an MRN in SIS by name and DOB) was not
+  read when the name had a middle initial with a period ("Name: LAST, FIRST M. Sex: …"). That
+  was 6 of the 68 saved facesheets.
+- The period is now allowed and dropped ("First M"), the way searches are typed.
+- On all 68 saved real facesheets, the name read now matches that patient's SIS row by the same
+  rule the program uses to pick a row (same last name, close first name).
+
+## Log: a wait that ran out says "SIS didn't answer in time", not "Message: None"
+2026-12-17 · `9c8e0b4`
 
 - When Selenium gives up waiting for something on the SIS page, its error has no message, so
   several log lines and questions read "Message: None", "Message:" or "Message: Message:".

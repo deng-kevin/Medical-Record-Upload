@@ -105,6 +105,8 @@ R = sys.modules["uploader.reading"]
 row = lambda t: [{"text": t}]
 check("facesheet name: Last, First (middle kept with the first name)",
       R._facesheet_name(row("Name: TESTER, ANNA MAE Sex: Female MRN: 70123")) == ("TESTER", "ANNA MAE"))
+check("…a middle initial with a period: kept, without the period",
+      R._facesheet_name(row("Name: TESTER, ANNA M. Sex: Female MRN: 70126")) == ("TESTER", "ANNA M"))
 check("…a hyphenated last name", R._facesheet_name(row("Name: DE-TEST, LI Sex: Male MRN: 70124")) == ("DE-TEST", "LI"))
 check("…no Sex label after it: not read (no guess)", R._facesheet_name(row("Name: TESTER, ANNA MRN: 70125")) is None)
 check("…a Preferred Name line isn't it", R._facesheet_name(row("Preferred Name: Annie")) is None)
