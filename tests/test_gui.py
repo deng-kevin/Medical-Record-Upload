@@ -639,5 +639,22 @@ b.event_generate("<Leave>"); holder.destroy()
 check("the Close Unclosed Cases button has the hover note",
       "_hover_tip(self.close_cases_btn" in open(sys.modules["uploader.gui"].__file__, encoding="utf-8").read())
 
+# Shortcuts: F5 = Check Files, Ctrl+Enter = Start Processing, only when the button can be clicked.
+pressed = []
+old_check, old_start = app.check_btn.cget("command"), app.start_btn.cget("command")
+app.check_btn.configure(command=lambda: pressed.append("check"))
+app.start_btn.configure(command=lambda: pressed.append("start"))
+old_states = (str(app.check_btn.cget("state")), str(app.start_btn.cget("state")))
+app.check_btn.configure(state="normal"); app.start_btn.configure(state="normal")
+root.focus_force(); pump(root, 0.2)
+root.event_generate("<F5>"); root.event_generate("<Control-Return>"); pump(root, 0.2)
+check(f"F5 clicks Check Files, Ctrl+Enter clicks Start Processing ({pressed})", pressed == ["check", "start"])
+pressed.clear()
+app.check_btn.configure(state="disabled"); app.start_btn.configure(state="disabled")
+root.event_generate("<F5>"); root.event_generate("<Control-Return>"); pump(root, 0.2)
+check("…nothing happens while those buttons can't be clicked (a run is going)", pressed == [])
+app.check_btn.configure(command=old_check, state=old_states[0])
+app.start_btn.configure(command=old_start, state=old_states[1])
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

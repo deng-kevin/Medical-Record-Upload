@@ -233,6 +233,8 @@ space from the log. Close it with **Close**, the X, or Escape:
   during a run, the run stops and nothing not yet uploaded is marked done. The same holds during
   Check Files' SIS check: when signed out it asks you to sign in again, and when Chrome is closed
   it stops looking patients up at once (the run checks them as it goes).
+- **Keyboard shortcuts:** F5 runs Check Files and Ctrl+Enter starts processing, when that
+  button can be clicked. Resting the mouse on either button shows its shortcut.
 - **Find in the log (Ctrl+F):** a find bar opens under the log. Every match is marked, starting
   at the newest. **Enter** goes to the next one and **Shift+Enter** to the one before, with a
   count like "3 of 12". **Escape** closes it. Handy for an MRN, a file name, or "✗".

@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The MRN and name/DOB questions show a picture of the top of the scan
+## Shortcuts: F5 runs Check Files, Ctrl+Enter starts processing
 2026-12-17
+
+- **F5** clicks Check Files and **Ctrl+Enter** clicks Start Processing.
+- They work in the main window only, so a question box keeps its own Enter, and only when that
+  button can be clicked, so they do nothing during a run.
+- Resting the mouse on either button shows its shortcut.
+- Test: in the real window, both keys click their buttons, and do nothing while the buttons
+  are off.
+
+## The MRN and name/DOB questions show a picture of the top of the scan
+2026-12-17 · `f93181d`
 
 - When a scan couldn't be read, the question showed the raw OCR text and an "Open File" button.
   To see the real MRN or name, you opened the PDF in Chrome and came back.

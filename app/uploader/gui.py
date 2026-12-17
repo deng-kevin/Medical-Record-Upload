@@ -201,6 +201,7 @@ class GuiMixin:
         self.log_text.tag_configure("check", background="#455a64", foreground="white",
                                     font=bold_font, spacing1=6, spacing3=6)
         self._setup_log_find(log_frame)
+        self._setup_shortcuts()
 
         # Make the window resizable
         self.root.columnconfigure(0, weight=1)
@@ -240,6 +241,18 @@ class GuiMixin:
         self._find_entry.bind("<Escape>", self._find_close)
         for key in ("<Control-f>", "<Control-F>"):
             self.root.bind(key, self._find_open)
+
+    def _setup_shortcuts(self):
+        """F5: Check Files; Ctrl+Enter: Start Processing. Main window only (a question
+        box keeps its own keys), and only when that button can be clicked."""
+        def press(button):
+            if str(button.cget("state")) != "disabled":
+                button.invoke()
+            return "break"
+        self.root.bind("<F5>", lambda e: press(self.check_btn))
+        self.root.bind("<Control-Return>", lambda e: press(self.start_btn))
+        self._hover_tip(self.check_btn, lambda: "Shortcut: F5")
+        self._hover_tip(self.start_btn, lambda: "Shortcut: Ctrl+Enter")
 
     def _find_open(self, event=None):
         self._find_bar.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(6, 0))
