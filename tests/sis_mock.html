@@ -58,7 +58,28 @@ function openPatient(i) {
     '<div>' + esc(current.name) + ' &nbsp; MRN: ' + esc(current.mrn) + ' &nbsp; DOB: ' + esc(current.dob) + '</div>'
     + '<span id="homeslot"></span><div id="view"></div>';
   setTimeout(showSummary, LAG);
+  // A PrimeNG pop-up over the whole page (as SIS shows on some charts), taking
+  // every click until its X or Escape closes it. dialogNoX: only Escape works.
+  if (current.dialog) setTimeout(function () { primeDialog(current.dialog, current.dialogNoX); }, LAG + 50);
 }
+function primeDialog(title, noX) {
+  var m = document.createElement("div");
+  m.className = "p-dialog-mask p-component-overlay";
+  m.style.cssText = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:1100;background:rgba(0,0,0,.4)";
+  m.innerHTML = '<div class="p-dialog" style="background:#fff;margin:100px auto;width:300px">'
+    + '<div class="p-dialog-header"><span class="p-dialog-title">' + esc(title) + '</span>'
+    + (noX ? '' : '<button class="p-dialog-header-close" onclick="closePrime(\'x\')">x</button>')
+    + '</div><div><button onclick="events.push(\'WRONG-dialog-button\')">OK</button></div></div>';
+  document.body.appendChild(m);
+  events.push("dialog " + title);
+}
+function closePrime(how) {
+  document.querySelectorAll(".p-dialog-mask").forEach(function (m) { m.remove(); });
+  events.push("dialog closed " + how);
+}
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && document.querySelector(".p-dialog-mask")) closePrime("escape");
+});
 
 // As in SIS: the home button is there only inside a case (Attachments, Op Notes),
 // not on the chart's case summary.

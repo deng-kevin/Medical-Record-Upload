@@ -325,6 +325,27 @@ try:
                                date_collected="11/24/2099")
     check("chart DOB differs from the report's: nothing uploaded",
           r is False and not any(e.startswith("report") for e in events(d)))
+
+    # 12. A PrimeNG pop-up appears over a chart and stays (as in a real run, where it
+    #     took every click until closed by hand): the next patient's search closes it
+    #     with its X, or with Escape when it has none, and goes on. Its own buttons
+    #     are never clicked.
+    for no_x, how in ((False, "x"), (True, "escape")):
+        load(d, [{"name": "TESTER, IVY", "mrn": "70011", "dob": "02/03/1960", "dialog": "Patient Alerts",
+                  "dialogNoX": no_x, "cases": [case("11/27/2099")]},
+                 {"name": "TESTER, JON", "mrn": "70012", "dob": "02/03/1961", "cases": [case("11/27/2099")]}])
+        u = make(auto_close=False)
+        u._dismiss_blockers = lambda: None     # only the search box's own recovery is tested
+        r1 = u.upload_patient_files("70011", scan("20991127_001.pdf"), scan("20991127_002.pdf"),
+                                    scan("20991127_003.pdf"), date_of_service="11/27/2099")
+        time.sleep(0.4)
+        r2 = u.upload_patient_files("70012", scan("20991127_004.pdf"), scan("20991127_005.pdf"),
+                                    scan("20991127_006.pdf"), date_of_service="11/27/2099")
+        ev = events(d)
+        check(f"pop-up left over a chart ({'no X' if no_x else 'with X'}): next search closes it "
+              f"({how}) and uploads", r2 is True and f"dialog closed {how}" in ev and "open 70012" in ev)
+        check("…its title is in the log and its OK button was never clicked",
+              any("Patient Alerts" in l for l in u.logs) and "WRONG-dialog-button" not in ev)
 finally:
     d.quit()
 print("\nALL PASS" if ok else "\nSOME FAILED")

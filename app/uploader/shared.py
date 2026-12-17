@@ -23,7 +23,8 @@ class WebDriverWait(_SeleniumWait):
         super().__init__(driver, timeout, poll_frequency=poll_frequency,
                          ignored_exceptions=ignored_exceptions)
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, StaleElementReferenceException
+from selenium.common.exceptions import (TimeoutException, StaleElementReferenceException,
+                                        ElementClickInterceptedException)
 from selenium.webdriver.common.keys import Keys
 import pytesseract
 import pdf2image
@@ -94,7 +95,7 @@ def _move_old_data(app_dir, data_dir):
     return notes
 
 
-__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'short_error', 'short_trace', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
+__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'ElementClickInterceptedException', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'short_error', 'short_trace', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
 
 
 def short_error(e):

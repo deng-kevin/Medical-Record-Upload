@@ -827,8 +827,7 @@ class GuiMixin:
             try:
                 wait = WebDriverWait(self.driver, 15)
 
-                search_box = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "input[role='searchbox']")))
-                search_box.click()
+                search_box = self._click_search_box(wait)
                 search_box.send_keys(Keys.CONTROL + 'a')
                 search_box.send_keys(Keys.DELETE)
                 search_box.send_keys(mrn)

@@ -236,6 +236,83 @@ class BrowserMixin:
         except Exception:
             return ""
 
+    # SIS's newer (PrimeNG) pop-ups: a .p-dialog over a dimmed .p-dialog-mask that
+    # takes every click (seen: the search box "click intercepted" for every patient
+    # after one chart, until the user closed it by hand). Closed with the dialog's
+    # own X, never with one of its buttons (those could confirm something).
+    _PRIME_JS = r"""
+        var shown = function (e) {
+            if (!e) return false;
+            var st = window.getComputedStyle(e);
+            return st.display !== 'none' && st.visibility !== 'hidden' && e.getClientRects().length > 0;
+        };
+        var out = [];
+        var dialogs = Array.prototype.filter.call(document.querySelectorAll('.p-dialog'), shown);
+        dialogs.forEach(function (d) {
+            var t = d.querySelector('.p-dialog-title') || d.querySelector('.p-dialog-header');
+            var title = ((t && t.innerText) || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'untitled';
+            var x = d.querySelector('.p-dialog-header-close');
+            if (shown(x)) { x.click(); out.push(title); }
+            else out.push(title + ' (no X)');
+        });
+        if (!dialogs.length) {
+            var masks = Array.prototype.filter.call(document.querySelectorAll('.p-dialog-mask'), shown);
+            if (masks.length) out.push('dim layer');
+        }
+        return out;
+    """
+
+    def _close_prime_dialogs(self):
+        """Close SIS PrimeNG pop-ups that cover the page: their X, then Escape for
+        any still there. Returns their titles (for the log), or []."""
+        try:
+            found = self.driver.execute_script(self._PRIME_JS) or []
+        except Exception:
+            return []
+        if not isinstance(found, list) or not found:
+            return []
+        time.sleep(0.4)
+        try:
+            if self.driver.execute_script(self._PRIME_JS):
+                from selenium.webdriver.common.action_chains import ActionChains
+                ActionChains(self.driver).send_keys(Keys.ESCAPE).perform()
+                time.sleep(0.4)
+        except Exception:
+            pass
+        return [str(t) for t in found]
+
+    def _wait_chart(self, condition, timeout=15):
+        """Wait for the opened chart (condition = an EC check). When it doesn't
+        show, an SIS pop-up may be covering it: close that, then wait once more."""
+        try:
+            return WebDriverWait(self.driver, timeout).until(condition)
+        except TimeoutException:
+            shut = self._close_prime_dialogs()
+            if not shut:
+                raise
+            self.log(f"    Closed an SIS window that covered the chart: {', '.join(shut)}")
+            return WebDriverWait(self.driver, 8).until(condition)
+
+    def _click_search_box(self, wait):
+        """The search box, found and clicked. When a pop-up takes the click
+        ("element click intercepted"), close it and click again."""
+        box = self._find_search_box(wait)
+        for attempt in range(3):
+            try:
+                box.click()
+                return box
+            except (ElementClickInterceptedException, StaleElementReferenceException) as e:
+                if attempt == 2:
+                    raise
+                shut = self._close_prime_dialogs()
+                if shut:
+                    self.log(f"    Closed an SIS window that covered the search box: {', '.join(shut)}")
+                elif isinstance(e, ElementClickInterceptedException):
+                    self._dismiss_blockers()
+                    time.sleep(0.5)
+                box = self._find_search_box(wait)
+        return box
+
     def _dismiss_blockers(self):
         """Close an error popup, a WalkMe announcement, or a leftover attachment
         dialog. Never signs or overrides."""
@@ -245,6 +322,9 @@ class BrowserMixin:
         walkme = self._close_walkme()
         if walkme:
             closed.append(f"SIS announcement (WalkMe, {walkme})")
+        prime = self._close_prime_dialogs()
+        if prime:
+            closed.append("SIS window (" + ", ".join(prime) + ")")
         try:
             for ok in self.driver.find_elements(
                 By.CSS_SELECTOR, "[ng-click='ErrorNotificationCtrl.okClicked()']"
@@ -282,7 +362,7 @@ class BrowserMixin:
         except Exception:
             pass
         try:
-            if self.driver.find_elements(By.CSS_SELECTOR, ".modal.in"):
+            if self.driver.find_elements(By.CSS_SELECTOR, ".modal.in, .p-dialog-mask"):
                 parts.append("a dialog is still open")
             boxes = self.driver.find_elements(By.CSS_SELECTOR, "input[role='searchbox']")
             if boxes:
@@ -371,8 +451,7 @@ class BrowserMixin:
             queries.append(f"{last}, {initial.upper()}")
         hits = []
         for qi, query in enumerate(queries):
-            search_box = self._find_search_box(wait)
-            search_box.click()
+            search_box = self._click_search_box(wait)
             search_box.send_keys(Keys.CONTROL + 'a')
             search_box.send_keys(Keys.DELETE)
             search_box.send_keys(query)

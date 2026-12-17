@@ -15,8 +15,7 @@ class PathologyMixin:
             # Step 1: Clear and fill search box
             step = "1 (search box)"
             self.log(f"    Step 1: Searching for '{search_string}'...")
-            search_box = self._find_search_box(wait)
-            search_box.click()
+            search_box = self._click_search_box(wait)
             search_box.send_keys(Keys.CONTROL + 'a')
             search_box.send_keys(Keys.DELETE)
             search_box.send_keys(search_string)
@@ -39,7 +38,7 @@ class PathologyMixin:
 
             # Wait until patient page is loaded (at least one case panel present)
             step = "2b (patient page load)"
-            wait.until(EC.presence_of_element_located(
+            self._wait_chart(EC.presence_of_element_located(
                 (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
             # Let Angular finish drawing every case panel: done once their number
             # holds steady for 0.25 s (was always 0.5 s; never longer than that).

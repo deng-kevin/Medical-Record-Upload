@@ -910,15 +910,14 @@ class CasesMixin:
             self._last_failure_hint = ""
             self._last_close_note = None
             self._dismiss_blockers()
-            box = self._find_search_box(wait)
-            box.click()
+            box = self._click_search_box(wait)
             box.send_keys(Keys.CONTROL + 'a')
             box.send_keys(Keys.DELETE)
             box.send_keys(mrn)
             if not self._click_search_result(wait, mrn):
                 self.log(f"    ✗ Could not open the patient with MRN {mrn}")
                 return False
-            wait.until(EC.element_to_be_clickable(
+            self._wait_chart(EC.element_to_be_clickable(
                 (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
             if self._chart_conflicts_with_mrn(mrn):
                 return False

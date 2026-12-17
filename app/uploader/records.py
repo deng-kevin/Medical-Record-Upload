@@ -19,8 +19,7 @@ class RecordsMixin:
             # Using Ctrl+A → Delete fires proper Angular input events; JS value=''
             # does not, which can cause the old search term to bleed into the model.
             self.log(f"    Step 1: Clicking search box...")
-            search_box = self._find_search_box(wait)
-            search_box.click()
+            search_box = self._click_search_box(wait)
             search_box.send_keys(Keys.CONTROL + 'a')
             search_box.send_keys(Keys.DELETE)
 
@@ -38,9 +37,8 @@ class RecordsMixin:
                 raise Exception(f"Could not uniquely select a patient for MRN {mrn}")
 
             # Wait for the Attachments button to appear — confirms patient page loaded
-            wait.until(EC.element_to_be_clickable(
-                (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")
-            ))
+            self._wait_chart(EC.element_to_be_clickable(
+                (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
             if self._chart_conflicts_with_mrn(mrn):
                 raise Exception(f"Open chart does not match MRN {mrn}")
 

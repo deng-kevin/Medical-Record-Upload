@@ -548,8 +548,7 @@ class CheckFilesMixin:
         self._last_failure_hint = ""
         self._fallback_row_text = None
         self._dismiss_blockers()
-        box = self._find_search_box(wait)
-        box.click()
+        box = self._click_search_box(wait)
         box.send_keys(Keys.CONTROL + 'a')
         box.send_keys(Keys.DELETE)
         box.send_keys(search)
@@ -564,7 +563,7 @@ class CheckFilesMixin:
                                if mode == "Pathology" else "."), None)
                 return (hint or f"More than one patient matches '{search}'.", None)
         try:
-            WebDriverWait(self.driver, 15).until(EC.presence_of_element_located(
+            self._wait_chart(EC.presence_of_element_located(
                 (By.CSS_SELECTOR, ".panel-default.ng-isolate-scope")))
         except TimeoutException:
             return ("The chart opened but no case showed on it.", None)

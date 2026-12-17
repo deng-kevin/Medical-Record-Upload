@@ -4,8 +4,31 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A quieter log, Auto-close ticked in Records, and Copy MRNs in the run results
+## SIS pop-ups that cover the page are closed, so one no longer stops every search after it
 2026-12-16
+
+- **Fixed: a newer-style SIS pop-up (PrimeNG) could stop every search.**
+  - **Before:** in the 17:31 Pathology Check Files, one chart opened with "no case showed on
+    it". After that, an SIS pop-up stayed over the page and took every click. Every
+    later search failed with "element click intercepted": the rest of Check Files, the
+    second look, and the run started after it. It went on until the pop-up was closed by
+    hand. The program could close SIS error messages, WalkMe announcements and the
+    attachment window, but not this kind.
+  - **Now:**
+    - When a click on the search box is taken by a pop-up, the program closes the pop-up
+      with its own **X** (or **Escape** when it has none) and clicks again. The log names it:
+      "Closed an SIS window that covered the search box: <its title>".
+    - A pop-up's own buttons (OK, Yes, …) are never clicked, so nothing gets confirmed.
+    - When a chart doesn't show its cases within 15 s and a pop-up is over it, the pop-up is
+      closed and the chart gets 8 s more. Before, this was reported straight away as "no case
+      showed".
+    - Clearing leftover windows between patients now includes these pop-ups. "Screen:" lines
+      after a failure say "a dialog is still open" for them too.
+- Tests: the made-up SIS page can now show such a pop-up over a chart, with an X or without.
+  The next patient is searched and uploaded, and the pop-up's OK button is never clicked.
+
+## A quieter log, Auto-close ticked in Records, and Copy MRNs in the run results
+2026-12-16 · `f6d623a`
 
 - **The log no longer gets lines for every scan you add.**
   - **Before:** while you scanned a stack with the program open, each new scan added 2–3
