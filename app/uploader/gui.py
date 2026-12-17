@@ -694,6 +694,7 @@ class GuiMixin:
         folder = filedialog.askdirectory(title="Select folder with scanned PDFs",
                                          initialdir=start_dir if os.path.isdir(start_dir) else None)
         if folder:
+            self._browsed = True        # your pick stays on mode switches until Check Files uses it
             self._select_batch_folder(folder)
             self._save_settings()
 

@@ -4,8 +4,38 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## An op note in SIS counts only if it has real content, not just a signature
+## Records and Pathology each remember their own folder
 2026-12-16
+
+- **Before:** the program remembered one folder for both modes. Your Records scans are in Scan
+  0501 and your Pathology reports in Scan PATH, so a mode often opened the other one's folder.
+  - This afternoon, Pathology opened the emptied Records folder. You picked Scan PATH and
+    clicked Start a second later, so its 36 s of scan reading happened while you waited
+    instead of while you signed in.
+  - At the next startup, in Pathology mode, Scan PATH was all uploaded, so the new-day jump
+    moved to Scan 0501: the Records folder.
+- **Now each mode remembers its own folder,** the one its last Check Files used.
+  - Startup opens the saved mode's folder, and switching mode opens that mode's folder, logged
+    as "Pathology folder opened: …". The scans are read in the background while you sign in.
+  - A folder you pick with Browse stays on mode switches until Check Files has used it, so your
+    choice always wins.
+  - Settings saved before this count their one folder for the mode saved with it.
+- **The new-day jump is stricter.** When a folder is all uploaded, it only moves to a newer folder
+  **named like it but for its digits** (Scan 0501 → Scan 0502), never to the other mode's
+  folder. Before, any folder with PDFs beside it could be picked: your Scan folder also holds
+  Certificates (9 PDFs, never uploaded), which would have been opened had its files been newer.
+- Remembering a folder can never stop Check Files: if anything about it fails, it is skipped.
+- **Tests:**
+  - new `test_mode_folders.py` (16 checks), covering the switching, Browse winning, no change
+    while busy or while settings load, and the stricter jump;
+  - `test_start_folder.py` now uses numbered folders, as real ones are, plus a check that an
+    unrelated newer folder is never opened;
+  - also checked in a copy of the real program: startup in Pathology opened the Pathology
+    folder, and switching modes moved between the two folders, with both kept in the saved
+    settings.
+
+## An op note in SIS counts only if it has real content, not just a signature
+2026-12-16 · `1313a12`
 
 - **Your question:** does the program know an op note has words typed in, or only that it's
   signed? It only checked the signature. A note signed with nothing in it, or with only a blank

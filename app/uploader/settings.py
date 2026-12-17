@@ -180,12 +180,22 @@ class SettingsMixin:
         done = getattr(self, "_processed_files", None) or set()
         return bool(keys) and all(os.path.join(folder, f) in done for f in keys)
 
-    def _pick_start_folder(self, saved):
+    @staticmethod
+    def _name_pattern(folder):
+        """A folder name with its digits blanked: 'Scan 0501' and 'Scan 0502' match,
+        'Scan PATH' or 'Certificates' don't."""
+        return re.sub(r"\d+", "#", os.path.basename(os.path.normpath(folder or "")).lower())
+
+    def _pick_start_folder(self, saved, avoid=()):
         """The folder to open at startup, and why when it isn't the last one.
         Each day's scans arrive as a new folder beside the last one. When the
         last folder is all uploaded (or gone), the newest folder beside it that
-        still has scans not uploaded is opened instead."""
+        still has scans not uploaded is opened instead: only a folder named like
+        it (the same name but for its digits), and never one in `avoid` (the other
+        mode's folder)."""
         saved = saved or ""
+        avoid = {os.path.normcase(os.path.normpath(a)) for a in avoid if a}
+        pattern = self._name_pattern(saved)
         here = os.path.isdir(saved)
         if here and not self._folder_done(saved):
             return saved, ""
@@ -197,7 +207,9 @@ class SettingsMixin:
         options = []
         for name in os.listdir(parent):
             d = os.path.join(parent, name)
-            if d == saved or not os.path.isdir(d) or not self._pdfs_in(d) or self._folder_done(d):
+            if (d == saved or self._name_pattern(d) != pattern
+                    or os.path.normcase(os.path.normpath(d)) in avoid
+                    or not os.path.isdir(d) or not self._pdfs_in(d) or self._folder_done(d)):
                 continue
             when = newest(d)
             if when > after:
@@ -211,6 +223,64 @@ class SettingsMixin:
                f"The last folder ({last}) is no longer there, so the newest folder beside it was "
                f"opened: {os.path.basename(pick)}")
         return pick, why
+
+    # ------------------------------------------------------------------ #
+    #  Each mode keeps its own folder (Records scans and Pathology reports  #
+    #  usually live in different folders)                                   #
+    # ------------------------------------------------------------------ #
+    def _mode_folders(self):
+        """{"Records": folder, "Pathology": folder}: the folder each mode's last
+        Check Files used. Before there was one per mode, the single saved folder
+        counts for the mode saved with it."""
+        s = self.__dict__.get("_settings") or {}
+        m = s.get("mode_folders")
+        m = dict(m) if isinstance(m, dict) else {}
+        if not m and s.get("batch_folder") and s.get("mode") in ("Records", "Pathology"):
+            m[s["mode"]] = s["batch_folder"]
+        return {k: v for k, v in m.items() if k in ("Records", "Pathology") and isinstance(v, str) and v}
+
+    def _other_mode_folder(self):
+        mode = self.mode.get() if "mode" in self.__dict__ else "Records"
+        return self._mode_folders().get("Pathology" if mode == "Records" else "Records", "")
+
+    def _remember_mode_folder(self, mode, folder):
+        """Check Files ran on `folder` in `mode`: it is that mode's folder now. A
+        folder picked with Browse stays put on mode switches only until then."""
+        self._browsed = False
+        settings = self.__dict__.get("_settings")
+        if not folder or mode not in ("Records", "Pathology") or not isinstance(settings, dict):
+            return
+        try:   # a convenience: it must never stop Check Files
+            m = self._mode_folders()
+            if m.get(mode) == folder:
+                return
+            m[mode] = folder
+            settings["mode_folders"] = m
+            self._ui(self._save_settings)
+        except Exception:
+            pass
+
+    def _folder_for_mode(self):
+        """Main thread, the mode was just changed: open that mode's own folder,
+        unless a folder was picked with Browse and not used yet (your pick stays),
+        or something is running. Returns the folder opened, or None."""
+        if (self.__dict__.get("_restoring_settings") or self.__dict__.get("_browsed")
+                or self.__dict__.get("_run_active") or self.__dict__.get("_checking")
+                or self.__dict__.get("processing")):
+            return None
+        mode = self.mode.get()
+        target = self._mode_folders().get(mode)
+        if not target:
+            return None
+        pick, why = self._pick_start_folder(target, avoid=[self._other_mode_folder()])
+        if not pick or not os.path.isdir(pick) or pick == self.batch_folder:
+            return None
+        self.log(f"{mode} folder opened: {pick}")
+        if why:
+            self.log(why)
+        self._select_batch_folder(pick)
+        self._save_settings()
+        return pick
 
     def _sibling_names(self, folder):
         try:
@@ -234,7 +304,7 @@ class SettingsMixin:
                 return None
         except Exception:
             pass
-        pick, why = self._pick_start_folder(folder)
+        pick, why = self._pick_start_folder(folder, avoid=[self._other_mode_folder()])
         seen = self.__dict__.get("_siblings_seen")
         if not pick or pick == folder or seen is None or os.path.basename(pick) in seen:
             return None
@@ -358,7 +428,11 @@ class SettingsMixin:
                 self.tesseract_entry.delete(0, tk.END)
                 self.tesseract_entry.insert(0, s["tesseract_path"])
             if s.get("mode") in ("Records", "Pathology"):
-                self.mode.set(s["mode"])
+                self._restoring_settings = True       # not a mode switch: no folder change
+                try:
+                    self.mode.set(s["mode"])
+                finally:
+                    self._restoring_settings = False
             if self.mode.get() == "Records" and "auto_close_case" in s:
                 self.auto_close_case.set(bool(s["auto_close_case"]))
             if isinstance(s.get("sis_check"), bool):
@@ -370,7 +444,8 @@ class SettingsMixin:
                 if pause == 1 and not s.get("pause_default_v2"):
                     pause = 0
                 self.pause_between.set(max(0, min(30, pause)))
-            folder, why = self._pick_start_folder(s.get("batch_folder"))
+            start = self._mode_folders().get(self.mode.get()) or s.get("batch_folder")
+            folder, why = self._pick_start_folder(start, avoid=[self._other_mode_folder()])
             if folder:
                 self._select_batch_folder(folder, announce=False)
                 if why:

@@ -33,6 +33,7 @@ class CheckFilesMixin:
         # The folder is fixed for this check, even if Browse is used meanwhile
         # (the run works the same way), and the check counts only for it.
         self._check_folder = self.batch_folder
+        self._remember_mode_folder(self.mode.get(), self.batch_folder)
         # The scans this check covers: later ones are counted as "new since Check Files".
         self._names_at_check = {n for n, _ in (self._folder_signature(self.batch_folder) or ())}
         self._check_left_out = set()
