@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Code: four functions nothing called are removed
+## Tests: made-up facesheets are read end to end with the real Tesseract and Poppler
 2026-12-17
+
+- The scanning tests used fakes or recorded readings, so nothing ran a PDF through the real
+  tools: rendering, the top half first, the whole page when needed, then the MRN, date, DOB and
+  name.
+- New `tests/test_real_ocr.py` writes two made-up facesheets as PDFs and reads them:
+  - the usual layout gives the MRN, date of service, DOB and name ("LAST, FIRST M.");
+  - one with its patient lines in the bottom half shows the whole page is read when the top
+    half has no MRN.
+- On a computer without Tesseract or the program's Poppler, the test is skipped.
+- Also checked once by hand in the real window, in a copy of the program with made-up scans.
+  The status read "Reading 4/4 · about 5 s left", then "✓ 4/4 MRNs ready".
+
+## Code: four functions nothing called are removed
+2026-12-17 · `a182cc9`
 
 - `_clear_log`, `_eta_str` (an old ETA format; the run's countdown has its own),
   `close_browser` and `start_path_processing` (an old Pathology start; Start Processing goes
