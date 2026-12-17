@@ -298,6 +298,63 @@ class BrowserMixin:
             self.log(f"    Closed an SIS window that covered the chart: {', '.join(shut)}")
             return WebDriverWait(self.driver, 8).until(condition)
 
+    def _bring_chrome_forward(self):
+        """Put the program's Chrome window in front: minimize it, then give it back
+        its own state (normal or maximized). Windows lets a window that is
+        restored come to the front, which focusing it from here would not."""
+        try:
+            w = self.driver.execute_cdp_cmd("Browser.getWindowForTarget", {})
+            wid, state = w["windowId"], (w.get("bounds") or {}).get("windowState", "normal")
+            if state == "minimized":
+                state = "normal"
+            self.driver.execute_cdp_cmd("Browser.setWindowBounds",
+                                        {"windowId": wid, "bounds": {"windowState": "minimized"}})
+            self.driver.execute_cdp_cmd("Browser.setWindowBounds",
+                                        {"windowId": wid, "bounds": {"windowState": state}})
+        except Exception:
+            pass
+
+    def _show_in_sis(self, search, parent=None):
+        """Open a patient's chart in the program's Chrome, for you to look at or fix
+        by hand: the search and the click on its one result, nothing else (no
+        upload, no case opened, nothing signed). Several patients match: the list
+        is left open in Chrome to pick from. Main thread (a button)."""
+        search = (search or "").strip()
+        if not search:
+            return
+        if self.__dict__.get("_run_active") or self.__dict__.get("_checking"):
+            messagebox.showinfo("Show in SIS", "Wait until the run or Check Files has finished.",
+                                parent=parent)
+            return
+        if not self._browser_alive():
+            messagebox.showinfo("Show in SIS", "Chrome isn't open. Click Open Browser, sign in, "
+                                "then try again.", parent=parent)
+            return
+        if self.__dict__.get("_showing_in_sis"):
+            return
+        self._showing_in_sis = True
+        def work():
+            try:
+                self.log(f"\nShow in SIS: {search}")
+                wait = WebDriverWait(self.driver, 15)
+                self._last_failure_hint = ""
+                self._dismiss_blockers()
+                box = self._click_search_box(wait)
+                box.send_keys(Keys.CONTROL + 'a')
+                box.send_keys(Keys.DELETE)
+                box.send_keys(search)
+                if self._click_search_result(wait, search):
+                    self.log("  ✓ Chart opened in Chrome (nothing was changed)")
+                else:
+                    hint = self.__dict__.get("_last_failure_hint") or "SIS didn't show one patient for it."
+                    self.log(f"  The search is left open in Chrome: {hint}")
+                self._bring_chrome_forward()
+            except Exception as e:
+                self.log(f"  ⚠ Show in SIS didn't work: {short_error(e)}")
+            finally:
+                self._showing_in_sis = False
+        threading.Thread(target=work, daemon=True).start()
+
     def _settle_case_panels(self, limit=0.5, steady=0.25):
         """Let Angular finish drawing a chart's case panels: done once their number
         holds steady for `steady` s, never longer than `limit` (the old fixed wait)."""

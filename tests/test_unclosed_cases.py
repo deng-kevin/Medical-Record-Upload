@@ -337,6 +337,19 @@ btns["Copy MRNs (3)"].invoke(); root.update()
 check("…copies them comma-separated", win.clipboard_get() == "70001, 70002, 70006")
 win, btns = results_buttons()
 check("…and the button says so", "Copied 3 MRN(s) ✓" in btns)
+# Show in SIS: opens the selected row's patient (MRN or Pathology search).
+shown = []
+u._show_in_sis = lambda search, parent=None: shown.append(search)
+tree = [w for w in (lambda f: f(f, win))(lambda f, w: [w] + [x for c in w.winfo_children() for x in f(f, c)])
+        if w.winfo_class() == "Treeview"][0]
+tree.selection_set(tree.get_children()[1]); root.update()
+check("Records results: 'Show in SIS' offered", "Show in SIS" in btns)
+btns["Show in SIS"].invoke()
+check("…it opens the selected row's MRN", shown == ["70002"])
+win.destroy()
+u._show_run_results("Records", "1m", [("Successful", 3)], [("No MRN", "c.pdf", "Patient 4", "", "")], False)
+win, btns = results_buttons()
+check("…not offered when no row names a patient", "Show in SIS" not in btns)
 win.destroy()
 check("Pathology: a chart-number search counts as an MRN, a name + DOB search doesn't",
       u._failed_mrns([("Upload failed", "x.pdf", "Search: 123456", "", ""),

@@ -669,6 +669,19 @@ class GuiMixin:
             ttk.Button(btns, text="Open PDF", command=open_selected).pack(side=tk.LEFT)
             tree.bind("<Double-1>", open_selected)
             tree.bind("<Return>", lambda e: open_selected())
+            # The selected row's patient, opened in the program's Chrome.
+            searches = {iid: self._row_search(tree.set(iid, "who")) for iid in tree.get_children()}
+            if any(searches.values()):
+                def show_selected():
+                    sel = tree.selection()
+                    search = searches.get(sel[0]) if sel else None
+                    if not search:
+                        messagebox.showinfo("Show in SIS", "Select a row with an MRN or a search "
+                                            "first.", parent=win)
+                        return
+                    self._show_in_sis(search, parent=win)
+                ttk.Button(btns, text="Show in SIS", command=show_selected).pack(side=tk.LEFT,
+                                                                                padx=(6, 0))
         # Every MRN in the list (once each), comma-separated, to look them up in SIS.
         mrns = self._failed_mrns(rows)
         if mrns:
@@ -692,6 +705,18 @@ class GuiMixin:
                        command=close_cases).pack(side=tk.RIGHT, padx=(0, 6))
         win.bind("<Escape>", lambda e: win.destroy())
         self._get_attention(win)
+
+    @staticmethod
+    def _row_search(who):
+        """What to search SIS for, from a results row's Patient column:
+        'MRN 12345' / 'Patient 3 · MRN 12345' -> '12345', 'Search: Doe, Jane
+        01/02/1950' -> that search. None when the row names no one."""
+        who = str(who or "").strip()
+        m = re.search(r"\bMRN\s+(\S+)", who)
+        if m:
+            return m.group(1)
+        m = re.match(r"Search:\s*(.+)$", who)
+        return m.group(1).strip() if m and m.group(1).strip() else None
 
     @staticmethod
     def _failed_mrns(rows):

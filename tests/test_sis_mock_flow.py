@@ -346,6 +346,31 @@ try:
               f"({how}) and uploads", r2 is True and f"dialog closed {how}" in ev and "open 70012" in ev)
         check("…its title is in the log and its OK button was never clicked",
               any("Patient Alerts" in l for l in u.logs) and "WRONG-dialog-button" not in ev)
+
+    # 13. Show in SIS (run results): opens the patient's chart and changes nothing;
+    #     a search that fits two patients is left open to pick from, nobody opened.
+    load(d, [{"name": "TESTER, KAY", "mrn": "70013", "dob": "03/04/1955", "cases": [case("11/28/2099")]},
+             {"name": "TESTER, LEO", "mrn": "70014", "dob": "03/04/1956", "cases": [case("11/28/2099")]}])
+    u = make(auto_close=False)
+    def show(search):
+        u._show_in_sis(search)
+        t = time.time()
+        while u.__dict__.get("_showing_in_sis") and time.time() - t < 20:
+            time.sleep(0.1)
+    show("70013")
+    ev = events(d)
+    check("Show in SIS: the patient's chart is opened", "open 70013" in ev)
+    check("…and nothing else happens (no case, upload or signing)",
+          not any(e.startswith(("attachments", "upload", "signed", "UNSIGN", "override")) for e in ev))
+    n_open = len([e for e in events(d) if e.startswith("open")])
+    show("Tester")
+    check("two patients fit: nobody is opened, the list stays open to pick from",
+          len([e for e in events(d) if e.startswith("open")]) == n_open
+          and d.execute_script("return document.querySelectorAll(\"[data-test-id='patient-search-bar-result']\").length") == 2)
+    check("results rows: the search is the MRN or the Pathology search",
+          U._row_search("Patient 3 · MRN 70013") == "70013" and U._row_search("MRN 70014") == "70014"
+          and U._row_search("Search: Tester, Kay 03/04/1955") == "Tester, Kay 03/04/1955"
+          and U._row_search("Patient 4") is None and U._row_search("") is None)
 finally:
     d.quit()
 print("\nALL PASS" if ok else "\nSOME FAILED")

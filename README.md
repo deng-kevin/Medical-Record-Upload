@@ -119,6 +119,11 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    closed, an incomplete profile), each once, separated by commas, ready to paste. Patients you
    skipped on purpose are left out. In Pathology, a report searched by chart number counts too.
 
+   **Show in SIS** opens the selected row's patient in the program's Chrome and brings Chrome to
+   the front, so you can fix the case by hand. It only searches and opens the chart: it never
+   opens a case, uploads, or signs. When the search fits more than one patient, the list is
+   left open in Chrome for you to pick from.
+
    When the run reaches the end, every failed upload is first **tried once more by itself**,
    without asking (most failures are SIS being slow for a moment; parts already uploaded are not
    uploaded again). Only what still fails is offered in a **retry box**, where you can correct the

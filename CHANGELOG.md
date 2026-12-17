@@ -4,8 +4,23 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases: tick the cases with one reason, and copy their MRNs
+## Show in SIS: open a run result's patient in Chrome with one click
 2026-12-16
+
+- **New in the run results window: Show in SIS.** Select a row, for example a failed upload or
+  a case not closed, and click **Show in SIS**. The program:
+  - searches SIS for that row's MRN (Records) or search (Pathology) in its own Chrome, and opens
+    the patient's chart;
+  - brings Chrome to the front, so you can fix the case by hand.
+  - It does nothing else: no case is opened, nothing is uploaded or signed. When the search fits
+    more than one patient, nobody is opened and the list stays open in Chrome for you to pick.
+  - The button shows only when a row names a patient. It waits while a run or Check Files is
+    going, and asks you to open Chrome when it's closed.
+- Tests: on the made-up SIS page, the chart opens and nothing else happens. A two-patient
+  search opens nobody. In the results window, the button opens the selected row's MRN.
+
+## Close Unclosed Cases: tick the cases with one reason, and copy their MRNs
+2026-12-16 · `0f7e019`
 
 - **New in the Close Unclosed Cases checklist:**
   - **Tick only:** shows when the list has cases left open for different reasons. It lists
