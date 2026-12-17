@@ -113,6 +113,8 @@ class GuiMixin:
         self.close_cases_btn = ttk.Button(auto_close_frame, text="Close Unclosed Cases",
                                           command=self._close_unclosed_cases)
         self.close_cases_btn.pack(side=tk.LEFT, padx=(12, 0))
+        # Hover: what the open cases are waiting for, by reason.
+        self._hover_tip(self.close_cases_btn, lambda: self.__dict__.get("_close_cases_tip", ""))
 
 
         # Batch folder selection
@@ -395,6 +397,38 @@ class GuiMixin:
     def _held_log(self):
         """Per-thread holder for log lines (see CheckFilesMixin._scan_one)."""
         return self.__dict__.setdefault("_log_hold", threading.local())
+
+    def _hover_tip(self, widget, get_text, delay=500):
+        """A small note beside `widget` while the mouse rests on it. get_text() is
+        asked each time (the note follows the latest state); '' shows nothing."""
+        state = {"job": None, "win": None}
+        def hide(_e=None):
+            if state["job"]:
+                widget.after_cancel(state["job"]); state["job"] = None
+            if state["win"]:
+                state["win"].destroy(); state["win"] = None
+        def show():
+            state["job"] = None
+            try:
+                text = get_text()
+            except Exception:
+                text = ""
+            if not text or not widget.winfo_ismapped():
+                return
+            win = tk.Toplevel(widget)
+            win.wm_overrideredirect(True)
+            win.attributes("-topmost", True)
+            tk.Label(win, text=text, justify=tk.LEFT, background="#ffffe0", relief=tk.SOLID,
+                     borderwidth=1, padx=6, pady=4).pack()
+            win.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty() + widget.winfo_height() + 4}")
+            state["win"] = win
+        def enter(_e=None):
+            hide()
+            state["job"] = widget.after(delay, show)
+        widget.bind("<Enter>", enter, add="+")
+        widget.bind("<Leave>", hide, add="+")
+        widget.bind("<ButtonPress>", hide, add="+")
+        return state
 
     def _log_file_only(self, text):
         """Full details (a traceback) for the log FILE only: the window's log keeps

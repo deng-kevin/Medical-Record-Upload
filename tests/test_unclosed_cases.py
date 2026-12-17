@@ -128,6 +128,17 @@ check("button shows how many: 'Close Unclosed Cases (1)', usable",
       u.close_cases_btn.text == "Close Unclosed Cases (1)" and "disabled" not in u.close_cases_btn.flags)
 u._run_active = True; u._refresh_close_cases_btn()
 check("locked while a run is going", "disabled" in u.close_cases_btn.flags)
+check("its tooltip says what the open case is waiting for",
+      "1 case(s) left open" in u._close_cases_tip and u._close_cases_tip.count("\n  ") == 1)
+tip = u._unclosed_summary([
+    {"reason": "no op note attachment"}, {"reason": "no op note attachment"},
+    {"reason": "phase times not all filled: 2 of 6 empty (SIS validation error)"},
+    {"reason": "phase times not all filled: 1 of 6 empty (SIS validation error)"},
+    {"reason": "no op note attachment"}, {}])
+check(f"tooltip: by reason, most first, similar reasons as one",
+      tip.splitlines()[1:4] == ["  3  no op note attachment", "  2  phase times not all filled",
+                                "  1  (no reason noted)"] and tip.startswith("6 case(s)"))
+check("no open cases: no tooltip", u._unclosed_summary([]) == "")
 
 # Closing the picked cases
 make()._note_unclosed("70005", "11/19/2099", r"C:\scan\x.pdf", "could not close (error)")

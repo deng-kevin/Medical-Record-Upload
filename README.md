@@ -148,7 +148,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
   note's text can take SIS a few seconds to load: the program waits up to 6 s, and a signed note
   whose text never loads is "can't tell" (listed as "op note text didn't load in SIS"), never
   counted as blank, and checked again by Close Unclosed Cases.
-- **Close Unclosed Cases (N)** (Records, beside Auto-close): the cases a run left open because
+- **Close Unclosed Cases (N)** (Records, beside Auto-close; rest the mouse on it to see what the
+  open cases are waiting for, by reason): the cases a run left open because
   closing failed with an error, because no signed op note was found, or because SIS refused (for
   example "phase times not all filled: 2 of 6 empty", naming the empty slots when SIS's table
   has headings). Only a plain error is retried by itself at the end of the run: when SIS said

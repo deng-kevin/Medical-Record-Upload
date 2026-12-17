@@ -562,7 +562,9 @@ class SettingsMixin:
         btn = self.__dict__.get("close_cases_btn")
         if btn is None:
             return
-        n = len(self._load_unclosed())
+        items = self._load_unclosed()
+        n = len(items)
+        self._close_cases_tip = self._unclosed_summary(items)
         busy = bool(self.__dict__.get("_run_active") or self.__dict__.get("_checking"))
         try:
             btn.config(text=f"Close Unclosed Cases ({n})" if n else "Close Unclosed Cases")

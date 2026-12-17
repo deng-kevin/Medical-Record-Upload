@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Facesheets are read top half first: about 37% faster, same answers
+## Close Unclosed Cases button: hover to see what the open cases are waiting for
 2026-12-17
+
+- **New:** rest the mouse on **Close Unclosed Cases (N)** and a small note lists the open cases
+  by reason, most first, for example "3 no op note attachment · 2 phase times not all filled".
+  So you can tell whether trying again is worthwhile (an op note signed since) without opening
+  the list. Similar reasons count as one, as in **Tick only:**. The note follows the list as it
+  changes, and nothing shows when the list is empty.
+- One shared `_reason_group` now does the grouping for both the note and **Tick only:**.
+- A small hover-note helper (`_hover_tip`) for any button.
+- Tests: the note's text (by reason, most first, grouped, empty list), and a real hover that
+  shows the note, hides it on leaving, and shows nothing when there's nothing to say.
+
+## Facesheets are read top half first: about 37% faster, same answers
+2026-12-17 · `086e3d4`
 
 - **Faster Check Files in Records.** A facesheet was read whole, though its MRN and Date of
   Service sit near the top: at 18–20% and 34–37% of the page height on all 68 saved real

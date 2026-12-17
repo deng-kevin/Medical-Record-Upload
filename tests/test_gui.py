@@ -617,5 +617,27 @@ app._find_entry.event_generate("<Escape>"); pump(root, 0.2)
 check("Escape closes the bar and clears the marks",
       not app._find_bar.winfo_ismapped() and not app.log_text.tag_ranges("found"))
 
+# Hover note (the Close Unclosed Cases button's): shown after a short rest,
+# gone when the mouse leaves; an empty text shows nothing.
+from tkinter import ttk
+root.deiconify(); pump(root, 0.2)
+note = {"text": "2 case(s) left open by earlier runs:\n  2  no op note attachment"}
+holder = tk.Toplevel(root)          # (the main window lays out with grid)
+b = ttk.Button(holder, text="hover me"); b.pack(); pump(root, 0.2)
+st = app._hover_tip(b, lambda: note["text"], delay=100)
+b.event_generate("<Enter>"); pump(root, 0.4)
+win = st["win"]
+shown = win is not None and win.winfo_exists() and any(
+    isinstance(w, tk.Label) and "no op note attachment" in w.cget("text") for w in win.winfo_children())
+check("hover note: shown after a short rest, with the reasons", shown)
+b.event_generate("<Leave>"); pump(root, 0.2)
+check("…gone when the mouse leaves", st["win"] is None)
+note["text"] = ""
+b.event_generate("<Enter>"); pump(root, 0.4)
+check("…nothing shown when there is nothing to say", st["win"] is None)
+b.event_generate("<Leave>"); holder.destroy()
+check("the Close Unclosed Cases button has the hover note",
+      "_hover_tip(self.close_cases_btn" in open(sys.modules["uploader.gui"].__file__, encoding="utf-8").read())
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

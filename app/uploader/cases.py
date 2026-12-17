@@ -805,6 +805,25 @@ class CasesMixin:
             return False
 
     # ── Close Unclosed Cases ─────────────────────────────────────────────
+    @staticmethod
+    def _reason_group(reason):
+        """A left-open reason's main part: "phase times not all filled: 2 of 6
+        empty (SIS validation error)" -> "phase times not all filled"."""
+        return re.split(r"[:(]", reason or "(no reason noted)")[0].strip() or "(no reason noted)"
+
+    def _unclosed_summary(self, items=None):
+        """For the button's tooltip: how many cases are open, by reason (most first)."""
+        items = self._load_unclosed() if items is None else items
+        if not items:
+            return ""
+        counts = {}
+        for e in items:
+            g = self._reason_group(e.get("reason"))
+            counts[g] = counts.get(g, 0) + 1
+        rows = [f"  {n}  {g}" for g, n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
+        return (f"{len(items)} case(s) left open by earlier runs:\n" + "\n".join(rows)
+                + "\nClick to pick which to close.")
+
     def _close_unclosed_cases(self):
         """Main thread (the button): pick from the cases runs couldn't close, then
         close the picked ones in the background, as a run (Stop works)."""
@@ -904,7 +923,7 @@ class CasesMixin:
         # e.g. only those waiting for an op note.
         # Grouped by the reason's main part: "phase times not all filled: 2 of 6
         # empty" and "…: 1 of 6 empty" are one choice.
-        group = lambda r: re.split(r"[:(]", r or "(no reason noted)")[0].strip() or "(no reason noted)"
+        group = self._reason_group
         reasons = {}
         for e in items:
             reasons[group(e.get("reason"))] = reasons.get(group(e.get("reason")), 0) + 1
