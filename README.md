@@ -52,6 +52,9 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    with the `SeleniumProfile` profile. Sign in to SIS Complete there and finish MFA. The sign-in
    is remembered for later runs.
 
+**Updating:** close the program and open it again. The first lines of the log then list what's
+new since you last opened it (the newest 8; all of them are in `CHANGELOG.md`).
+
 ## Using it
 
 1. **Start the program:** double-click the **Medical Records Uploader** shortcut (or its taskbar

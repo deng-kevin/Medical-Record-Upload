@@ -4,8 +4,20 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Tests: made-up facesheets are read end to end with the real Tesseract and Poppler
+## What's new is listed in the log when the program opens after an update
 2026-12-17
+
+- You update by closing and reopening the program, but nothing said what had changed.
+- Now, when it opens, the log lists the changes since you last opened it: newest first, at most
+  8, then "… and N more" pointing to `CHANGELOG.md`.
+  - Entries that change nothing you see ("Tests:", "Code:") are left out.
+  - The newest entry is remembered with the window settings, so each change is listed once.
+- The first time, nothing is listed. Nothing is listed either if the remembered entry is no
+  longer in the changelog, so you never get a flood of old changes.
+- Test: a made-up changelog gives the right entries, in order, capped at 8, and is remembered.
+
+## Tests: made-up facesheets are read end to end with the real Tesseract and Poppler
+2026-12-17 · `07418bd`
 
 - The scanning tests used fakes or recorded readings, so nothing ran a PDF through the real
   tools: rendering, the top half first, the whole page when needed, then the MRN, date, DOB and

@@ -342,6 +342,35 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.log("Medical Records Upload is ready.")
         self.log("Choose Records or Pathology, pick the folder of scans with Browse, "
                  "then click Start Processing.")
+        try:
+            new, newest = self._whats_new()
+        except Exception:
+            new, newest = [], None
+        if new:
+            self.log("")
+            self.log(f"What's new since you last opened the program ({len(new)}):")
+            for head in new[:8]:
+                self.log(f"  • {head}")
+            if len(new) > 8:
+                self.log(f"  … and {len(new) - 8} more (CHANGELOG.md in the program folder)")
+        if newest:
+            self._settings["changelog_seen"] = newest     # saved with the window settings
+
+    _NOT_FOR_YOU = ("Tests:", "Code:")      # changelog entries that change nothing you see
+
+    def _whats_new(self, path=None):
+        """(headings added to CHANGELOG.md since the program was last opened, newest
+        first; the newest heading). Nothing the first time, or when the last one
+        seen is no longer there."""
+        path = path or os.path.join(os.path.dirname(APP_DIR), "CHANGELOG.md")
+        with open(path, encoding="utf-8") as fh:
+            heads = [ln[3:].strip() for ln in fh if ln.startswith("## ")]
+        if not heads:
+            return [], None
+        seen = self._settings.get("changelog_seen")
+        if not seen or seen not in heads:
+            return [], heads[0]
+        return [h for h in heads[:heads.index(seen)] if not h.startswith(self._NOT_FOR_YOU)], heads[0]
     
     def _set_processing_state(self, active):
         """Enable or disable buttons based on whether processing is running.
