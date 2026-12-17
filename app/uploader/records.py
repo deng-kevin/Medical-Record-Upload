@@ -7,6 +7,7 @@ class RecordsMixin:
     
     def upload_patient_files(self, mrn, demo_file, insurance_file, records_file, date_of_service=None):
         """Upload three files for a patient using Selenium - following exact workflow"""
+        self._last_dob_conflict = None     # set again only if THIS patient's row is refused
         try:
             if not self.driver:
                 raise Exception("Browser not open")
@@ -70,31 +71,6 @@ class RecordsMixin:
                 )
             self._open_case_attachments(matched_panel)
 
-            # Step 4b: Click "Un-Sign Department" if present. The page is loaded now,
-            # so a short look is enough (on a live run the button showed 0.13 s
-            # after the page was ready); waiting 5 s for a missing button cost 5 s
-            # on every patient whose department isn't signed.
-            self.log(f"    Step 4b: Checking for \'Un-Sign Department\' button...")
-            try:
-                unsign_btn = WebDriverWait(self.driver, 0.4, poll_frequency=0.05).until(
-                    EC.element_to_be_clickable((By.ID, "router_unsigndep_btn"))
-                )
-                unsign_btn.click()
-                self.log(f"    Step 4b: \'Un-Sign Department\' found, clicking Yes on prompt...")
-                yes_btn = WebDriverWait(self.driver, 5).until(
-                    EC.element_to_be_clickable((By.ID, "unsign_yes_btn"))
-                )
-                yes_btn.click()
-                # Done once the Yes box and the Un-Sign button are gone (was a fixed 1 s).
-                def _unsigned():
-                    return not any(el.is_displayed() for el in
-                                   self.driver.find_elements(By.ID, "unsign_yes_btn")
-                                   + self.driver.find_elements(By.ID, "router_unsigndep_btn"))
-                took = self._wait_until(_unsigned, 1.0, settle=0.3)
-                self.log(f"    Step 4b: Un-Sign Department completed ({took:.1f}s).")
-            except TimeoutException:
-                self.log(f"    Step 4b: \'Un-Sign Department\' not present, skipping.")
-
             # Attachments that an earlier attempt already put on THIS case for THIS
             # MRN are skipped, so a retry never creates duplicates in the chart.
             prior = self._uploaded_parts.get(demo_file)
@@ -108,6 +84,38 @@ class RecordsMixin:
             if prior is None:
                 prior = {"mrn": mrn, "date": target_date, "types": set()}
                 self._uploaded_parts[demo_file] = prior
+
+            # Un-Sign Department only when something is left to upload: a retry whose
+            # three files all went to this case already (closing failed, say) must not
+            # leave a signed department unsigned.
+            if len(prior["types"]) >= 3:
+                self.log("    Step 4b: all three files are on this case from an earlier attempt — "
+                         "not un-signing the department")
+            else:
+                # Step 4b: Click "Un-Sign Department" if present. The page is loaded now,
+                # so a short look is enough (on a live run the button showed 0.13 s
+                # after the page was ready); waiting 5 s for a missing button cost 5 s
+                # on every patient whose department isn't signed.
+                self.log(f"    Step 4b: Checking for \'Un-Sign Department\' button...")
+                try:
+                    unsign_btn = WebDriverWait(self.driver, 0.4, poll_frequency=0.05).until(
+                        EC.element_to_be_clickable((By.ID, "router_unsigndep_btn"))
+                    )
+                    unsign_btn.click()
+                    self.log(f"    Step 4b: \'Un-Sign Department\' found, clicking Yes on prompt...")
+                    yes_btn = WebDriverWait(self.driver, 5).until(
+                        EC.element_to_be_clickable((By.ID, "unsign_yes_btn"))
+                    )
+                    yes_btn.click()
+                    # Done once the Yes box and the Un-Sign button are gone (was a fixed 1 s).
+                    def _unsigned():
+                        return not any(el.is_displayed() for el in
+                                       self.driver.find_elements(By.ID, "unsign_yes_btn")
+                                       + self.driver.find_elements(By.ID, "router_unsigndep_btn"))
+                    took = self._wait_until(_unsigned, 1.0, settle=0.3)
+                    self.log(f"    Step 4b: Un-Sign Department completed ({took:.1f}s).")
+                except TimeoutException:
+                    self.log(f"    Step 4b: \'Un-Sign Department\' not present, skipping.")
 
             uploads = [
                 ("Steps 5-9",   demo_file,      "Facesheet + receipt"),
@@ -267,6 +275,8 @@ class RecordsMixin:
             self._close_retry = []           # (mrn, case date, filename) — closing failed with an error
             self._incomplete_profiles = []   # (mrn, filename, missing_set) — profile missing required files
             failure_hints = {}               # demo_file -> why THIS patient failed (shown in its retry box)
+            dob_refused = set()              # demo_file whose last try was refused on the facesheet's DOB
+            leftover = []                    # scans after the last full group of 3
             auto_retried_ok = 0              # failed once, worked on the automatic retry
             self._uploaded_parts = {}
             batch_start_time = time.time()
@@ -286,8 +296,11 @@ class RecordsMixin:
                          len(skipped_patients) + len(user_skipped))
 
             reached = 0
-            # Process in groups of 3
-            for i in range(0, len(pdf_files), 3):
+            # Process in groups of 3. Scans left over after the last full group (a
+            # count that isn't a multiple of 3, which you chose to go on with) are
+            # not a patient: they are listed in the summary, not uploaded.
+            leftover = pdf_files[num_patients * 3:]
+            for i in range(0, num_patients * 3, 3):
                 if not self.processing:
                     self.log(self.__dict__.pop("_stop_reason", "") or "Processing stopped by user")
                     break
@@ -369,6 +382,8 @@ class RecordsMixin:
                     self.log(f"  ✗✗✗ Upload failed for patient {patient_num} — queued for retry")
                     failed_upload_items.append((patient_num, mrn, demo_file, insurance_file, records_file, date_of_service))
                     failure_hints[demo_file] = getattr(self, "_last_failure_hint", "") or ""
+                    if self.__dict__.get("_last_dob_conflict"):
+                        dob_refused.add(demo_file)
                     self._note_fix(demo_file, f"Run: upload with MRN {mrn} failed"
                                               + (f": {failure_hints[demo_file]}" if failure_hints[demo_file] else ""))
                     self._stop_if_browser_gone()
@@ -412,6 +427,13 @@ class RecordsMixin:
                         break
                     p_num, p_mrn, p_demo, p_ins, p_rec, p_dos = item
                     live()
+                    if p_demo in dob_refused:
+                        # The same MRN would be refused again: straight to you.
+                        self.log(f"\n  Patient {p_num}: {os.path.basename(p_demo)} — not retried "
+                                 f"automatically (MRN {p_mrn} is a patient with another DOB); "
+                                 f"you'll be asked")
+                        still_failed.append(item)
+                        continue
                     self.log(f"\n  Automatic retry — Patient {p_num}: {os.path.basename(p_demo)} (MRN {p_mrn})")
                     if self.upload_patient_files(p_mrn, p_demo, p_ins, p_rec, date_of_service=p_dos):
                         self._note_fix(p_demo, "Automatic retry with the same MRN worked")
@@ -423,6 +445,8 @@ class RecordsMixin:
                     else:
                         failure_hints[p_demo] = (getattr(self, "_last_failure_hint", "")
                                                  or failure_hints.get(p_demo, ""))
+                        if self.__dict__.get("_last_dob_conflict"):
+                            dob_refused.add(p_demo)
                         self.log(f"  ✗ Still failed — you'll be asked about it next")
                         self._note_fix(p_demo, "Automatic retry failed"
                                        + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
@@ -464,13 +488,18 @@ class RecordsMixin:
                             hint = hint + "\n\n" + extra
                         self._mrn_request_q.put((fn, p_demo, hint, current_mrn, "Retry Failed Upload"))
                         response = self._mrn_response_q.get()
-                        # You have seen the hint: the facesheet's DOB no longer blocks the MRN.
-                        self.__dict__.get("dob_cache", {}).pop(p_demo, None)
+                        # You were shown that SIS has this MRN with another DOB, and answered:
+                        # the facesheet's DOB no longer blocks it. Any other failure keeps the check.
+                        if p_demo in dob_refused and response and response != "__STOP__":
+                            self.__dict__.get("dob_cache", {}).pop(p_demo, None)
+                            dob_refused.discard(p_demo)
 
                         if response == "__STOP__":
                             self.log("  — Retry stopped by user")
                             self.processing = False
-                            still_failed.extend(failed_upload_items[i:])
+                            # This patient with the MRN last tried (maybe one you typed).
+                            still_failed.append((p_num, current_mrn, p_demo, p_ins, p_rec, p_dos))
+                            still_failed.extend(failed_upload_items[i + 1:])
                             self._dialog_polling_active = False
                             failed_upload_items = still_failed
                             break
@@ -494,6 +523,8 @@ class RecordsMixin:
                             break
                         else:
                             failure_hints[p_demo] = getattr(self, "_last_failure_hint", "") or ""
+                            if self.__dict__.get("_last_dob_conflict"):
+                                dob_refused.add(p_demo)
                             self.log(f"  ✗ Still failed — prompting again...")
                             self._note_fix(p_demo, "Retry failed" + (f": {failure_hints[p_demo]}" if failure_hints[p_demo] else ""))
                     else:
@@ -532,6 +563,9 @@ class RecordsMixin:
             self.log(f"{'='*60}")
             self.log(f"Time taken:             {time_str}")
             self.log(f"Patients in folder:     {num_patients}")
+            if leftover:
+                self.log(f"Not uploaded:           {len(leftover)} scan(s) left over after the last "
+                         f"group of 3: {', '.join(leftover)}")
             self.log(f"Already processed:      {len(skipped_patients)} (skipped)")
             self.log(f"Successful:             {successful}"
                      + (f" ({auto_retried_ok} after an automatic retry)" if auto_retried_ok else ""))

@@ -656,5 +656,62 @@ check("…nothing happens while those buttons can't be clicked (a run is going)"
 app.check_btn.configure(command=old_check, state=old_states[0])
 app.start_btn.configure(command=old_start, state=old_states[1])
 
+# The run's retries and the facesheet DOB check (Records).
+class Watch(dict):
+    def pop(self, k, *d):
+        popped.append(os.path.basename(k)); return super().pop(k, *d)
+def dob_run(refused_on_dob):
+    global popped
+    popped, ups = [], []
+    def upload(mrn, demo, ins, rec, date_of_service=None):
+        ups.append(os.path.basename(demo))
+        second = len({u for u in ups}) == 2 and ups[-1] == ups[1] if len(ups) > 1 else False
+        if second and ups.count(ups[1]) == 1:            # patient 2's first try fails
+            app._last_dob_conflict = ("01/01/1940", "01/01/1950") if refused_on_dob else None
+            app._last_failure_hint = "SIS's patient with MRN 12345 was born 01/01/1940" if refused_on_dob else "SIS was slow"
+            return False
+        if second and not refused_on_dob and ups.count(ups[1]) == 2:   # …and its automatic retry
+            app._last_dob_conflict = None; app._last_failure_hint = "SIS was slow"
+            return False
+        app._last_dob_conflict = None
+        return True
+    app.upload_patient_files = upload
+    app._ask_mrn_manually = lambda *a, **k: "12345"      # Retry with the same MRN
+    app.dob_cache = Watch()
+    app.mode.set("Records"); app.test_mode.set(False)
+    app._processed_files.clear()                            # both patients to do again
+    for q in (app._mrn_request_q, app._mrn_response_q):     # nothing left from earlier runs
+        while not q.empty():
+            q.get_nowait()
+    ends = app.log_text.get("1.0", "end").count("END OF RUN")
+    start_run()
+    pump_until(root, lambda: app.log_text.get("1.0", "end").count("END OF RUN") > ends, timeout=20)
+    pump(root, 0.3)
+    return ups, popped
+ups, popped = dob_run(refused_on_dob=True)
+check(f"refused on the facesheet DOB: not retried automatically, asked; your answer lifts the DOB check ({ups}, {popped})",
+      len(ups) == 3 and ups[1] == ups[2] and popped == [ups[1]])
+ups, popped = dob_run(refused_on_dob=False)
+check(f"failed for another reason: retried, asked, and the DOB check stays on ({ups}, {popped})",
+      len(ups) == 4 and ups[1] == ups[2] == ups[3] and popped == [])
+
+# 7 scans, and you chose to go on: 2 patients, the 7th scan named as left over.
+extra = os.path.join(app.batch_folder, "scan_99.pdf")
+open(extra, "wb").close()
+app._uneven_ok = (app.batch_folder, 7)
+ups7 = []
+app.upload_patient_files = lambda mrn, demo, ins, rec, date_of_service=None: ups7.append(demo) or True
+app._processed_files.clear()
+ends = app.log_text.get("1.0", "end").count("END OF RUN")
+start_run()
+pump_until(root, lambda: app.log_text.get("1.0", "end").count("END OF RUN") > ends, timeout=20)
+pump(root, 0.3)
+text = app.log_text.get("1.0", "end")
+check(f"7 scans: 2 patients uploaded, no 3rd 'patient' of one scan ({len(ups7)})",
+      len(ups7) == 2 and "3/2" not in root.title() and "WARNING: Incomplete file set" not in text)
+check("…the left-over scan is named in the summary",
+      "Not uploaded:           1 scan(s) left over after the last group of 3: scan_99.pdf" in text)
+os.remove(extra)
+
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

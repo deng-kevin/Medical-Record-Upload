@@ -273,13 +273,16 @@ class CasesMixin:
             return None
 
     def _most_recent_case_panel(self):
-        """Newest case on screen. Used only when the facesheet has no printed date."""
+        """Newest case on screen, not after today (a case booked for later is never
+        the one being uploaded for). Used only when the facesheet has no printed date."""
         try:
             self._open_past_cases()
             newest = None
             newest_dt = None
             newest_text = None
             from datetime import datetime
+            today = datetime.now().replace(hour=23, minute=59, second=59)
+            later = 0
             for panel in self.driver.find_elements(By.CSS_SELECTOR, ".panel-default.ng-isolate-scope"):
                 try:
                     if any(
@@ -294,8 +297,13 @@ class CasesMixin:
                     dt = datetime.strptime(text, "%m/%d/%Y")
                 except Exception:
                     continue
+                if dt > today:
+                    later += 1
+                    continue
                 if newest_dt is None or dt > newest_dt:
                     newest, newest_dt, newest_text = panel, dt, text
+            if later:
+                self.log(f"    ({later} case(s) dated after today left out: booked for later)")
             return newest, newest_text
         except Exception as e:
             self.log(f"    ⚠ _most_recent_case_panel error: {e}")

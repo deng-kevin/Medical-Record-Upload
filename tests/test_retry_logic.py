@@ -78,6 +78,11 @@ r2 = u.upload_patient_files("70003", "demo.pdf", "ins.pdf", "rec.pdf", date_of_s
 check("records attempt 1 fails", r1 is False)
 check("records attempt 1 tried all three", first == ["Facesheet + receipt", "ID + Insurance Cards", "Medical Record"])
 check("records retry uploads ONLY the missing Medical Record", calls == ["Medical Record"])
+calls.clear(); u.logs.clear()
+r3 = u.upload_patient_files("70003", "demo.pdf", "ins.pdf", "rec.pdf", date_of_service="05/15/2026")
+check("all three already on this case: nothing uploaded, department not un-signed",
+      calls == [] and any("not un-signing the department" in l for l in u.logs)
+      and not any("Checking for 'Un-Sign Department'" in l for l in u.logs))
 check("records retry succeeds", r2 is True)
 
 # ---- Records: retry with a DIFFERENT MRN uploads everything ----

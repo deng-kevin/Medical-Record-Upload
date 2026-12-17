@@ -4,8 +4,35 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Fixes from a review of today's changes: an MRN you type is never swapped, and more
+## Records run fixes from a review: the DOB check stays on through retries, and more
 2026-12-17
+
+A code review of the Records run (`records.py`) found these. Each is fixed and tested.
+
+- **The facesheet DOB check is lifted only after a DOB refusal you were shown.** Before, answering
+  any retry question turned it off for that scan. If the first tries failed for another reason
+  (SIS slow), clicking Retry could then open a misread MRN's chart without the DOB check. Now:
+  - the check is lifted only when that patient was refused for a different DOB and you then
+    answered the question;
+  - Skip and Stop never lift it.
+- **A DOB refusal isn't retried automatically.** The same MRN would be refused again, so the
+  patient goes straight to the question, saving a full SIS search each.
+- **A Records folder whose file count isn't a multiple of 3, which you chose to go on with:**
+  - the scans after the last full group of 3 aren't treated as a patient: no "Patient 3/2",
+    no negative "Not reached";
+  - the summary names them ("Not uploaded: 1 scan(s) left over after the last group of 3: …").
+- **With no printed date of service, a case booked for later is never used.** The newest case
+  not after today is used, and the log says when later ones were left out.
+- **A retry whose three files are all on the case already doesn't un-sign the department.**
+  Before, a retry after a failed close would leave the department unsigned when Auto-close was
+  off.
+- **Stop in a retry question reports the MRN last tried** (the one you typed), not the MRN the
+  scan gave.
+- Checked and kept as is: a case SIS won't close for unsigned Specimen Results stays off the
+  Close Unclosed Cases list on purpose, since SIS would refuse it again.
+
+## Fixes from a review of today's changes: an MRN you type is never swapped, and more
+2026-12-17 · `38c6223`
 
 A code review of today's changes found these. Each is fixed and tested.
 

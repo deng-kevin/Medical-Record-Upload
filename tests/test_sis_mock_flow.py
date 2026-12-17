@@ -88,6 +88,17 @@ try:
     check("…and the closed case's sign toggle was not clicked (it would reopen it)",
           not any(e.startswith("UNSIGN") for e in ev) and r is True)
 
+    # 1b. No printed date of service: the newest case that isn't booked for later.
+    load(d, [{"name": "TESTER, NODATE", "mrn": "70061", "dob": "01/02/1980",
+              "cases": [case("11/18/2025"), case("01/05/2099", rows=[])]}])
+    u = make(auto_close=False)
+    r = u.upload_patient_files("70061", scan("nodate_001.pdf"), scan("nodate_002.pdf"),
+                               scan("nodate_003.pdf"), date_of_service=None)
+    ev = events(d)
+    check("no date of service: the files go to the newest past case, not one booked for later",
+          r is True and [e.split()[1] for e in ev if e.startswith("upload")] == ["11/18/2025"] * 3
+          and any("dated after today left out" in l for l in u.logs))
+
     # 3. Validation error with every phase time filled: Override is used.
     load(d, [{"name": "TESTER, CARL", "mrn": "70003", "dob": "05/06/1990",
               "cases": [case("11/19/2099", error="Missing items: nursing notes")]}])
