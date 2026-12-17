@@ -302,7 +302,8 @@ class RecordsMixin:
             # Per-second ETA countdown thread
             _eta_stop = threading.Event()
             threading.Thread(target=self._run_eta_countdown, args=(_eta_stop,), daemon=True).start()
-            avg_secs = float(self.est_secs_per_patient.get())  # updated from actual elapsed
+            # Recent runs' time per patient to start with; this run's own as it goes.
+            avg_secs = float(self._learned_secs("Records") or self.est_secs_per_patient.get())
             total_elapsed = 0.0
             patients_timed = 0
 
@@ -560,6 +561,8 @@ class RecordsMixin:
             self._retry_failed_closes()
 
             live()
+            if patients_timed:
+                self._learn_secs("Records", total_elapsed / patients_timed, patients_timed)
             # Stop the countdown thread and clear the display
             _eta_stop.set()
             self._eta_countdown_secs = 0

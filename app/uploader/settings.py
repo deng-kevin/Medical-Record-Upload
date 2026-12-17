@@ -620,6 +620,37 @@ class SettingsMixin:
             pause = pause if isinstance(pause, int) else 0
         return max(0, min(30, pause))
 
+    def _learned_secs(self, mode):
+        """Seconds per patient (Records) or per report (Pathology), learned from
+        recent runs on this computer. None before the first run of that mode."""
+        try:
+            v = (self._settings.get("secs_per_item") or {}).get(mode)
+            return float(v) if v and 1 <= float(v) <= 3600 else None
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    def _learn_secs(self, mode, run_avg, count):
+        """After a run: blend its time per patient/report into the remembered one
+        (the newest run counts most, so a slower or faster SIS shows up soon)."""
+        if count < 2 or not (1 <= run_avg <= 3600):
+            return      # too few to say, or a clock jump
+        old = self._learned_secs(mode)
+        new = run_avg if old is None else 0.6 * run_avg + 0.4 * old
+        d = self._settings.get("secs_per_item")
+        d = dict(d) if isinstance(d, dict) else {}
+        d[mode] = round(new, 1)
+        self._settings["secs_per_item"] = d
+        self._ui(self._save_settings)
+
+    @staticmethod
+    def _duration_words(secs):
+        """'under a minute', '12 min', '1 h 5 min'."""
+        mins = int(round(secs / 60))
+        if mins < 1:
+            return "under a minute"
+        h, m = divmod(mins, 60)
+        return f"{h} h {m} min" if h else f"{m} min"
+
     def _save_settings(self):
         """Persist window size/position and the current options."""
         pause = self._pause_secs()

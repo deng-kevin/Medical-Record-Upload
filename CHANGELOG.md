@@ -4,8 +4,18 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Window and start-up fixes from a review: Input Test never drives Chrome during a run, and more
+## Check Files says how long the run will take
 2026-12-17
+
+- **When Check Files finishes, the log and the status beside Check Files give an estimate** of
+  the run's length (for example "~25 min") for the patients or reports still to upload.
+- **It comes from your recent runs on this computer:** each run's time per patient (Records) or
+  per report (Pathology) is remembered in the settings file, the newest run counting most
+  (60 %). Runs of one patient and clock jumps are left out.
+- **The progress bar's countdown starts from that pace** instead of a fixed 30 s per patient.
+
+## Window and start-up fixes from a review: Input Test never drives Chrome during a run, and more
+2026-12-17 · `da830e7`
 
 A code review of the window and start-up code (`gui.py`, `app.py`) found these. Each is fixed and
 tested.

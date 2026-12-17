@@ -334,7 +334,7 @@ class PathologyMixin:
             # Per-second ETA countdown thread
             _eta_stop = threading.Event()
             threading.Thread(target=self._run_eta_countdown, args=(_eta_stop,), daemon=True).start()
-            avg_secs = float(self.est_secs_per_patient.get())
+            avg_secs = float(self._learned_secs("Pathology") or self.est_secs_per_patient.get())
             total_elapsed = 0.0
             files_timed = 0
 
@@ -571,6 +571,8 @@ class PathologyMixin:
                 failed_path_items = still_failed
 
             live()
+            if files_timed:
+                self._learn_secs("Pathology", total_elapsed / files_timed, files_timed)
             # Stop the countdown thread and clear the display
             _eta_stop.set()
             self._eta_countdown_secs = 0

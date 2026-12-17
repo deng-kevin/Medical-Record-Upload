@@ -267,6 +267,16 @@ class CheckFilesMixin:
             unit = "MRNs" if mode == "Records" else "patients"
             self.log(f"\n{'='*60}")
             self.log(f"Check Files complete: {success_count}/{len(scan_files)} {unit} ready")
+            # How long the run should take, from recent runs on this computer.
+            to_do = sum(1 for f in scan_files
+                        if (p := os.path.join(self._check_folder, f)) in self.mrn_cache
+                        and p not in self._check_left_out and p not in self._processed_files)
+            per = self._learned_secs(mode)
+            eta = self._duration_words(per * to_do) if per and to_do else ""
+            if eta:
+                what = "patient" if mode == "Records" else "report"
+                self.log(f"Run time: about {eta} for {to_do} {what}(s) "
+                         f"(~{int(round(per))} s each in your recent runs)")
             if sis_note:
                 self.log(sis_note)
             if skipped:
@@ -284,7 +294,7 @@ class CheckFilesMixin:
             self.check_files_complete = True
             self._dialog_polling_active = False
 
-            status_text = f"✓ {success_count}/{len(scan_files)} {unit} ready"
+            status_text = f"✓ {success_count}/{len(scan_files)} {unit} ready" + (f"  ·  ~{eta}" if eta else "")
             color = "green" if not skipped else "orange"
             self._ui(lambda: self.check_status_label.config(text=status_text, foreground=color))
             self._ui(self._set_checking_state, False)

@@ -116,6 +116,10 @@ new since you last opened it (the newest 8; all of them are in `CHANGELOG.md`).
      in SIS again; the log marks each one "remembered". A scan that was changed (rescanned) is
      read again; its SIS check still counts only if it reads the same MRN and date. A patient you
      skipped in "Check in SIS" is looked up again next time. Only **Clear History** forgets it.
+   - **How long the run will take:** when Check Files finishes, the log and the status beside
+     Check Files give an estimate (for example "~25 min"), from how long your recent runs took
+     per patient (Records) or per report (Pathology) on this computer. It appears after your
+     first run of that mode, and the progress bar's countdown starts from it too.
 5. **Click Start Processing.** If Check Files hasn't run yet, it runs first and the run then
    starts by itself, so every question comes at the beginning and you can walk away once the
    run has started. Under the progress bar, live counts show how many are **✓ uploaded**,

@@ -102,4 +102,25 @@ for _ in range(3):
 check(f"settings that can't be saved: said once in the log ({sum('could not be saved' in l for l in u.logs)})",
       sum("could not be saved" in l for l in u.logs) == 1)
 
+# 5. Run time learned from runs, for the estimate after Check Files.
+u = make(); u._settings = {}; saves = []
+u._ui = lambda fn, *a, **k: saves.append(fn)
+check("no runs yet: no estimate", u._learned_secs("Records") is None)
+u._learn_secs("Records", 40.0, 1)
+check("one patient is too few to learn from", u._learned_secs("Records") is None)
+u._learn_secs("Records", 40.0, 5)
+check("first run: its own time per patient, and saved", u._learned_secs("Records") == 40.0 and saves)
+u._learn_secs("Records", 60.0, 5)
+check("next run counts most (60 after 40 → 52)", u._learned_secs("Records") == 52.0)
+u._learn_secs("Records", 99999.0, 5)
+check("a clock jump is ignored", u._learned_secs("Records") == 52.0)
+check("each mode learns its own", u._learned_secs("Pathology") is None)
+u._settings["secs_per_item"] = "broken"
+check("a broken saved value is ignored", u._learned_secs("Records") is None)
+u._learn_secs("Records", 30.0, 3)
+check("…and replaced by the next run", u._learned_secs("Records") == 30.0)
+dw = U._duration_words
+check("durations in words", (dw(20), dw(90), dw(600), dw(3900)) ==
+      ("under a minute", "2 min", "10 min", "1 h 5 min"))
+
 print("\nALL PASS" if ok else "\nSOME FAILED")
