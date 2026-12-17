@@ -61,6 +61,14 @@ function openPatient(i) {
   // A PrimeNG pop-up over the whole page (as SIS shows on some charts), taking
   // every click until its X or Escape closes it. dialogNoX: only Escape works.
   if (current.dialog) setTimeout(function () { primeDialog(current.dialog, current.dialogNoX); }, LAG + 50);
+  // maskOnly: a dim layer left behind with no pop-up in it (nothing closes it).
+  if (current.maskOnly) setTimeout(function () {
+    var m = document.createElement("div");
+    m.className = "p-dialog-mask p-component-overlay";
+    m.style.cssText = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:1100;background:rgba(0,0,0,.4)";
+    document.body.appendChild(m);
+    events.push("mask only");
+  }, LAG + 50);
 }
 function primeDialog(title, noX) {
   var m = document.createElement("div");
@@ -78,7 +86,7 @@ function closePrime(how) {
   events.push("dialog closed " + how);
 }
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape" && document.querySelector(".p-dialog-mask")) closePrime("escape");
+  if (e.key === "Escape" && document.querySelector(".p-dialog-mask .p-dialog")) closePrime("escape");
 });
 
 // As in SIS: the home button is there only inside a case (Attachments, Op Notes),

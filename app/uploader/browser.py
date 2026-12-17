@@ -282,6 +282,13 @@ class BrowserMixin:
                 from selenium.webdriver.common.action_chains import ActionChains
                 ActionChains(self.driver).send_keys(Keys.ESCAPE).perform()
                 time.sleep(0.4)
+                # A dim layer left with no pop-up in it has nothing to close it:
+                # hide it (as WalkMe's), so it stops taking clicks.
+                self.driver.execute_script("""
+                    document.querySelectorAll('.p-dialog-mask').forEach(function (m) {
+                        var d = m.querySelector('.p-dialog');
+                        if (!d || d.getClientRects().length === 0) m.style.display = 'none';
+                    });""")
         except Exception:
             pass
         return [str(t) for t in found]
@@ -313,6 +320,23 @@ class BrowserMixin:
                                         {"windowId": wid, "bounds": {"windowState": state}})
         except Exception:
             pass
+
+    def _after_show_in_sis(self, then):
+        """True when Show in SIS is still opening a chart: `then` runs again once it
+        has finished, so two things never drive Chrome at once. Main thread."""
+        if not self.__dict__.get("_showing_in_sis"):
+            return False
+        if not self.__dict__.get("_waiting_for_show"):
+            self._waiting_for_show = True
+            self.log("Waiting a moment: Show in SIS is still opening a chart…")
+        def again():
+            if self.__dict__.get("_showing_in_sis"):
+                self.root.after(300, again)
+            else:
+                self._waiting_for_show = False
+                then()
+        self.root.after(300, again)
+        return True
 
     def _show_in_sis(self, search, parent=None):
         """Open a patient's chart in the program's Chrome, for you to look at or fix

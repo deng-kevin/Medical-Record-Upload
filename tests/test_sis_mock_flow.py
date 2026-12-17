@@ -347,6 +347,21 @@ try:
         check("…its title is in the log and its OK button was never clicked",
               any("Patient Alerts" in l for l in u.logs) and "WRONG-dialog-button" not in ev)
 
+    # 12b. A dim layer left behind with no pop-up in it (no X, Escape does nothing):
+    #      hidden, so the next patient's search goes on.
+    load(d, [{"name": "TESTER, MAX", "mrn": "70015", "dob": "02/03/1962", "maskOnly": True,
+              "cases": [case("11/27/2099")]},
+             {"name": "TESTER, NED", "mrn": "70016", "dob": "02/03/1963", "cases": [case("11/27/2099")]}])
+    u = make(auto_close=False)
+    u._dismiss_blockers = lambda: None
+    u.upload_patient_files("70015", scan("20991127_011.pdf"), scan("20991127_012.pdf"),
+                           scan("20991127_013.pdf"), date_of_service="11/27/2099")
+    time.sleep(0.4)
+    r2 = u.upload_patient_files("70016", scan("20991127_014.pdf"), scan("20991127_015.pdf"),
+                                scan("20991127_016.pdf"), date_of_service="11/27/2099")
+    check("a dim layer with no pop-up in it is hidden, and the next patient uploads",
+          "mask only" in events(d) and r2 is True and "open 70016" in events(d))
+
     # 13. Show in SIS (run results): opens the patient's chart and changes nothing;
     #     a search that fits two patients is left open to pick from, nobody opened.
     load(d, [{"name": "TESTER, KAY", "mrn": "70013", "dob": "03/04/1955", "cases": [case("11/28/2099")]},

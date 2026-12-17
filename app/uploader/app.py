@@ -394,6 +394,8 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
     def start_processing(self):
         if getattr(self, "_run_active", False) or getattr(self, "_checking", False):
             return   # a run or Check Files is still going — never drive Chrome twice
+        if self._after_show_in_sis(self.start_processing):
+            return
         if not self._check_is_current():
             # Check Files first, then the run starts by itself: every question
             # (unreadable scans, patients SIS can't find) comes before the run.

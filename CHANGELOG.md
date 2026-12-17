@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Find in the log with Ctrl+F
+## Start waits for Show in SIS to finish; a dim layer left with no pop-up is hidden
 2026-12-16
+
+- **Fixed (rare):** Show in SIS opens a chart in the background (about 2 s). Clicking **Start
+  Processing**, **Check Files** or **Close Unclosed Cases** in that moment would have had two
+  things driving Chrome at once. They now wait until Show in SIS has finished, then go ahead by
+  themselves. The log says "Waiting a moment: Show in SIS is still opening a chart…" once.
+- **Fixed:** an SIS dim layer left behind with no pop-up in it has no X and ignores Escape, so
+  it would keep taking every click. When closing pop-ups finds such a layer, it is now hidden,
+  as WalkMe's already was. A layer that still holds a pop-up is never hidden.
+- Tests: the waiting (`test_show_in_sis.py`), and on the made-up SIS page a leftover dim layer is
+  hidden and the next patient uploads.
+
+## Find in the log with Ctrl+F
+2026-12-16 · `726468e`
 
 - **New: Ctrl+F opens a find bar under the log.** A run writes thousands of lines (the 16:39
   run: about 3,600), so finding one patient meant scrolling.

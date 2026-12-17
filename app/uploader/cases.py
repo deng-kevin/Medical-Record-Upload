@@ -751,6 +751,8 @@ class CasesMixin:
             messagebox.showinfo("Close Unclosed Cases", "Wait until the run or Check Files has "
                                 "finished, then click Close Unclosed Cases again.")
             return
+        if self._after_show_in_sis(self._close_unclosed_cases):
+            return
         items = self._load_unclosed()
         if not items:
             messagebox.showinfo("Close Unclosed Cases", "There are no unclosed cases.")
