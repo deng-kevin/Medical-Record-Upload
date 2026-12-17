@@ -4,8 +4,39 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Shortcuts: F5 runs Check Files, Ctrl+Enter starts processing
+## Fixes from a review of today's changes: an MRN you type is never swapped, and more
 2026-12-17
+
+A code review of today's changes found these. Each is fixed and tested.
+
+- **An MRN you type in "Check in SIS" is used as typed.** If it found nobody, the new name and
+  DOB lookup could replace it with another patient's MRN without asking. Now what you type is
+  checked as typed, and never swapped.
+- **The name and DOB lookup obeys Stop and the SIS check setting.** Stop now stops it between
+  patients; before, it went on for up to about 20 s per patient. With the SIS check turned off in
+  Settings, it no longer searches SIS.
+- **The facesheet DOB is used only when the page agrees on it.** If two DOB labels on a page give
+  different dates (a guarantor's or an insured's DOB), no DOB is taken and the DOB check is
+  skipped, instead of a right MRN being refused. On all 68 saved real facesheets the stricter
+  rule gives the same DOB as before, matching SIS.
+- **The question boxes fit a small screen.** On a 1366×768 laptop the scan picture could push
+  OK, Skip and Stop off the bottom. The picture now gets only the room the rest leaves: smaller
+  on a short screen, left out when there's too little room.
+- **A facesheet remembered from an earlier Check Files keeps its name and DOB,** so the lookup
+  by name works for it too.
+- **A start-up error with python.exe in a console window shows the box again.** A console window
+  closes when the program ends, so the message would have flashed past. The box is now skipped
+  only when the output goes to a pipe or file (scripts, tests).
+- **Pathology reads let go of their page images (about 25 MB) when they end,** as facesheet
+  reads already did.
+- **A Chrome start-up timeout says "Chrome didn't answer in time",** not "SIS didn't answer in
+  time".
+- **History note wording:** a Records MRN replaced by the name lookup is noted as "MRN … was not
+  this patient". It no longer says "found nobody", which was wrong when the cause was a
+  different DOB.
+
+## Shortcuts: F5 runs Check Files, Ctrl+Enter starts processing
+2026-12-17 · `5839071`
 
 - **F5** clicks Check Files and **Ctrl+Enter** clicks Start Processing.
 - They work in the main window only, so a question box keeps its own Enter, and only when that

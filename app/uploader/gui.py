@@ -1092,8 +1092,12 @@ class GuiMixin:
         dialog.title(dialog_title or "MRN Not Found")
         # The top of the scan, where the patient's details are, so they can be read
         # here instead of opening the PDF in Chrome.
-        preview = self._scan_preview(full_path) if full_path else None
-        dialog.geometry(f"780x{min(860, self.root.winfo_screenheight() - 80)}" if preview else "620x480")
+        # On a short screen the picture gets only what the text, entry and buttons
+        # leave, so the buttons are never cut off; too little room: no picture.
+        tall = min(860, self.root.winfo_screenheight() - 80)
+        room = tall - self._QUESTION_ROOM
+        preview = self._scan_preview(full_path, max_height=room) if full_path and room >= 160 else None
+        dialog.geometry(f"780x{tall}" if preview else "620x480")
         dialog.resizable(True, True)
         dialog.grab_set()
 
@@ -1167,9 +1171,12 @@ class GuiMixin:
         dialog.wait_window()
         return result[0]
 
-    def _scan_preview(self, path, top=0.42, width=740):
-        """The top `top` of the scan's first page as a Tk image `width` pixels wide,
-        or None (no file, no Poppler, or it can't be drawn). About 0.3 s."""
+    _QUESTION_ROOM = 430    # height a question box needs besides the scan picture
+
+    def _scan_preview(self, path, top=0.42, width=740, max_height=None):
+        """The top `top` of the scan's first page as a Tk image `width` pixels wide
+        (narrower if it would be taller than max_height), or None (no file, no
+        Poppler, or it can't be drawn). About 0.4 s."""
         try:
             from PIL import Image, ImageTk
             bin_dir = self.__dict__.get("_poppler_bin")
@@ -1180,6 +1187,8 @@ class GuiMixin:
                 return None
             page = pages[0]
             part = page.crop((0, 0, page.width, int(page.height * top)))
+            if max_height:
+                width = min(width, int(max_height * part.width / part.height))
             height = max(1, int(part.height * width / part.width))
             return ImageTk.PhotoImage(part.resize((width, height), Image.LANCZOS))
         except Exception:
@@ -1247,8 +1256,12 @@ class GuiMixin:
         dialog.title(dialog_title or "Name / DOB Not Found")
         # The top of the scan, where the patient's details are, so they can be read
         # here instead of opening the PDF in Chrome.
-        preview = self._scan_preview(full_path) if full_path else None
-        dialog.geometry(f"780x{min(860, self.root.winfo_screenheight() - 80)}" if preview else "620x480")
+        # On a short screen the picture gets only what the text, entry and buttons
+        # leave, so the buttons are never cut off; too little room: no picture.
+        tall = min(860, self.root.winfo_screenheight() - 80)
+        room = tall - self._QUESTION_ROOM
+        preview = self._scan_preview(full_path, max_height=room) if full_path and room >= 160 else None
+        dialog.geometry(f"780x{tall}" if preview else "620x480")
         dialog.resizable(True, True)
         dialog.grab_set()
 

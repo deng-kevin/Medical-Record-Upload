@@ -20,14 +20,18 @@ def _report_fatal_error(exc_type, exc, tb):
         path = "(could not be saved)"
     if _os.environ.get("MRU_NO_ERROR_DIALOG"):      # automated tests only
         return
-    # Started from a console (python.exe, a test): the error is printed there. A box
-    # would wait, unseen, for a click and leave the program hanging.
+    # Started with python.exe: the error is printed. When that output goes to a pipe
+    # or a file (a script, a test), a box would wait unseen for a click and leave the
+    # program hanging, so none is shown. A console window (a double-clicked .py)
+    # closes when the program ends, so it gets the box too.
     if _sys.stderr is not None and "pythonw" not in _os.path.basename(_sys.executable).lower():
         try:
             _sys.stderr.write(text)
+            interactive = _sys.stderr.isatty()
         except Exception:
-            pass
-        return
+            interactive = False
+        if not interactive:
+            return
     hint = ""
     if issubclass(exc_type, ImportError):
         hint = ("\n\nA Python package is missing for this Python. Run Setup\\setup.bat, "

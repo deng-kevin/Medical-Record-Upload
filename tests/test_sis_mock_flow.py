@@ -194,6 +194,11 @@ try:
     problem, better = u._sis_check_one("Records", face, "70018", "11/20/2099")
     check(f"MRN of another patient (DOB differs): replaced by the name + DOB match ({better})",
           problem is None and better == "70041" and u.dob_cache[face] == ("70041", "05/06/1971"))
+    u = make()
+    u.facesheet_who = {face: (("TESTER", "CARLA"), "05/06/1971")}
+    problem, better = u._sis_check_one("Records", face, "70099", "11/20/2099", name_fallback=False)
+    check("an MRN you typed is checked as typed: never swapped for a name match",
+          problem and better is None)
     twin = dict(carla, mrn="70042")
     load(d, [carla, twin, other])
     u = make()

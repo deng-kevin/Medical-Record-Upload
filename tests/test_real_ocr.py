@@ -89,6 +89,23 @@ try:
     root.after(800, look_then_skip); shown.clear()
     u._ask_search_string_manually("scan_004.pdf", "raw text", full_path=low)
     check("the Pathology name/DOB question box shows it too", len(shown) == 1)
+
+    # A short screen (1366x768 laptop): the picture shrinks, the buttons stay on screen.
+    root.winfo_screenheight = lambda: 768
+    fit = {}
+    def measure_then_skip():
+        box = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
+        box.update()
+        pics = [w for w in box.winfo_children() if isinstance(w, tk.Label) and w.cget("image")]
+        frames = [w for w in box.winfo_children() if isinstance(w, tk.Frame) or w.winfo_class() == "TFrame"]
+        buttons = frames[-1]
+        fit.update(box_h=box.winfo_height(), buttons_bottom=buttons.winfo_y() + buttons.winfo_height(),
+                   buttons_h=buttons.winfo_height(), pic_h=pics[0].winfo_height() if pics else 0)
+        box.destroy()
+    root.after(800, measure_then_skip)
+    u._ask_mrn_manually("scan_001.pdf", "raw text", full_path=usual)
+    check(f"short screen: smaller picture, OK/Skip/Stop fully inside the box ({fit})",
+          0 < fit["pic_h"] < 402 and fit["buttons_h"] > 20 and fit["buttons_bottom"] <= fit["box_h"])
     root.destroy()
 finally:
     shutil.rmtree(work, ignore_errors=True)

@@ -123,6 +123,10 @@ class CheckFilesMixin:
                         dob = memo.get("dob")
                         if isinstance(dob, list) and len(dob) == 2 and dob[0] == memo["result"]:
                             self.__dict__.setdefault("dob_cache", {})[full_path] = tuple(dob)
+                        who = memo.get("who")
+                        if (isinstance(who, list) and len(who) == 2 and isinstance(who[0], list)
+                                and len(who[0]) == 2 and who[1]):
+                            self.__dict__.setdefault("facesheet_who", {})[full_path] = (tuple(who[0]), who[1])
                         if memo.get("date"):
                             (self.dos_cache if mode == "Records"
                              else self.date_collected_cache)[full_path] = memo["date"]
@@ -182,9 +186,12 @@ class CheckFilesMixin:
             skipped = []
             # Records: an MRN the scan didn't give is looked up in SIS by the facesheet's
             # name and DOB first (one patient with that name and exact DOB, or nothing).
-            if failed_items and mode == "Records" and self._sis_ready():
+            if (failed_items and mode == "Records" and self.__dict__.get("_sis_check_on", True)
+                    and self._sis_ready()):
                 still = []
                 for filename, full_path, ocr_hint in failed_items:
+                    if self._check_stop:
+                        return self._end_check_stopped()
                     found = self._mrn_from_facesheet_name(full_path)
                     if found:
                         self.mrn_cache[full_path] = found
@@ -616,13 +623,14 @@ class CheckFilesMixin:
             self.log(f"    (looking the patient up by name failed: {short_error(e)})")
             return None
 
-    def _sis_check_one(self, mode, full_path, search, date, _by_name=False):
+    def _sis_check_one(self, mode, full_path, search, date, name_fallback=True):
         """Find this patient and the case the run would use, the same way the
         run does, without uploading anything.
         Returns (problem or None, better search text or None).
         Records: an MRN that finds nobody, or a patient with another DOB, is looked
         up by the facesheet's name and DOB; the MRN found is used only if it then
-        passes this same check (chart, MRN, case on the date)."""
+        passes this same check (chart, MRN, case on the date). name_fallback=False
+        for an MRN you typed: it is checked as typed, never swapped."""
         wait = WebDriverWait(self.driver, 15)
         self._last_failure_hint = ""
         self._fallback_row_text = None
@@ -635,12 +643,12 @@ class CheckFilesMixin:
                 wait, search, dob=self._facesheet_dob(full_path, search) if mode == "Records" else None):
             hint = getattr(self, "_last_failure_hint", "") or ""
             nobody = "no visible patient" in hint
-            if mode == "Records" and not _by_name and (nobody or self.__dict__.get("_last_dob_conflict")):
+            if mode == "Records" and name_fallback and (nobody or self.__dict__.get("_last_dob_conflict")):
                 found = self._mrn_from_facesheet_name(full_path)
                 if found and found != search:
                     self.log(f"    MRN {search} is not this patient; SIS has one patient with the "
                              f"facesheet's name and DOB: MRN {found}. Checking it...")
-                    problem, better = self._sis_check_one(mode, full_path, found, date, _by_name=True)
+                    problem, better = self._sis_check_one(mode, full_path, found, date, name_fallback=False)
                     if not problem:
                         self.__dict__.setdefault("dob_cache", {})[full_path] = (
                             found, self.facesheet_who[full_path][1])
@@ -750,8 +758,12 @@ class CheckFilesMixin:
             if better and better != search:
                 self.mrn_cache[fp] = better
                 self.log(f"    ✓ SIS lists this patient as '{better}' — the run will search that")
-                self._note_fix(fp, f"SIS check: '{search}' found nobody; the last name + DOB search "
-                                   f"found the patient, listed in SIS as '{better}'", better)
+                if mode == "Pathology":
+                    self._note_fix(fp, f"SIS check: '{search}' found nobody; the last name + DOB search "
+                                       f"found the patient, listed in SIS as '{better}'", better)
+                else:   # Records: the MRN found nobody, or a patient with another DOB
+                    self._note_fix(fp, f"SIS check: MRN '{search}' was not this patient; SIS lists "
+                                       f"them as '{better}'", better)
             if problem:
                 self.log(f"    ✗ {problem}")
                 problems.append((filename, fp, problem))
@@ -843,7 +855,9 @@ class CheckFilesMixin:
                 self.__dict__.get("dob_cache", {}).pop(fp, None)
                 self.log(f"  Checking again: {current}")
                 try:
-                    problem, better = self._sis_check_one(mode, fp, current, date_of(fp))
+                    # What you typed is checked as typed: never swapped for a name match.
+                    problem, better = self._sis_check_one(mode, fp, current, date_of(fp),
+                                                          name_fallback=False)
                 except Exception as e:
                     problem, better = f"Could not check ({error_detail(e)[:80]})", None
                 you = ("Check in SIS: you clicked OK with the same text (case added in SIS?)"
@@ -954,6 +968,9 @@ class CheckFilesMixin:
                          "when": time.strftime("%Y-%m-%d %H:%M")}
                 if fp in self.__dict__.get("dob_cache", {}):
                     entry["dob"] = list(self.dob_cache[fp])
+                who = self.__dict__.get("facesheet_who", {}).get(fp)
+                if who and who[0] and who[1]:
+                    entry["who"] = [list(who[0]), who[1]]     # for finding its MRN by name
                 if fp in confirmed:
                     entry["sis"] = {"search": result, "date": date_of(fp)}
                 elif (old.get("sis") or {}).get("search") == result and old["sis"].get("date") == date_of(fp):

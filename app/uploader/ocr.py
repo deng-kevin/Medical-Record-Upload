@@ -87,8 +87,7 @@ class OcrMixin:
             self._dos_ranked = dos_ranked
             # The facesheet's DOB, to check the MRN against the patient SIS shows for it.
             try:
-                self._structured_dob = _date_from_lines(lines, _DOB_LABEL_RE,
-                                                        avoid_res=(_DOS_LABEL_RE,))[0]
+                self._structured_dob = _patient_dob(lines)
             except Exception:
                 self._structured_dob = None
             self._structured_name = _facesheet_name(lines)
@@ -751,6 +750,14 @@ class OcrMixin:
                         for w in (first or "").split())
 
     def _pathology_search_from_pdf(self, pdf_path):
+        """Search text for one pathology report (see _pathology_search_read). The
+        page images (~25 MB) aren't kept after it, as after a facesheet's read."""
+        try:
+            return self._pathology_search_read(pdf_path)
+        finally:
+            self._page_cache = None
+
+    def _pathology_search_read(self, pdf_path):
         """Search text for one pathology report.
 
         A Patient ID, Chart ID, or MRN wins. Name and DOB are the fallback.

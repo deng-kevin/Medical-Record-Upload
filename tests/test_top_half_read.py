@@ -110,4 +110,13 @@ check("…a middle initial with a period: kept, without the period",
 check("…a hyphenated last name", R._facesheet_name(row("Name: DE-TEST, LI Sex: Male MRN: 70124")) == ("DE-TEST", "LI"))
 check("…no Sex label after it: not read (no guess)", R._facesheet_name(row("Name: TESTER, ANNA MRN: 70125")) is None)
 check("…a Preferred Name line isn't it", R._facesheet_name(row("Preferred Name: Annie")) is None)
+
+# 7. The facesheet DOB used for the SIS cross-check: only when the page agrees on it.
+L = lambda *ts: [{"text": t} for t in ts]
+check("patient DOB: one DOB label -> that date",
+      R._patient_dob(L("Name: TESTER, ANNA Sex: Female MRN: 70123", "DOB: 03/04/1955")) == "03/04/1955")
+check("…a guarantor's DOB elsewhere on the page: no DOB (nothing checked, never a right MRN refused)",
+      R._patient_dob(L("DOB: 03/04/1955", "Guarantor: TESTER, BOB  DOB: 07/08/1950")) is None)
+check("…the same date under two labels is fine",
+      R._patient_dob(L("DOB: 03/04/1955", "Birth DOB: 03/04/1955")) == "03/04/1955")
 print("\nALL PASS" if ok else "\nSOME FAILED")

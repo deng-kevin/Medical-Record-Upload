@@ -54,9 +54,25 @@ try:
         m._report_fatal_error(type(e), e, e.__traceback__)
 finally:
     sys.stderr = real_stderr
+boxes_after_pipe = len(shown)
+# A console window (a double-clicked .py) closes when the program ends: box too.
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+tty = Tty()
+sys.stderr = tty
+try:
+    try:
+        raise ValueError("made-up console error")
+    except ValueError as e:
+        m._report_fatal_error(type(e), e, e.__traceback__)
+finally:
+    sys.stderr = real_stderr
 ctypes.windll = real
-check("started from a console: the error is printed there, and no box waits for a click",
-      "made-up console error" in console.getvalue() and len(shown) == 1)
+check("output to a pipe or file (scripts, tests): printed, and no box waits for a click",
+      "made-up console error" in console.getvalue() and boxes_after_pipe == 1)
+check("a console window (double-clicked .py): printed AND the box, as it closes at exit",
+      "made-up console error" in tty.getvalue() and len(shown) == 2)
 check("a message box is shown with the error and where it was saved",
       shown and "could not start" in shown[0][0] and "selenium" in shown[0][0] and "startup_error.txt" in shown[0][0])
 check("missing package -> the box says how to fix it", shown and "setup.bat" in shown[0][0])

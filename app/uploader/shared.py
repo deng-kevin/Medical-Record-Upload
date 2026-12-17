@@ -108,12 +108,12 @@ def short_error(e):
     return text[:300]
 
 
-def error_detail(e):
+def error_detail(e, timeout_text="SIS didn't answer in time"):
     """short_error without Selenium's "Message:" prefix. A wait that ran out with
-    no message ("Message: None") reads "SIS didn't answer in time"."""
+    no message ("Message: None") reads `timeout_text`."""
     text = re.sub(r"^(Message:\s*)+", "", short_error(e)).strip()
     if text in ("", "None", "TimeoutException"):
-        return "SIS didn't answer in time" if "Timeout" in type(e).__name__ else type(e).__name__
+        return timeout_text if "Timeout" in type(e).__name__ else type(e).__name__
     return text
 
 

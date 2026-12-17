@@ -1373,4 +1373,21 @@ def _facesheet_name(lines):
     return None
 
 
-__all__ = ['_facesheet_name', '_ADDRESS_RE', '_ADDRESS_START_RE', '_BAD_NAME_PREFIX_RE', '_CHART_LABEL_RE', '_CHART_REJECT_RE', '_COLLECTED_LABEL_RE', '_COLUMN_HEADER_RE', '_DIGIT_FIX', '_DOB_LABEL_RE', '_DOS_LABEL_RE', '_ID_STOP_RE', '_MRN_LABEL_RE', '_MRN_REJECT_RE', '_NAME_ONLY_RE', '_NAME_WORD', '_NOT_CASE_DATE_RE', '_NOT_NAME_WORD', '_NOT_PATIENT_RE', '_ORDERING_PHYSICIANS', '_PAGE_REFERRING_SURNAMES', '_PATIENT_LABEL_RE', '_PATIENT_VALUE_STOP_RE', '_PINYIN', '_PINYIN_LONG', '_REPORT_DATE_RE', '_SIGNOUT_RE', '_SKIP_NAME_LINE_RE', '_STATE_ABBR', '_after_label_colon', '_bare_header_id', '_best_unique', '_case_label_match', '_chart_id_from_lines', '_column_right', '_comma_names_in_text', '_cut_title_words', '_date_from_lines', '_date_year', '_dates_in_text', '_digit_runs', '_dob_before_case_date', '_find_patient_label', '_format_date_parts', '_given_extends', '_header_name_candidates', '_is_credential', '_is_lab_word', '_is_ordering_physician', '_is_patient_scrap', '_is_patientish', '_is_pinyin_name', '_is_printed_state', '_is_section_word', '_line_text_and_spans', '_lone_birth_date', '_mrn_from_lines', '_name_candidates_from_lines', '_name_dob_from_lines', '_parse_last_comma_first', '_parse_patient_words', '_parse_spaced_name', '_patient_name_slice', '_prefer_fuller_given_name', '_referring_surnames', '_repair_pinyin_given', '_split_name_words', '_stitch_split_year', '_token', '_words_in_column', 're']
+def _patient_dob(lines):
+    """The facesheet's DOB, for checking the MRN against SIS, or None. None also
+    when two DOB labels on the page give different dates (a guarantor's or an
+    insured's DOB): then nothing is checked, rather than a right MRN refused."""
+    best = _date_from_lines(lines, _DOB_LABEL_RE, avoid_res=(_DOS_LABEL_RE,))[0]
+    if not best:
+        return None
+    seen = set()
+    for ln in lines or []:
+        text = ln.get("text") or ""
+        for m in _DOB_LABEL_RE.finditer(text):
+            after = _dates_in_text(text[m.end():m.end() + 40])
+            if after:
+                seen.add(after[0])
+    return best if seen <= {best} else None
+
+
+__all__ = ['_patient_dob', '_facesheet_name', '_ADDRESS_RE', '_ADDRESS_START_RE', '_BAD_NAME_PREFIX_RE', '_CHART_LABEL_RE', '_CHART_REJECT_RE', '_COLLECTED_LABEL_RE', '_COLUMN_HEADER_RE', '_DIGIT_FIX', '_DOB_LABEL_RE', '_DOS_LABEL_RE', '_ID_STOP_RE', '_MRN_LABEL_RE', '_MRN_REJECT_RE', '_NAME_ONLY_RE', '_NAME_WORD', '_NOT_CASE_DATE_RE', '_NOT_NAME_WORD', '_NOT_PATIENT_RE', '_ORDERING_PHYSICIANS', '_PAGE_REFERRING_SURNAMES', '_PATIENT_LABEL_RE', '_PATIENT_VALUE_STOP_RE', '_PINYIN', '_PINYIN_LONG', '_REPORT_DATE_RE', '_SIGNOUT_RE', '_SKIP_NAME_LINE_RE', '_STATE_ABBR', '_after_label_colon', '_bare_header_id', '_best_unique', '_case_label_match', '_chart_id_from_lines', '_column_right', '_comma_names_in_text', '_cut_title_words', '_date_from_lines', '_date_year', '_dates_in_text', '_digit_runs', '_dob_before_case_date', '_find_patient_label', '_format_date_parts', '_given_extends', '_header_name_candidates', '_is_credential', '_is_lab_word', '_is_ordering_physician', '_is_patient_scrap', '_is_patientish', '_is_pinyin_name', '_is_printed_state', '_is_section_word', '_line_text_and_spans', '_lone_birth_date', '_mrn_from_lines', '_name_candidates_from_lines', '_name_dob_from_lines', '_parse_last_comma_first', '_parse_patient_words', '_parse_spaced_name', '_patient_name_slice', '_prefer_fuller_given_name', '_referring_surnames', '_repair_pinyin_given', '_split_name_words', '_stitch_split_year', '_token', '_words_in_column', 're']

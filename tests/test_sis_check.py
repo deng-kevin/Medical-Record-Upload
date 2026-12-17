@@ -279,6 +279,54 @@ check("…the log says so, and the SIS check then confirms it (1/1 ready)",
       and "Check Files complete: 1/1 MRNs ready" in log)
 check("…and it is not marked as typed by you", os.path.join(d, "s_001.pdf") not in u.__dict__.get("_typed_now", set()))
 
+# 12c. The same, with the SIS check turned off in Settings: no name lookup, you're asked.
+d = tempfile.mkdtemp(prefix="sischeck_off_")
+for n in ["s_001.pdf", "s_002.pdf", "s_003.pdf"]:
+    open(os.path.join(d, n), "wb").close()
+u = make("Records", {"70031": ["12/01/2026"]}, answers=[None])
+u.batch_folder = u._check_folder = d
+u.mode = types.SimpleNamespace(get=lambda: "Records")
+u.test_mode = types.SimpleNamespace(get=lambda: False)
+u.extract_mrn_from_pdf = no_mrn
+u._extract_date_of_service = lambda: "12/01/2026"
+u._record_ocr_debug = lambda *a: None
+u._write_ocr_debug = lambda: None
+u._last_ocr_text_raw = ""
+u._dialog_polling_active = True
+u._set_checking_state = lambda a: None
+u._ui = lambda f, *a, **k: f(*a, **k)
+u._sis_ready = lambda: True
+u._sis_check_on = False
+looked = []
+u._records_mrn_by_name = lambda last, first, dob: looked.append(1) or "70031"
+u._do_check_files()
+check("SIS check off in Settings: no name lookup in SIS, the MRN is asked for", looked == [] and len(u.asked) == 1)
+
+# 12d. Stop during the name lookups: the next one doesn't start.
+u = make("Records", {"70031": ["12/01/2026"]}, answers=[None, None])
+d = tempfile.mkdtemp(prefix="sischeck_stop_")
+for n in ["s_001.pdf", "s_002.pdf", "s_003.pdf", "s_004.pdf", "s_005.pdf", "s_006.pdf"]:
+    open(os.path.join(d, n), "wb").close()
+u.batch_folder = u._check_folder = d
+u.mode = types.SimpleNamespace(get=lambda: "Records")
+u.test_mode = types.SimpleNamespace(get=lambda: False)
+u.extract_mrn_from_pdf = no_mrn
+u._extract_date_of_service = lambda: "12/01/2026"
+u._record_ocr_debug = lambda *a: None
+u._write_ocr_debug = lambda: None
+u._last_ocr_text_raw = ""
+u._dialog_polling_active = True
+u._set_checking_state = lambda a: None
+u._ui = lambda f, *a, **k: f(*a, **k)
+u._sis_ready = lambda: True
+looked = []
+def stop_after_first(last, first, dob):
+    looked.append(1); u._check_stop = True; return None
+u._records_mrn_by_name = stop_after_first
+u._end_check_stopped = lambda: looked.append("stopped")
+u._do_check_files()
+check(f"Stop during the name lookups: the next one doesn't start ({looked})", looked == [1, "stopped"])
+
 # _sis_ready itself: a blank / Chrome page answers at once, without waiting
 import time as _time
 class _Box:

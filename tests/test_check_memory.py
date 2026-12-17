@@ -57,8 +57,9 @@ def make(answers=(), mode="Records", charts=CHARTS):
     def scan_one(md, fp):
         u.reads.append(os.path.basename(fp))
         mrn = READ[os.path.basename(fp)]
+        who = (("TESTER", "ANNA"), "03/04/1955") if os.path.basename(fp) == "scan_000.pdf" else None
         return {"result": mrn, "date": DATES[os.path.basename(fp)], "report_date": None,
-                "lines": [], "raw": "made-up text"}
+                "lines": [], "raw": "made-up text", "who": who}
     u._scan_one = scan_one
     u._ocr_workers = lambda: 1
     u._groups_shifted = lambda kinds: False
@@ -114,6 +115,8 @@ u2 = run_check(make())
 fp = lambda n: os.path.join(folder, n)
 check("after a restart: no scan read again, nothing asked, no SIS lookups",
       u2.reads == [] and u2.asked == [] and u2.lookups == [] and u2.check_files_complete)
+check("…the facesheet's name and DOB come back too (to find its MRN by name if it's ever needed)",
+      u2.__dict__.get("facesheet_who", {}).get(fp("scan_000.pdf")) == (("TESTER", "ANNA"), "03/04/1955"))
 check("…the run gets the same MRNs and dates, including the one you typed",
       [u2.mrn_cache[fp(n)] for n in FACES] == ["70001", "70002", "70003"]
       and [u2.dos_cache[fp(n)] for n in FACES] == [DATES[n] for n in FACES])

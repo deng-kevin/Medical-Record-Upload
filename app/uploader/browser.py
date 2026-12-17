@@ -153,7 +153,8 @@ class BrowserMixin:
             self._ui(self.root.after, 5000,
                      lambda: self.log("Click 'Start Processing' to begin (it runs Check Files first if needed)"))
         except Exception as e:
-            self.log(f"ERROR: Failed to open browser: {error_detail(e)}")
+            why = error_detail(e, "Chrome didn't answer in time")
+            self.log(f"ERROR: Failed to open browser: {why}")
             self._ui(messagebox.showerror, "Error", f"Failed to open browser:\n{short_error(e)}")
         finally:
             self._browser_opening = False
