@@ -272,6 +272,27 @@ check("…it closes the results and opens the checklist", opened == [True] and n
 u._show_run_results("Pathology", "1m", [("Successful", 1)], [], False)
 win, btns = results_buttons()
 check("Pathology results: not offered", not any(t.startswith("Close Unclosed") for t in btns))
+check("…and no Copy MRNs when nothing needs a look", not any(t.startswith("Copy MRNs") for t in btns))
 win.destroy()
+
+# Copy MRNs: every MRN in the list, once each, comma-separated (made-up numbers).
+rows = [("Upload failed", "a.pdf", "Patient 1 · MRN 70001", "", ""),
+        ("Case not closed", "b.pdf", "MRN 70002", "", ""),
+        ("Incomplete profile", "b.pdf", "MRN 70002", "Missing: Signed Op Note", ""),
+        ("No MRN", "c.pdf", "Patient 4", "Could not read the MRN", ""),
+        ("Skipped by you", "d.pdf", "Patient 5 · MRN 70005", "", ""),
+        ("Case not closed", "e.pdf", "MRN 70006", "", "")]
+u._show_run_results("Records", "1m", [("Successful", 3), ("Failed", 1)], rows, False)
+win, btns = results_buttons()
+check("Records results: 'Copy MRNs (3)' (each MRN once; not the skipped one or the unread one)",
+      "Copy MRNs (3)" in btns)
+btns["Copy MRNs (3)"].invoke(); root.update()
+check("…copies them comma-separated", win.clipboard_get() == "70001, 70002, 70006")
+win, btns = results_buttons()
+check("…and the button says so", "Copied 3 MRN(s) ✓" in btns)
+win.destroy()
+check("Pathology: a chart-number search counts as an MRN, a name + DOB search doesn't",
+      u._failed_mrns([("Upload failed", "x.pdf", "Search: 123456", "", ""),
+                      ("Upload failed", "y.pdf", "Search: DOE JANE 01/01/1990", "", "")]) == ["123456"])
 root.destroy()
 print("\nALL PASS" if ok else "\nSOME FAILED")

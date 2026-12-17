@@ -262,8 +262,8 @@ class PathologyMixin:
             self._note_failure(step)
             return False
         except Exception as e:
-            self.log(f"    ERROR: {str(e)}")
-            self.log(f"    Stack trace: {traceback.format_exc()}")
+            self.log(f"    ERROR: {short_error(e)}")
+            self.log(f"    Where: {short_trace()}")
             self._note_failure(step)
             return False
 

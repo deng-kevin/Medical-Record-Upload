@@ -79,7 +79,13 @@ check("#7 Settings button opens the Settings window", app._settings_visible and 
 check("#9 settings are in their own window, not in the main window",
       app._settings_win.winfo_toplevel() is not root and str(app._config_frame).startswith(str(app._settings_win)))
 check("#9 opening Settings doesn't shrink the log", app.log_text.winfo_height() == log_h)
-app._settings_win.event_generate("<Escape>"); pump(root, 0.2)
+# A key press goes to the window with keyboard focus: give it focus first (the
+# desktop may be in use while the tests run), and try a few times.
+for _ in range(5):
+    app._settings_win.focus_force(); pump(root, 0.1)
+    app._settings_win.event_generate("<Escape>"); pump(root, 0.2)
+    if not app._settings_visible:
+        break
 check("#7 Escape closes the Settings window", not app._settings_visible and app._settings_win.state() == "withdrawn")
 app._toggle_settings(); pump(root, 0.1)
 app._settings_win.protocol("WM_DELETE_WINDOW")
@@ -240,7 +246,9 @@ check("folder box is read-only and shows the folder (Browse chooses it)",
 root.update()
 check("started in Pathology: Auto-close and Close Unclosed Cases hidden",
       not app.auto_close_chk.winfo_manager() and not app.close_cases_btn.winfo_manager())
+check("…and Auto-close is off in Pathology", app.auto_close_case.get() is False)
 app.mode.set("Records"); root.update()
+check("switched to Records: Auto-close is ticked by itself", app.auto_close_case.get() is True)
 check("back to Records: both shown, Close Unclosed Cases after the checkbox",
       app.auto_close_chk.winfo_manager() == "pack" and app.close_cases_btn.winfo_manager() == "pack"
       and app.close_cases_btn.master.pack_slaves().index(app.close_cases_btn)

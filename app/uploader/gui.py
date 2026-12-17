@@ -665,6 +665,18 @@ class GuiMixin:
             ttk.Button(btns, text="Open PDF", command=open_selected).pack(side=tk.LEFT)
             tree.bind("<Double-1>", open_selected)
             tree.bind("<Return>", lambda e: open_selected())
+        # Every MRN in the list (once each), comma-separated, to look them up in SIS.
+        mrns = self._failed_mrns(rows)
+        if mrns:
+            def copy_mrns():
+                win.clipboard_clear()
+                win.clipboard_append(", ".join(mrns))
+                copy_btn.config(text=f"Copied {len(mrns)} MRN(s) ✓")
+                win.after(2500, lambda: copy_btn.winfo_exists()
+                          and copy_btn.config(text=copy_text))
+            copy_text = f"Copy MRNs ({len(mrns)})"
+            copy_btn = ttk.Button(btns, text=copy_text, command=copy_mrns)
+            copy_btn.pack(side=tk.LEFT, padx=(6, 0))
         ttk.Button(btns, text="Close", command=win.destroy).pack(side=tk.RIGHT)
         # Cases this run left open: close them from here (same checklist as the button).
         open_cases = len(self._load_unclosed()) if mode == "Records" else 0
@@ -676,6 +688,21 @@ class GuiMixin:
                        command=close_cases).pack(side=tk.RIGHT, padx=(0, 6))
         win.bind("<Escape>", lambda e: win.destroy())
         self._get_attention(win)
+
+    @staticmethod
+    def _failed_mrns(rows):
+        """The MRNs of the run results' rows, in order, each once. Records rows read
+        'MRN 12345' (or 'Patient 3 · MRN 12345'); a Pathology row's search counts when
+        it is a chart number. Rows you skipped on purpose are left out."""
+        out = []
+        for result, _fn, who, _detail, _path in rows or ():
+            if result == "Skipped by you":
+                continue
+            who = str(who or "")
+            m = re.search(r"\bMRN\s+(\S+)", who) or re.fullmatch(r"Search:\s*(\d{4,})", who.strip())
+            if m and m.group(1) not in out:
+                out.append(m.group(1))
+        return out
 
     def _clear_log(self):
         self.log_text.delete('1.0', tk.END)
@@ -729,7 +756,9 @@ class GuiMixin:
     
     def _update_mode_ui(self):
         """Show the auto-close checkbox only in Records mode; hide it in Pathology.
-        A Check Files made for the other mode no longer counts."""
+        Switching to Records ticks it (the usual choice); untick it for one run if
+        needed. At startup the saved choice stands. A Check Files made for the
+        other mode no longer counts."""
         checked = getattr(self, "_checked_for", None)
         if self.check_files_complete and checked and checked[0] != self.mode.get():
             self.check_files_complete = False
@@ -741,6 +770,8 @@ class GuiMixin:
             self.close_cases_btn.pack_forget()
             self.auto_close_case.set(False)
         else:
+            if not self.__dict__.get("_restoring_settings"):
+                self.auto_close_case.set(True)
             self.close_cases_btn.pack_forget()      # so it comes back after the checkbox
             self.auto_close_chk.pack(side=tk.LEFT)
             self.close_cases_btn.pack(side=tk.LEFT, padx=(12, 0))

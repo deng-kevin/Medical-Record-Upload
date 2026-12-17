@@ -38,6 +38,7 @@ class CheckFilesMixin:
         self._names_at_check = {n for n, _ in (self._folder_signature(self.batch_folder) or ())}
         self._check_left_out = set()
         self._typed_now, self._sis_confirmed = set(), set()
+        self._new_since_logged, self._status_base = False, None
         self._check_stop = False
         self._ocr_stories = {}
         self._tesseract_cmd = self.tesseract_entry.get()
@@ -380,17 +381,16 @@ class CheckFilesMixin:
 
         def run():
             from concurrent.futures import ThreadPoolExecutor
-            if self.__dict__.get("_preread_announced"):
-                # Later reads (new scans in the folder): you are signed in by now.
-                self.log(f"Reading {len(todo)} new scan(s) in the background, "
-                         "so Check Files will be quicker.")
-            else:
+            # Only the first read is logged. Later ones (new scans arriving while
+            # you scan a stack) are quiet: the file count above already shows them.
+            first = not self.__dict__.get("_preread_announced")
+            if first:
                 self._preread_announced = True
                 self.log(f"Reading the {len(todo)} scan(s) in the background while you sign in, "
                          "so Check Files will be quicker.")
             with ThreadPoolExecutor(max_workers=self._ocr_workers()) as pool:
                 read = sum(pool.map(work, todo))
-            if read and self._preread_gen == gen:
+            if first and read and self._preread_gen == gen:
                 self.log(f"{read} scan(s) read in the background. Check Files will use them.")
             if self._preread_gen == gen:
                 self._judge_mode(mode, folder, votes, final=True)

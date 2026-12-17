@@ -194,8 +194,8 @@ class RecordsMixin:
             self._note_failure(f"records upload MRN {mrn}")
             return False
         except Exception as e:
-            self.log(f"    ERROR: Upload failed for MRN {mrn}: {str(e)}")
-            self.log(f"    Stack trace: {traceback.format_exc()}")
+            self.log(f"    ERROR: Upload failed for MRN {mrn}: {short_error(e)}")
+            self.log(f"    Where: {short_trace()}")
             self._note_failure(f"records upload MRN {mrn}")
             return False
 

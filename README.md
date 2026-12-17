@@ -82,9 +82,11 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
    - It reads every scan, three at a time, so this part takes less than half as long as
      before. Most of this is already done by the time you click: as soon as the program opens
      (or you pick a folder or mode), it reads the scans in the background while you sign in to
-     SIS, and Check Files uses those readings. Scans that arrive later are read the same way;
-     after Check Files, the log says how many arrived since it (in Records, how many patients
-     that is) so you know to click Check Files again. The log still lists the files one by one, in folder order. If a name, MRN or date
+     SIS, and Check Files uses those readings. Scans that arrive later are read the same way,
+     quietly: the file count above shows them, with no log line per scan. After Check Files, the
+     log says **once** that new scans arrived (in Records, how many patients that is) so you know
+     to click Check Files again; after that, the status beside Check Files keeps the count
+     ("✓ 52/52 MRNs ready · 6 new since"). The log still lists the files one by one, in folder order. If a name, MRN or date
      can't be read, it first reads the scan a second time with a despeckle filter (it removes
      dots and dust, as on a dirty scanner glass or a faxed page), and only then asks you to type it.
    - It looks up every patient in SIS and finds the case the run will use. A patient it can't
@@ -113,6 +115,10 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
      the case itself. Glance at it in SIS;
    - **red:** failed, with the reason.
 
+   **Copy MRNs (N)** copies the MRN of every patient in the list (a failed upload, a case not
+   closed, an incomplete profile), each once, separated by commas, ready to paste. Patients you
+   skipped on purpose are left out. In Pathology, a report searched by chart number counts too.
+
    When the run reaches the end, every failed upload is first **tried once more by itself**,
    without asking (most failures are SIS being slow for a moment; parts already uploaded are not
    uploaded again). Only what still fails is offered in a **retry box**, where you can correct the
@@ -124,7 +130,8 @@ in `Setup/THIRD-PARTY.md`). It does not have `app/data/site.json`
 ### Options
 
 - **Mode:** Records or Pathology.
-- **Auto-close case after upload** (Records): signs the case once all required files are attached
+- **Auto-close case after upload** (Records, **ticked by itself whenever you switch to Records**;
+  untick it for a run that shouldn't close cases): signs the case once all required files are attached
   (Facesheet + receipt, ID + Insurance Cards, Medical Record, Signed Op Note). When the only
   missing file is the Signed Op Note, the program opens the case's **Physician → Op Notes** in
   SIS: if an op note there is signed ("Signed By:") and has real content (at least 20 words after

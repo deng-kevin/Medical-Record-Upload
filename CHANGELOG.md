@@ -4,8 +4,46 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Closing a case from the chart's summary works; op note and SIS messages read once loaded
+## A quieter log, Auto-close ticked in Records, and Copy MRNs in the run results
 2026-12-16
+
+- **The log no longer gets lines for every scan you add.**
+  - **Before:** while you scanned a stack with the program open, each new scan added 2–3
+    lines. The 11:14 log had 20 of them: "The folder changed…" or "New scans since Check
+    Files…", "Reading N new scan(s) in the background…", "N scan(s) read in the background…".
+  - **Now:**
+    - Only the first background read is logged (the one while you sign in). Later ones are
+      silent: the file count at the top already shows the new scans.
+    - Before Check Files, new scans aren't logged at all.
+    - After Check Files, the log says **once** that new scans arrived. After that, the status
+      beside Check Files keeps a live count, for example "✓ 52/52 MRNs ready · 6 new since".
+      A new Check Files starts afresh.
+- **Errors no longer dump Selenium's native backtrace into the log.**
+  - **Before:** one failed click in today's Pathology run wrote about 70 lines: the message,
+    Chrome's session info, and 25 "(No symbol)" lines, twice, plus a Python traceback through
+    Selenium's own files.
+  - **Now:** the error's first line, then "Where:" with up to 4 lines from this program's own
+    files, which is where a fix would go. This applies to failed uploads in both modes, via the
+    new `short_error()` and `short_trace()` in `shared.py`.
+- **Auto-close is ticked whenever you switch to Records.** Switching to Pathology still unticks
+  and hides it. Untick it for a run that shouldn't close cases. At startup the saved choice
+  stands.
+- **Copy MRNs (N) in the run results window.**
+  - It copies the MRN of every patient listed there (failed upload, case not closed, incomplete
+    profile), each once, separated by commas, for example "70001, 70002, 70006". The button
+    reads "Copied 3 MRN(s) ✓" for a moment.
+  - Patients you skipped on purpose and scans with no MRN read are left out. In Pathology, a
+    report searched by chart number counts; a name + DOB search doesn't.
+- **Tests:**
+  - `test_new_folder.py`: one line per Check Files, then the count beside it;
+  - `test_preread.py`: a later background read adds nothing to the log;
+  - `test_gui.py`: switching to Records ticks Auto-close. The "Escape closes Settings" check
+    now gives that window keyboard focus first; it failed now and then while the desktop was
+    in use, which is likely what stopped the first v2026.12.16.20 release;
+  - `test_unclosed_cases.py`: Copy MRNs, with made-up numbers.
+
+## Closing a case from the chart's summary works; op note and SIS messages read once loaded
+2026-12-16 · `4cedf91`
 
 Three faults found while watching today's Records run of 52 patients (all 52 uploaded, 0 failed,
 11 min 23 s, about 13 s each).

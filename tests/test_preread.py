@@ -74,9 +74,8 @@ check("a second Check Files reads again", u._scan_one("Pathology", paths[0]) and
 u = make(); u._start_preread(); wait_done(u, 6)
 with open(paths[1], "ab") as f: f.write(b"rescanned")      # a changed scan is read again later
 u.logs.clear(); u._start_preread(); wait_done(u, 6); time.sleep(0.2)
-check("a later background read doesn't mention signing in again",
-      any("new scan(s) in the background" in l for l in u.logs)
-      and not any("sign in" in l for l in u.logs))
+check("a later background read (new or rescanned scans) adds nothing to the log",
+      not u.logs)
 
 u = make(); u._start_preread(); wait_done(u, 6)
 u._tesseract_cmd = r"C:\tess\tesseract.exe"

@@ -346,26 +346,45 @@ class SettingsMixin:
         added = len({n for n, _ in sig} - {n for n, _ in before})
         self._update_files_label()
         self._schedule_preread()
+        # The log says it once per Check Files; after that only the status beside
+        # Check Files keeps count, so scanning a stack doesn't add a line per scan.
+        # Before Check Files nothing is logged: the file count above shows it.
         if self.check_files_complete:
             # Everything added since Check Files, not only since the last minute.
             checked = self.__dict__.get("_names_at_check")
             since = (len({n for n, _ in sig} - checked) if checked is not None else added)
-            if not added:
-                self.log("Scans in the folder changed since Check Files (files still being "
-                         "written?). Click Check Files again to check them before the run; "
-                         "otherwise the run reads them as it goes.")
-            else:
-                mode = self.mode.get() if "mode" in self.__dict__ else "Records"
-                if mode == "Records":
-                    who = (f", {since // 3} patient(s)" if since % 3 == 0 else
-                           f" — not a multiple of 3 yet, so a patient may still be scanning")
+            mode = self.mode.get() if "mode" in self.__dict__ else "Records"
+            if since and mode == "Records":
+                who = (f", {since // 3} patient(s)" if since % 3 == 0 else
+                       f" — not a multiple of 3 yet, so a patient may still be scanning")
+            elif since:
+                who = f", {since} report(s)"
+            if not self.__dict__.get("_new_since_logged"):
+                self._new_since_logged = True
+                if since:
+                    self.log(f"New scans since Check Files: {since} file(s){who}. Click Check Files "
+                             "again to check them before the run; otherwise the run reads them as "
+                             "it goes. (More scans are counted beside Check Files, not here.)")
                 else:
-                    who = f", {since} report(s)"
-                self.log(f"New scans since Check Files: {since} file(s){who}. Click Check Files "
-                         "again to check them before the run; otherwise the run reads them as it goes.")
-        else:
-            self.log(f"The folder changed: {added} new scan file(s). They are being read in the background.")
+                    self.log("Scans in the folder changed since Check Files (files still being "
+                             "written?). Click Check Files again to check them before the run; "
+                             "otherwise the run reads them as it goes.")
+            self._show_new_since(since)
         return True
+
+    def _show_new_since(self, since):
+        """The status beside Check Files, plus a live count of scans added since it."""
+        label = self.__dict__.get("check_status_label")
+        if label is None:
+            return
+        try:
+            base = self.__dict__.get("_status_base")
+            if base is None:
+                base = self._status_base = str(label.cget("text"))
+            extra = f"  ·  {since} new since" if since else "  ·  folder changed"
+            label.config(text=base + extra, foreground="orange")
+        except Exception:
+            pass
 
     def _new_folder_tick(self):
         """Every minute: a new day's folder, or new scans in this one (never raises)."""

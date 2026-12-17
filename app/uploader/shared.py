@@ -94,4 +94,26 @@ def _move_old_data(app_dir, data_dir):
     return notes
 
 
-__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
+__all__ = ['APP_DIR', 'By', 'CHROME_PROFILE_DIR', 'DATA_DIR', 'EC', 'Keys', 'StaleElementReferenceException', 'TimeoutException', 'WebDriverWait', '_DATA_ITEMS', '_move_old_data', 'ctypes', 'filedialog', 'json', 'messagebox', 'os', 'pdf2image', 'pytesseract', 'queue', 're', 'scrolledtext', 'short_error', 'short_trace', 'simpledialog', 'subprocess', 'threading', 'time', 'tk', 'tkfont', 'traceback', 'ttk', 'webdriver', 'winsound', 'wintypes']
+
+
+def short_error(e):
+    """An error's message without Selenium's native backtrace and 'Session info'
+    lines (25+ lines of '(No symbol)' that say nothing): its first real line."""
+    text = str(e).strip()
+    for cut in ("\n  (Session info", "\nStacktrace:", "(Session info"):
+        text = text.split(cut)[0]
+    text = text.strip().splitlines()[0] if text.strip() else type(e).__name__
+    return text[:300]
+
+
+def short_trace():
+    """Where the error being handled happened, in this program's own files only,
+    then the error's first line: a few lines instead of the full traceback."""
+    import sys as _sys
+    etype, e, tb = _sys.exc_info()
+    if tb is None:
+        return ""
+    lines = [f"{os.path.basename(f.filename)}:{f.lineno} in {f.name}: {(f.line or '').strip()[:90]}"
+             for f in traceback.extract_tb(tb) if "uploader" in f.filename.replace("\\", "/")]
+    return "\n      ".join(lines[-4:] + [f"{etype.__name__}: {short_error(e)}"])
