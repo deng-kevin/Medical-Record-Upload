@@ -400,6 +400,12 @@ class BrowserMixin:
             except (ElementClickInterceptedException, StaleElementReferenceException) as e:
                 if attempt == 2:
                     raise
+                if isinstance(e, ElementClickInterceptedException):
+                    # An SIS window left open (Add Attachment) first: closed for sure,
+                    # or the page reloaded. Every patient after it failed otherwise.
+                    note = self._clear_open_modal()
+                    if note:
+                        self.log(f"    The search box was covered: {note}")
                 shut = self._close_prime_dialogs()
                 if shut:
                     self.log(f"    Closed an SIS window that covered the search box: {', '.join(shut)}")
@@ -408,6 +414,60 @@ class BrowserMixin:
                     time.sleep(0.5)
                 box = self._find_search_box(wait)
         return box
+
+    _OPEN_MODAL_JS = """
+        var m = document.querySelector('.modal.in');
+        if (!m || m.getClientRects().length === 0) return null;
+        var t = m.querySelector('.modal-title, .modal-header h4, h4, h3');
+        return {title: ((t && t.innerText) || 'SIS').trim().slice(0, 40),
+                saving: /saving/i.test(m.innerText || '')};"""
+
+    def _clear_open_modal(self, save_wait=20.0):
+        """An SIS window (.modal.in) left open over the page. A save in it is let
+        finish first (cancelling could lose the file); then the Add Attachment
+        window's own Cancel (or its X). If it is still open, the page is reloaded:
+        nothing in it is the program's to keep. Never clicks Sign, Yes or Override.
+        Returns what was done, for the log, or '' when nothing was open."""
+        def open_modal():
+            try:
+                return self.driver.execute_script(self._OPEN_MODAL_JS)
+            except Exception:
+                return None
+        def gone_within(secs):
+            end = time.time() + secs
+            while time.time() < end:
+                if not open_modal():
+                    return True
+                time.sleep(0.2)
+            return not open_modal()
+        found = open_modal()
+        if not found:
+            return ""
+        title = found.get("title") or "SIS"
+        if found.get("saving"):
+            end = time.time() + save_wait
+            while time.time() < end and (open_modal() or {}).get("saving"):
+                time.sleep(0.5)
+            if not open_modal():
+                return f"waited for the '{title}' window to finish saving"
+        for button in ("#add_attachment_cancel", "#add_attch_cancel_icon"):   # Cancel, then its X
+            try:
+                self.driver.execute_script("""
+                    var m = document.querySelector('.modal.in');
+                    var b = m && m.querySelector(arguments[0]);
+                    if (!b) return;
+                    try { angular.element(b).triggerHandler('click'); } catch (e) { b.click(); }""", button)
+            except Exception:
+                pass
+            if gone_within(2.0):
+                return f"closed the '{title}' window"
+        try:
+            self.driver.refresh()
+        except Exception as e:
+            return f"the '{title}' window would not close, and reloading the page failed ({short_error(e)})"
+        if gone_within(15.0):
+            return f"the '{title}' window would not close: reloaded the page"
+        return f"the '{title}' window is still open after reloading the page"
 
     def _dismiss_blockers(self):
         """Close an error popup, a WalkMe announcement, or a leftover attachment

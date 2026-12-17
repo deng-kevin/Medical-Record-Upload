@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Close Unclosed Cases says clearly what happened to each case
+## An SIS window left open over the page no longer fails every patient after it
 2026-12-17
+
+- **What happened (12-17, Records run of 41):** after patient 14, SIS's Add Attachment window stayed
+  open (a slow save) and ignored Cancel. It covered the search box, and patients 15 to 41 all
+  failed at their first step ("element click intercepted"), retries included. The old cleanup
+  found nothing it recognised and said nothing.
+- **Now, when the search box is covered,** the program lets a save in the window finish (up to
+  20 s), clicks the window's Cancel and then its X, and checks the window is really gone; if it
+  is still open, the page is reloaded. What it did is logged each time. It never clicks Sign,
+  Yes or Override.
+- Tests: `tests/test_covered_search.py` (headless Chrome): Cancel works, Cancel ignored (page
+  reloaded), still saving (let finish), nothing open.
+
+## Close Unclosed Cases says clearly what happened to each case
+2026-12-17 · `323e71a`
 
 - **Each case's heading marks its reason as the earlier one** ("left open earlier: …"), and each
   case ends with its own result: "→ Closed — taken off the list" or "→ Still open: …
