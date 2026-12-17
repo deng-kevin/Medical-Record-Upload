@@ -75,7 +75,7 @@ class MedicalRecordsUploader(SettingsMixin, GuiMixin, OcrMixin, CheckFilesMixin,
         self.mode.trace_add("write", lambda *_: (self._folder_for_mode(), self._update_files_label(),
                                                  self._update_mode_ui()))
         self.test_mode = tk.BooleanVar(value=False)
-        self.auto_close_case = tk.BooleanVar(value=False)
+        self.auto_close_case = tk.BooleanVar(value=True)    # Records default (Pathology unticks it)
         self.sis_check = tk.BooleanVar(value=True)   # look patients up in SIS during Check Files
         self.pause_between = tk.IntVar(value=0)
         self.est_secs_per_patient = tk.IntVar(value=30)

@@ -4,8 +4,16 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Pathology: "REFERRED" and other header words after a name are no longer read as part of it
+## Auto-close is ticked on a first start in Records too
 2026-12-16
+
+- **Fixed:** Auto-close is meant to be ticked in Records. Switching to Records ticked it, but a
+  first start with nothing saved (Records is the default mode) left it unticked, since starting
+  up isn't a switch. It now starts ticked. Your saved choice still wins after that, and Pathology
+  still unticks it.
+
+## Pathology: "REFERRED" and other header words after a name are no longer read as part of it
+2026-12-16 · `f08e996`
 
 - **More accurate reading of Pathology names.** On referral and requisition copies, a word
   printed right after the patient's name was taken as part of the first name. Today's

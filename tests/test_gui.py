@@ -69,6 +69,8 @@ def new_app():
 
 # ---------- #7 settings section + #5 remembered settings ----------
 root, app = new_app()
+check("first start, nothing saved yet: Records with Auto-close ticked",
+      app.mode.get() == "Records" and app.auto_close_case.get() is True)
 check("#7 settings closed by default", not app._config_frame.winfo_ismapped() and not app._settings_visible
       and app._settings_win.state() == "withdrawn")
 root.deiconify(); pump(root, 0.3)          # as in real use: the main window is on screen
