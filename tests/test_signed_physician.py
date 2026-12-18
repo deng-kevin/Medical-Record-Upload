@@ -11,7 +11,8 @@ m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 sys.excepthook = sys.__excepthook__
 from selenium import webdriver
 U = m.MedicalRecordsUploader
-POPPLER = (sys.modules["uploader.poppler"].installed() or [(0, "")])[0][1]   # pdftotext, for printed reports
+# pdftotext, for printed reports: as at the program's start, unpacked from Setup on a new copy
+POPPLER = sys.modules["uploader.poppler"].ensure_poppler() or ""
 
 ok = True
 def check(name, cond):

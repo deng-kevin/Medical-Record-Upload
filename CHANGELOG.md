@@ -4,8 +4,15 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
+## The signed Physician report test also runs on a new copy of the program
+2026-12-18
+
+- Tests only; the program is unchanged. The release check runs every test in the unzipped package,
+  where Poppler is still a zip in Setup. The new test expected it already unpacked and failed
+  there. It now gets Poppler the way the program does at its start.
+
 ## Close Unclosed Cases has a Delete button on each case
-2026-12-17
+2026-12-17 · `7034337`
 
 - **For cases that will never have an op note:** each row now has **Delete**, beside SIS. It takes
   the case off the list at once, without closing it; nothing changes in SIS. Until now a case left
