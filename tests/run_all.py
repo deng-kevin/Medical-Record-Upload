@@ -5,6 +5,7 @@ failed = []
 # A test that can't import the program would otherwise wait on its crash message
 # box, which nobody sees under a test run. The error is printed instead.
 env = dict(os.environ, MRU_NO_ERROR_DIALOG="1")
+only = set(sys.argv[1:])      # names given: just those (parts can run side by side)
 second_try = []
 def run_one(name):
     """(failed?, output, checks passed) for one test file."""
@@ -17,6 +18,8 @@ def run_one(name):
     return (out.returncode != 0 or "FAIL" in text or "Traceback" in text), text, text.count("PASS")
 for name in sorted(os.listdir(here)):
     if not (name.startswith("test_") and name.endswith(".py")):
+        continue
+    if only and name not in only:
         continue
     bad, text, passes = run_one(name)
     if bad:
@@ -41,7 +44,7 @@ for name in sorted(os.listdir(here)):
 # Replay of saved real reports (app/data/ocr_replay, local only). Prints only the
 # summary here; run tests/replay_ocr.py for the file-by-file list.
 replay_dir = os.path.join(here, "..", "app", "data", "ocr_replay")
-if os.path.isdir(replay_dir) and any(f.endswith(".json") for f in os.listdir(replay_dir)):
+if (not only or "replay_ocr.py" in only) and os.path.isdir(replay_dir) and any(f.endswith(".json") for f in os.listdir(replay_dir)):
     out = subprocess.run([sys.executable, "-I", os.path.join(here, "replay_ocr.py")], capture_output=True,
                          text=True, encoding="utf-8", errors="replace", timeout=900, env=env)
     summary = (out.stdout.strip().splitlines() or ["(no output)"])[-1]

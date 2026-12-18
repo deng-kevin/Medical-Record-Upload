@@ -171,7 +171,7 @@ class RecordsMixin:
                 # under Physician → Op Notes. A signed one there counts.
                 op_note = None
                 if not is_complete and set(missing) == {"Signed Op Note"}:
-                    op_note = self._physician_op_note_signed()
+                    op_note = self._physician_op_note_signed(mrn, target_date)
                     if op_note:
                         is_complete = True
 

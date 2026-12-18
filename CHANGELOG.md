@@ -4,8 +4,28 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## An SIS window left open over the page no longer fails every patient after it
+## Op notes are found when the whole Physician section is signed
 2026-12-17
+
+- **What was wrong:** once the whole Physician section is signed, SIS replaces its form links
+  (Orders, Op Notes, H & P) with one "Signed" link. The program looked only for the Op Notes link,
+  logged "no Physician → Op Notes on this case's page" and left the case open, though its op
+  note was there and signed. On 12-17, 7 of 14 open cases gave that message.
+- **Now** the program opens the signed section's printed report (a PDF SIS shows in the page) and
+  reads the op note there. It counts only if:
+  - the report shows this patient's MRN and this case's date;
+  - the op note has its own "Electronically Signed By:" with a name and a date (the orders' or
+    H & P's signature doesn't count for it);
+  - it has at least 20 words of content, as in the Op Notes form.
+  A report that doesn't load or can't be read is "can't tell": the case stays open, listed as "the
+  op note couldn't be read in SIS", and Close Unclosed Cases looks again.
+- **Op Notes is called empty only after its list stayed empty for 2.5 s** (was 0.6 s), in case SIS
+  is still filling it.
+- Tests: `tests/test_signed_physician.py` (made-up reports in headless Chrome); `run_all.py` can be
+  given file names, so the suite can run in parts side by side.
+
+## An SIS window left open over the page no longer fails every patient after it
+2026-12-17 · `c2bca33`
 
 - **What happened (12-17, Records run of 41):** after patient 14, SIS's Add Attachment window stayed
   open (a slow save) and ignored Cancel. It covered the search box, and patients 15 to 41 all

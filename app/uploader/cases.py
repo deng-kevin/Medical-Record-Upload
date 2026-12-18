@@ -1,6 +1,7 @@
 """Case panels: finding the case by date (or without one), phase times, signing / closing."""
 from .shared import *  # noqa: F401,F403  (imports and constants, as in the single file)
 from .reading import *  # noqa: F401,F403  (the OCR text readers)
+import base64
 
 
 class CasesMixin:
@@ -141,14 +142,126 @@ class CasesMixin:
                                              got["textLoaded"], got["words"])
             if key != last:
                 last, since = key, time.time()
-            elif (got is not None and time.time() - since >= 0.6
+            # An empty list must stay empty longer: SIS may still be filling it.
+            elif (got is not None and time.time() - since >= (0.6 if got["count"] else 2.5)
                   and (want_idx is None or got["selIdx"] == want_idx)
                   and (got["textLoaded"] or not got["count"] or time.time() - start >= 6)):
                 return got
             time.sleep(0.1)
         return got if (got is not None and (want_idx is None or got["selIdx"] == want_idx)) else None
 
-    def _physician_op_note_signed(self):
+    # Once the whole Physician department is signed, SIS replaces its form links (Orders,
+    # Op Notes, H & P) with one "Signed" link, and opening the department shows its
+    # printed report (a PDF in a frame) instead of the Op Notes form.
+    _PHYSICIAN_SIGNED_JS = r"""
+        var panels = document.querySelectorAll('[ng-repeat="panel in taskPanelCtrl.panelList"]');
+        for (var i = 0; i < panels.length; i++) {
+          var t = panels[i].querySelector('.moduleTitle');
+          if (!t || t.textContent.replace(/\s+/g, ' ').trim().toLowerCase() !== 'physician') continue;
+          if (!panels[i].getClientRects().length || !panels[i].querySelector('#tpp_signed_link')) continue;
+          return panels[i].querySelector('.outside_title') || panels[i].querySelector('a.accordion-toggle');
+        }
+        return null;
+    """
+    _PRINT_FRAME_JS = ("var f = document.querySelector('iframe#reportViewer');"
+                       "return f && f.getClientRects().length ? (f.getAttribute('src') || '') : '';")
+    _PRINT_READ_JS = r"""
+        var src = arguments[0], done = arguments[arguments.length - 1];
+        fetch(src.split('#')[0]).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+            var a = new Uint8Array(b), s = '';
+            for (var i = 0; i < a.length; i += 32768) s += String.fromCharCode.apply(null, a.subarray(i, i + 32768));
+            done(btoa(s));
+        }).catch(function () { done(null); });
+    """
+
+    @staticmethod
+    def _op_notes_in_report(text):
+        """The op notes in the Physician department's printed report (its text, laid out):
+        [(signed, words of content), ...]. A note runs from its "Op Notes:" line to its own
+        "Electronically Signed By: <name>, <date>" line; reaching another part of the report
+        first means it has no signature. Words are counted as in the Op Notes form."""
+        notes, words, inside = [], 0, False
+        for line in (text or "").replace("\r", "").replace("\f", "\n").split("\n"):
+            line = re.sub(r"\s+", " ", re.sub(r"_{2,}", " ", line)).strip()
+            if not line or re.match(r"Page \d+ of \d+\b", line):     # the page's own header
+                continue
+            start = re.match(r"Op Notes\s*:", line)
+            if start or re.match(r"(?:History and Physical|(?:[\w-]+ )?Orders(?: Orders)?)$", line, re.I):
+                if inside:
+                    notes.append((False, words))
+                inside, words = bool(start), 0
+                continue
+            if not inside:
+                continue
+            by = re.match(r"Electronically Signed By\s*:\s*(.*)$", line, re.I)
+            if by:
+                named = re.search(r"[A-Za-z]{2,}", by[1]) and re.search(r"\d{1,2}/\d{1,2}/\d{2,4}", by[1])
+                notes.append((bool(named), words))
+                inside, words = False, 0
+                continue
+            m = re.match(r"[^:]{1,40}:\s*(.*)$", line)
+            words += len(re.sub(r"[^\w\s]", " ", m[1] if m else line).split())
+        if inside:
+            notes.append((False, words))
+        return notes
+
+    @staticmethod
+    def _report_is_for(text, mrn, date):
+        """True when the report names this MRN and this case date (those that are known)."""
+        if mrn and not re.search(rf"(?<!\d){re.escape(str(mrn).strip())}(?!\d)", text):
+            return False
+        if date:
+            mo, da, yr = (int(x) for x in date.strip().split("/"))
+            found = {(int(a), int(b), int(c) % 100)
+                     for a, b, c in re.findall(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?!\d)", text)}
+            return (mo, da, yr % 100) in found
+        return True
+
+    def _signed_physician_op_note(self, toggle, mrn=None, date=None):
+        """The Physician department is signed: open its printed report and look for a
+        signed op note with real content. True / False / None as in
+        _physician_op_note_signed. The report is read in memory, never saved."""
+        self._op_note_why = "the op note couldn't be read in SIS"
+        before = self.driver.execute_script(self._PRINT_FRAME_JS) or ""
+        self.driver.execute_script("arguments[0].click();", toggle)
+        def _new_report(d):
+            src = d.execute_script(self._PRINT_FRAME_JS) or ""
+            return src if src.startswith("blob:") and src != before else False
+        try:
+            src = WebDriverWait(self.driver, 15, poll_frequency=0.2).until(_new_report)
+        except TimeoutException:
+            self.log("    Op note in SIS: Physician is signed, but its report did not load — can't tell")
+            return None
+        data = self.driver.execute_async_script(self._PRINT_READ_JS, src)
+        pdf = base64.b64decode(data) if data else b""
+        text = ""
+        if pdf[:4] == b"%PDF":
+            exe = os.path.join(self.__dict__.get("_poppler_bin") or "", "pdftotext")
+            text = subprocess.run([exe, "-layout", "-enc", "UTF-8", "-", "-"], input=pdf,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=20).stdout.decode("utf-8", "replace")
+        if not text.strip():
+            self.log("    Op note in SIS: Physician is signed, but its report could not be read — can't tell")
+            return None
+        if not self._report_is_for(text, mrn, date):
+            self.log("    Op note in SIS: the Physician report doesn't show this MRN and case date — can't tell")
+            return None
+        self._op_note_why = None
+        notes = self._op_notes_in_report(text)
+        signed = [w for s, w in notes if s]
+        if not notes:
+            self.log("    Op note in SIS: Physician is signed, but its report has no op note")
+        elif not signed:
+            self.log(f"    Op note in SIS: {len(notes)} op note(s) in the signed Physician report, none signed")
+        elif max(signed) < self.OP_NOTE_MIN_WORDS:
+            self.log(f"    Op note in SIS: the signed op note in the Physician report has only {max(signed)} "
+                     f"word(s) of content (at least {self.OP_NOTE_MIN_WORDS} needed) — not counted")
+        else:
+            self.log(f"    ✓ Op note in SIS: signed, {max(signed)} words, in the signed Physician report")
+            return True
+        return False
+
+    def _physician_op_note_signed(self, mrn=None, date=None):
         """On a case's own pages (its Attachments, for example): open Physician → Op
         Notes and tell whether a signed op note with real content is there. True: at
         least one note is signed and has OP_NOTE_MIN_WORDS words or more. False: the
@@ -159,6 +272,9 @@ class CasesMixin:
         try:
             found = self.driver.execute_script(self._PHYSICIAN_OP_NOTES_LINK_JS)
             if not found or not found.get("link"):
+                signed = self.driver.execute_script(self._PHYSICIAN_SIGNED_JS)
+                if signed:
+                    return self._signed_physician_op_note(signed, mrn, date)
                 self.log("    Op note in SIS: no Physician → Op Notes on this case's page")
                 return None
             link = found["link"]
@@ -617,7 +733,8 @@ class CasesMixin:
                         return False
                 leaving = [el for el in self.driver.find_elements(
                     By.XPATH, "//button[contains(text(), 'Add Attachment')]")
-                    + self.driver.find_elements(By.TAG_NAME, "op-notes") if _shown(el)]
+                    + self.driver.find_elements(By.TAG_NAME, "op-notes")
+                    + self.driver.find_elements(By.ID, "reportViewer") if _shown(el)]
                 self.driver.execute_script("arguments[0].click();", home_btn)
                 waited = self._wait_case_summary(leaving[0] if leaving else None)
                 self.log(f"    Close case: case summary ready ({waited:.1f}s)")
@@ -1104,7 +1221,7 @@ class CasesMixin:
                 (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
             if self._chart_conflicts_with_mrn(mrn):
                 return False
-            if check_op_note and not self._op_note_ready(date):
+            if check_op_note and not self._op_note_ready(date, mrn):
                 self._last_close_note = self.__dict__.get("_op_note_why") or "no signed op note yet"
                 return False
             if self.sign_department(wait, mrn, target_date=date):
@@ -1117,7 +1234,7 @@ class CasesMixin:
             self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {error_detail(e)}")
             return False
 
-    def _op_note_ready(self, date):
+    def _op_note_ready(self, date, mrn=None):
         """Close Unclosed Cases, for a case left open for its op note: True when the
         case dated `date` now has a Signed Op Note attachment or a signed op note in
         Physician → Op Notes. Logs why not otherwise."""
@@ -1131,10 +1248,10 @@ class CasesMixin:
         if "Signed Op Note" in self._visible_attachment_types():
             self.log("    ✓ A Signed Op Note is attached now")
             return True
-        if self._physician_op_note_signed():
+        if self._physician_op_note_signed(mrn, date):
             return True
         if self.__dict__.get("_op_note_why"):
-            self.log("    ✗ The op note's text didn't load in SIS — left open, try again later")
+            self.log(f"    ✗ Can't tell ({self._op_note_why}) — left open, try again later")
         else:
             self.log("    ✗ No signed op note yet (attachment or Physician → Op Notes) — left open")
         return False

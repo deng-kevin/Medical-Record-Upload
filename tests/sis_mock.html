@@ -145,10 +145,27 @@ function deptPanel(name, forms, open, copy) {
 function sidebarHtml(ci, copy) {
   var c = current.cases[ci];
   var html = deptPanel("DOCUMENTS", [["Attachments", "showAttachments(" + ci + ")"]], !c.physOpen, copy);
-  if (!c.noPhysician)
+  // A signed Physician department: its form links are gone, one "Signed" link is left, and
+  // opening it shows the printed report (a PDF in a frame), as in SIS.
+  if (c.physReport)
+    html += deptPanel("PHYSICIAN", [["Signed", ""]], false, copy)
+      .replace('id="tpp_formname_0_link"', 'id="tpp_signed_link"')
+      .replace('toggleDept(this)', (copy ? "events.push('WRONG-copy-click')" : "toggleDept(this);showReport(" + ci + ")"));
+  else if (!c.noPhysician)
     html += deptPanel("PHYSICIAN", [["Orders", "events.push('orders')"], ["Op Notes", "showOpNotes(" + ci + ")"],
                                     ["H &amp; P", "events.push('hp')"]], !!c.physOpen, copy);
   return '<div class="sidebar"' + (copy ? ' style="display:none"' : '') + '>' + html + '</div>';
+}
+function showReport(ci) {
+  var c = current.cases[ci];
+  events.push("report " + c.date);
+  if (c.physReport === "never") return;
+  setTimeout(function () {
+    var s = atob(c.physReport), a = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    document.getElementById("content").innerHTML = '<iframe id="reportViewer" width="600" height="400"></iframe>';
+    document.getElementById("reportViewer").src = URL.createObjectURL(new Blob([a], {type: "application/pdf"}));
+  }, LAG);
 }
 function toggleDept(el) {
   var body = el.closest(".panel").querySelector(".panel-collapse");

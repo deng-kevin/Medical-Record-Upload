@@ -164,7 +164,11 @@ new since you last opened it (the newest 8; all of them are in `CHANGELOG.md`).
   page it can't read. With several notes, each signed one is opened until one has content. A
   note's text can take SIS a few seconds to load: the program waits up to 6 s, and a signed note
   whose text never loads is "can't tell" (listed as "op note text didn't load in SIS"), never
-  counted as blank, and checked again by Close Unclosed Cases.
+  counted as blank, and checked again by Close Unclosed Cases. Once the **whole Physician
+  section is signed**, SIS shows "Signed" instead of the Op Notes link: the program then opens the
+  section's printed report and looks for the op note there, with the same rules (its own
+  "Electronically Signed By", at least 20 words), and only if the report shows this patient's MRN
+  and this case's date. The report is read in memory, never saved.
 - **Close Unclosed Cases (N)** (Records, beside Auto-close; rest the mouse on it to see what the
   open cases are waiting for, by reason): the cases a run left open because
   closing failed with an error, because no signed op note was found, or because SIS refused (for
@@ -318,7 +322,8 @@ made-up names and numbers only, even though the GitHub repository is private.
   of detail, never the detail itself. Run `python tests/privacy_guard.py --install-hooks` once per
   copy of the repository: after that every commit is checked, both its files and its message, and
   a commit containing one of these details is stopped. The test run includes the same check.
-- **Run all tests:** `python tests/run_all.py`. The tests use fake SIS pages and made-up patients.
+- **Run all tests:** `python tests/run_all.py` (or name the files to run just those; parts can
+  run side by side). The tests use fake SIS pages and made-up patients.
   If `app/data/ocr_replay` has saved reports, they are replayed too.
 - **Replay past reports after changing the OCR code:** `python tests/replay_ocr.py`. It rereads
   every saved report with the current code, using the recorded OCR text (no scans or Tesseract
