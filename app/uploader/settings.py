@@ -594,6 +594,34 @@ class SettingsMixin:
             if len(keep) != len(items):
                 self._save_unclosed(keep)
 
+    def _delete_unclosed(self, entry):
+        """Take a case off the list without closing it (the user's Delete button). True
+        once it is really off the file; False when the list couldn't be changed."""
+        key = (entry["mrn"], entry["date"])
+        self._forget_unclosed(*key)
+        try:
+            gone = all((e["mrn"], e["date"]) != key for e in self._load_unclosed(for_change=True))
+        except OSError:
+            gone = False
+        self.log(f"Close Unclosed Cases: MRN {key[0]}, case {key[1]} "
+                 + ("deleted from the list (not closed in SIS)" if gone else "could not be deleted from the list"))
+        return gone
+
+    def _restore_unclosed(self, entry):
+        """Undo a Delete: the case is back on the list as it was. True when it is."""
+        key = (entry["mrn"], entry["date"])
+        with self.__dict__.setdefault("_unclosed_lock", threading.Lock()):
+            try:
+                items = self._load_unclosed(for_change=True)
+                if all((e["mrn"], e["date"]) != key for e in items):
+                    self._save_unclosed(items + [entry])
+                back = any((e["mrn"], e["date"]) == key for e in self._load_unclosed(for_change=True))
+            except OSError:
+                back = False
+        self.log(f"Close Unclosed Cases: MRN {key[0]}, case {key[1]} "
+                 + ("put back on the list" if back else "could not be put back on the list"))
+        return back
+
     def _refresh_close_cases_btn(self):
         """Main thread: 'Close Unclosed Cases (N)', usable when N > 0 and nothing runs."""
         btn = self.__dict__.get("close_cases_btn")

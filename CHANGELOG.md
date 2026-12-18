@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## Op notes are found when the whole Physician section is signed
+## Close Unclosed Cases has a Delete button on each case
 2026-12-17
+
+- **For cases that will never have an op note:** each row now has **Delete**, beside SIS. It takes
+  the case off the list at once, without closing it; nothing changes in SIS. Until now a case left
+  the list only by being closed, so these were checked again every time.
+- **Undo delete** puts the last deleted case back where it was, as many times as needed, while the
+  window is open.
+- Delete counts even if the window is then cancelled. The log says "deleted from the list (not
+  closed in SIS)". If the list file can't be changed, a box says so and the case stays.
+- A deleted case comes back only if a later run works on it and leaves it open again.
+- The window is wider, so each row still fits with the new button.
+
+## Op notes are found when the whole Physician section is signed
+2026-12-17 · `633c5b9`
 
 - **What was wrong:** once the whole Physician section is signed, SIS replaces its form links
   (Orders, Op Notes, H & P) with one "Signed" link. The program looked only for the Op Notes link,

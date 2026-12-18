@@ -322,6 +322,74 @@ root.after(200, no_chooser)
 u._pick_unclosed(cases)
 check("one reason only: no 'Tick only' chooser", seen.get("combo1") is False)
 
+# Delete on a row: off the list for good (the file too), without closing it; Undo delete
+# puts it back; the other rows' ticks and the reason counts follow.
+was_listed = make()._load_unclosed()
+u._save_unclosed([dict(e) for e in mixed])
+on_file = lambda: [e["file"] for e in make()._load_unclosed()]
+def drive_delete():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, drive_delete)
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    def btns(t): return [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == t]
+    def rows(): return [w.cget("text").split("  ·  ")[2] for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton"]
+    def choices(): return [list(w.cget("values")) for w in walk(dlg[0]) if w.winfo_class() == "TCombobox"][0]
+    try:
+        seen["undo_off"] = btns("Undo delete")[0].instate(["disabled"])
+        [w for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton"][3].invoke()   # untick d.pdf
+        btns("Delete")[2].invoke(); root.update()          # c.pdf: same MRN as d.pdf, other date
+        seen["after1"] = (rows(), on_file(), choices())
+        btns("Delete")[0].invoke(); root.update()          # a.pdf
+        seen["after2"] = (rows(), on_file())
+        btns("Undo delete")[0].invoke(); root.update()     # a.pdf is back, first
+        seen["undone"] = (rows(), sorted(on_file()))
+        u._forget_unclosed, keep = (lambda *a: None), u._forget_unclosed   # the file can't be changed
+        btns("Delete")[0].invoke(); root.update()
+        u._forget_unclosed = keep
+        seen["failed"] = rows()
+        btns("Close ticked cases")[0].invoke()
+    except Exception as e:
+        seen["error"] = repr(e); dlg[0].destroy()
+warned = []
+m.messagebox.showwarning = lambda *a, **k: warned.append(a)
+root.after(200, drive_delete)
+picked = u._pick_unclosed(mixed)
+check(f"Delete: the case leaves the window and the saved list, its other case stays ({seen.get('error')})",
+      seen.get("after1", [0, 0])[:2] == (["a.pdf", "b.pdf", "d.pdf", "e.pdf"],) * 2)
+check("…the reason counts follow", seen.get("after1", [0, 0, 0])[2]
+      == ["All (4)", "no op note attachment (2)", "phase times not all filled (2)"])
+check("…Undo delete puts the last one back in its place, in the saved list too",
+      seen.get("undo_off") and seen.get("after2") == (["b.pdf", "d.pdf", "e.pdf"],) * 2
+      and seen.get("undone") == (["a.pdf", "b.pdf", "d.pdf", "e.pdf"],) * 2)
+check("…a list that can't be changed: says so and keeps the case",
+      len(warned) == 1 and seen.get("failed") == ["a.pdf", "b.pdf", "d.pdf", "e.pdf"])
+check("…a deleted case isn't closed, and an unticked one stays unticked",
+      [e["file"] for e in picked] == ["a.pdf", "b.pdf", "e.pdf"])
+check("…the log says it was deleted, not closed",
+      any("71003, case 11/19/2099 deleted from the list (not closed in SIS)" in l for l in u.logs))
+def delete_all():
+    dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    if not dlg:
+        return root.after(100, delete_all)
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    def btns(t): return [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == t]
+    while btns("Delete"):
+        btns("Delete")[0].invoke(); root.update()
+    seen["none_left"] = btns("Close ticked cases")[0].instate(["disabled"])
+    dlg[0].destroy()
+u._save_unclosed([dict(e) for e in cases])
+root.after(200, delete_all)
+check("every case deleted: nothing to close, the saved list is empty",
+      u._pick_unclosed(cases) == [] and seen.get("none_left") and on_file() == [])
+u._save_unclosed(was_listed)        # as it was, for the checks below
+
 # The results window offers the same checklist when cases were left open.
 import tkinter.font as tkfont
 u = make(); u.root = root

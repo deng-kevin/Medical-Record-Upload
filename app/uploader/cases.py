@@ -1011,21 +1011,25 @@ class CasesMixin:
             go()
 
     def _pick_unclosed(self, items):
-        """Checklist of unclosed cases, all ticked. Returns the ticked ones ([] = Cancel)."""
+        """Checklist of unclosed cases, all ticked. Returns the ticked ones ([] = Cancel).
+        A row's Delete takes that case off the list at once (Undo delete puts it back)."""
+        items = list(items)
         dlg = tk.Toplevel(self.root)
         dlg.title("Close Unclosed Cases")
         dlg.transient(self.root)
         dlg.grab_set()
-        ttk.Label(dlg, justify=tk.LEFT, wraplength=560, text=(
+        ttk.Label(dlg, justify=tk.LEFT, wraplength=820, text=(
             "Every case a run has left open, from any run or session, oldest first. Clear "
             "History doesn't remove them; a case leaves this list once it is closed. A case "
             "left open for its op note is closed only if SIS now has a signed op note (an "
             "attachment, or under Physician → Op Notes); otherwise it stays here. Untick any "
-            "case that should stay open anyway. SIS opens that patient in Chrome to look first.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
+            "case that should stay open anyway. SIS opens that patient in Chrome to look first. "
+            "Delete takes a case off this list without closing it, for one that will never have "
+            "an op note; nothing changes in SIS.")).pack(anchor=tk.W, padx=12, pady=(12, 6))
         frame = ttk.Frame(dlg)
         frame.pack(fill=tk.BOTH, expand=True, padx=12)
         # One checkbox per case, in a scrolling area (a long list stays usable).
-        area = tk.Text(frame, width=88, height=min(14, len(items)) + 1, wrap=tk.NONE,
+        area = tk.Text(frame, width=110, height=min(14, len(items)) + 1, wrap=tk.NONE,
                        borderwidth=0, relief=tk.FLAT, highlightthickness=1,
                        highlightbackground="#d9d9d9", highlightcolor="#d9d9d9",
                        background=dlg.cget("background"), cursor="arrow")
@@ -1037,18 +1041,51 @@ class CasesMixin:
         count = ttk.Label(dlg)
         def show_count():
             count.config(text=f"{sum(v.get() for v in ticks)} of {len(items)} ticked")
-        for e in items:
-            var = tk.BooleanVar(value=True)
-            ticks.append(var)
+        def add_row(e, var):
             # Look at the patient in SIS first (opens the chart only).
             area.window_create(tk.END, window=ttk.Button(
                 area, text="SIS", width=4,
                 command=lambda e=e: self._show_in_sis(e["mrn"], parent=dlg)), padx=2)
+            area.window_create(tk.END, window=ttk.Button(
+                area, text="Delete", width=7, command=lambda e=e: delete(e)), padx=2)
             area.window_create(tk.END, window=ttk.Checkbutton(
                 area, variable=var, command=show_count,
                 text=f"MRN {e['mrn']}  ·  case {e['date']}  ·  {e.get('file', '')}  ·  "
                      f"{e.get('reason', '')}" + (f"  ·  left open {e['when']}" if e.get("when") else "")))
             area.insert(tk.END, "\n")
+        def show_rows():
+            """Draw the rows again (after Delete or Undo), staying at the same place."""
+            top = area.yview()[0]
+            area.config(state=tk.NORMAL)
+            area.delete("1.0", tk.END)        # its rows' buttons go with it
+            for e, var in zip(items, ticks):
+                add_row(e, var)
+            if not items:
+                area.insert(tk.END, "No cases left on the list.")
+            area.config(state=tk.DISABLED)
+            area.yview_moveto(top)
+            show_count()
+            show_choices()
+            close_btn.state(["!disabled"] if items else ["disabled"])
+            undo_btn.state(["!disabled"] if deleted else ["disabled"])
+        deleted = []          # (place, case, its tick), newest last
+        def delete(e):
+            if self._delete_unclosed(e):
+                k = next(i for i, x in enumerate(items) if x is e)
+                deleted.append((k, items.pop(k), ticks.pop(k)))
+                show_rows()
+            else:
+                messagebox.showwarning("Close Unclosed Cases", "The list couldn't be changed just "
+                                       "now, so the case is still on it. Try again.", parent=dlg)
+        def undo():
+            if deleted and self._restore_unclosed(deleted[-1][1]):
+                k, e, var = deleted.pop()
+                items.insert(k, e)
+                ticks.insert(k, var)
+                show_rows()
+        for e in items:
+            ticks.append(tk.BooleanVar(value=True))
+            add_row(e, ticks[-1])
         # The height above is in text lines; a checkbox row can be taller (the
         # Windows 11 look's are about twice as tall). Fit up to 14 rows.
         try:
@@ -1077,20 +1114,30 @@ class CasesMixin:
             dlg.after(2500, lambda: copy_btn.winfo_exists() and copy_btn.config(text="Copy MRNs"))
         copy_btn = ttk.Button(tools, text="Copy MRNs", command=copy_mrns)
         copy_btn.pack(side=tk.RIGHT)
+        undo_btn = ttk.Button(tools, text="Undo delete", command=undo)
+        undo_btn.state(["disabled"])
+        undo_btn.pack(side=tk.RIGHT, padx=(0, 6))
         # A list with more than one reason: tick only the cases left open for one,
         # e.g. only those waiting for an op note.
         # Grouped by the reason's main part: "phase times not all filled: 2 of 6
         # empty" and "…: 1 of 6 empty" are one choice.
         group = self._reason_group
-        reasons = {}
-        for e in items:
-            reasons[group(e.get("reason"))] = reasons.get(group(e.get("reason")), 0) + 1
-        if len(reasons) > 1:
-            choices = [f"All ({len(items)})"] + [f"{r} ({n})" for r, n in
-                                                 sorted(reasons.items(), key=lambda kv: -kv[1])]
-            keys = [None] + [r for r, _ in sorted(reasons.items(), key=lambda kv: -kv[1])]
-            which = ttk.Combobox(tools, values=choices, state="readonly", width=34)
-            which.current(0)
+        keys, which = [], None
+        def show_choices():
+            """The reasons still on the list, with their counts (the ticks stay as they are)."""
+            if which is None:
+                return
+            was = keys[which.current()] if keys else None
+            reasons = {}
+            for e in items:
+                reasons[group(e.get("reason"))] = reasons.get(group(e.get("reason")), 0) + 1
+            by_count = sorted(reasons.items(), key=lambda kv: -kv[1])
+            keys[:] = [None] + [r for r, _ in by_count]
+            which.config(values=[f"All ({len(items)})"] + [f"{r} ({n})" for r, n in by_count])
+            which.current(keys.index(was) if was in keys else 0)
+        if len({group(e.get("reason")) for e in items}) > 1:
+            which = ttk.Combobox(tools, state="readonly", width=34)
+            show_choices()
             def only(_event=None):
                 want = keys[which.current()]
                 for e, v in zip(items, ticks):
@@ -1112,7 +1159,8 @@ class CasesMixin:
         ttk.Button(row, text="Tick all", command=lambda: tick(True)).pack(side=tk.LEFT)
         ttk.Button(row, text="Untick all", command=lambda: tick(False)).pack(side=tk.LEFT, padx=6)
         ttk.Button(row, text="Cancel", command=dlg.destroy).pack(side=tk.RIGHT)
-        ttk.Button(row, text="Close ticked cases", command=go).pack(side=tk.RIGHT, padx=6)
+        close_btn = ttk.Button(row, text="Close ticked cases", command=go)
+        close_btn.pack(side=tk.RIGHT, padx=6)
         dlg.bind("<Escape>", lambda e: dlg.destroy())
         dlg.wait_window()
         return picked
