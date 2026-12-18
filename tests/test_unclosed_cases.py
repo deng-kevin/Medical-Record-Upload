@@ -336,7 +336,8 @@ def drive_delete():
         for c in w.winfo_children():
             yield from walk(c)
     def btns(t): return [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == t]
-    def rows(): return [w.cget("text").split("  ·  ")[2] for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton"]
+    def rows(): return [w.cget("text").split("  ·  ")[2] for w in walk(dlg[0])
+                        if w.winfo_class() == "TCheckbutton" and w.cget("text").startswith("MRN ")]
     def choices(): return [list(w.cget("values")) for w in walk(dlg[0]) if w.winfo_class() == "TCombobox"][0]
     try:
         seen["undo_off"] = btns("Undo delete")[0].instate(["disabled"])
@@ -389,6 +390,35 @@ root.after(200, delete_all)
 check("every case deleted: nothing to close, the saved list is empty",
       u._pick_unclosed(cases) == [] and seen.get("none_left") and on_file() == [])
 u._save_unclosed(was_listed)        # as it was, for the checks below
+
+# "Also accept op notes that aren't signed": off each time, and passed on only when ticked.
+def tick_unsigned(tick):
+    def drive_it():
+        dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+        if not dlg:
+            return root.after(100, drive_it)
+        def walk(w):
+            yield w
+            for c in w.winfo_children():
+                yield from walk(c)
+        box = [w for w in walk(dlg[0]) if w.winfo_class() == "TCheckbutton" and "aren't signed" in w.cget("text")]
+        seen["unsigned_box"] = len(box)
+        if tick:
+            box[0].invoke()
+        [w for w in walk(dlg[0]) if w.winfo_class() == "TButton" and w.cget("text") == "Close ticked cases"][0].invoke()
+    root.after(200, drive_it)
+    u._pick_unclosed(cases if tick is not None else [dict(cases[0], reason="could not close (error)")])
+    return u._accept_unsigned
+check("accept unsigned op notes: off unless ticked, and off again the next time",
+      [tick_unsigned(False), tick_unsigned(True), tick_unsigned(False)] == [False, True, False])
+tick_unsigned(None)
+check("…not offered when no case waits for an op note", seen["unsigned_box"] == 0)
+calls = []
+v = make(); v.processing = True; v._log_banner = lambda *a: None; v._stop_if_browser_gone = lambda: False
+v._close_one_case = lambda mrn, date, **k: calls.append(k) or False
+v._close_cases_worker([dict(cases[0])], True); v.processing = True; v._close_cases_worker([dict(cases[0])])
+check("…ticked: passed to each case; otherwise never",
+      calls == [{"check_op_note": True, "unsigned_ok": True}, {"check_op_note": True}])
 
 # The results window offers the same checklist when cases were left open.
 import tkinter.font as tkfont

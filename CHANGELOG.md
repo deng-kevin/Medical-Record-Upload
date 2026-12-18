@@ -4,8 +4,22 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## The signed Physician report test also runs on a new copy of the program
+## Close Unclosed Cases can accept op notes that aren't signed
 2026-12-18
+
+- **Why:** on 12-18, 9 open cases had an op note with text but no signature on the note itself
+  (SIS prints "Electronically Signed By: -"). You decided such cases may be closed.
+- **New tick box in the window: "Also accept op notes that aren't signed".** Ticked, an op note
+  with at least 20 words counts without a signature, in the signed Physician report or in
+  Physician → Op Notes. A blank or missing note still leaves the case open, and so does a report
+  that isn't this patient's and this case's.
+- It is off each time the window opens and applies to that pass only. A Records run still closes a
+  case only on a signed op note.
+- The log says so for each case: "Op note in SIS: NOT signed, N words … accepted".
+- SIS's own checks at closing (phase times, Specimen Results) apply as before.
+
+## The signed Physician report test also runs on a new copy of the program
+2026-12-18 · `1579287`
 
 - Tests only; the program is unchanged. The release check runs every test in the unzipped package,
   where Poppler is still a zip in Setup. The new test expected it already unpacked and failed

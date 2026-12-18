@@ -217,7 +217,7 @@ class CasesMixin:
             return (mo, da, yr % 100) in found
         return True
 
-    def _signed_physician_op_note(self, toggle, mrn=None, date=None):
+    def _signed_physician_op_note(self, toggle, mrn=None, date=None, unsigned_ok=False):
         """The Physician department is signed: open its printed report and look for a
         signed op note with real content. True / False / None as in
         _physician_op_note_signed. The report is read in memory, never saved."""
@@ -251,6 +251,14 @@ class CasesMixin:
         signed = [w for s, w in notes if s]
         if not notes:
             self.log("    Op note in SIS: Physician is signed, but its report has no op note")
+        elif not signed and unsigned_ok:
+            words = max(w for _s, w in notes)
+            if words >= self.OP_NOTE_MIN_WORDS:
+                self.log(f"    ✓ Op note in SIS: NOT signed, {words} words, in the signed Physician report — "
+                         f"accepted (you ticked unsigned op notes)")
+                return True
+            self.log(f"    Op note in SIS: the unsigned op note in the Physician report has only {words} "
+                     f"word(s) of content (at least {self.OP_NOTE_MIN_WORDS} needed) — not counted")
         elif not signed:
             self.log(f"    Op note in SIS: {len(notes)} op note(s) in the signed Physician report, none signed")
         elif max(signed) < self.OP_NOTE_MIN_WORDS:
@@ -261,20 +269,22 @@ class CasesMixin:
             return True
         return False
 
-    def _physician_op_note_signed(self, mrn=None, date=None):
+    def _physician_op_note_signed(self, mrn=None, date=None, unsigned_ok=False):
         """On a case's own pages (its Attachments, for example): open Physician → Op
         Notes and tell whether a signed op note with real content is there. True: at
         least one note is signed and has OP_NOTE_MIN_WORDS words or more. False: the
         notes were read and none is (empty list, unsigned, or signed but blank).
         None: it couldn't be told (no Physician section, the list never loaded) —
-        a case is never closed on None."""
+        a case is never closed on None.
+        unsigned_ok (ticked by the user in Close Unclosed Cases): a note with enough
+        words counts without a signature too."""
         self._op_note_why = None
         try:
             found = self.driver.execute_script(self._PHYSICIAN_OP_NOTES_LINK_JS)
             if not found or not found.get("link"):
                 signed = self.driver.execute_script(self._PHYSICIAN_SIGNED_JS)
                 if signed:
-                    return self._signed_physician_op_note(signed, mrn, date)
+                    return self._signed_physician_op_note(signed, mrn, date, unsigned_ok)
                 self.log("    Op note in SIS: no Physician → Op Notes on this case's page")
                 return None
             link = found["link"]
@@ -289,39 +299,48 @@ class CasesMixin:
             if not got["count"]:
                 self.log("    Op note in SIS: Physician → Op Notes is empty")
                 return False
-            if not got["signed"]:
+            if not got["signed"] and not unsigned_ok:
                 self.log(f"    Op note in SIS: {got['count']} op note(s) in Physician → Op Notes, none signed yet")
                 return False
             # The shown note first, then each other signed one (its tab is clicked).
             first_sel = got["selIdx"]         # the note open at first (got changes below)
             order = sorted(got["signedIdx"], key=lambda i: i != first_sel)
-            best = unread = 0
+            kind = "signed op note(s)"
+            if unsigned_ok:                   # then the ones not signed
+                order += sorted(set(range(got["count"])) - set(order), key=lambda i: i != first_sel)
+                kind = "op note(s)"
+            shown, best, unread = first_sel, 0, 0
             for i in order:
-                if i != first_sel:
+                if i != shown:
                     tabs = self.driver.find_elements(
                         By.CSS_SELECTOR, '[ng-repeat="item in opNotesCtrl.opNoteslistForCase"]')
                     if i >= len(tabs):
                         continue
                     self.driver.execute_script("arguments[0].click();", tabs[i])
                     got = self._read_op_notes(limit=8.0, want_idx=i)
+                    shown = i
                     if got is None:            # its tab never loaded: can't be judged
                         unread += 1
                         continue
+                if unsigned_ok and not got["selSigned"] and got["words"] >= self.OP_NOTE_MIN_WORDS:
+                    self.log(f"    ✓ Op note in SIS: NOT signed, {got['words']} words, in Physician → Op Notes — "
+                             f"accepted (you ticked unsigned op notes)")
+                    return True
                 if got["selSigned"] and got["words"] >= self.OP_NOTE_MIN_WORDS:
                     self.log(f"    ✓ Op note in SIS: signed, {got['words']} words, in Physician → Op Notes")
                     return True
-                if got["selSigned"] and not got["textLoaded"]:
+                if (got["selSigned"] or unsigned_ok) and not got["textLoaded"]:
                     unread += 1
                     continue
-                best = max(best, got["words"] if got["selSigned"] else 0)
+                best = max(best, got["words"] if got["selSigned"] or unsigned_ok else 0)
             if unread:
                 # A note whose text never loaded can't be judged: never closed on it.
                 self._op_note_why = "op note text didn't load in SIS"
-                self.log(f"    Op note in SIS: {len(order)} signed op note(s) in Physician → Op Notes, but "
+                self.log(f"    Op note in SIS: {len(order)} {kind} in Physician → Op Notes, but "
                          f"the text of {unread} didn't load in SIS — can't tell (left open; Close "
                          f"Unclosed Cases looks again)")
                 return None
-            self.log(f"    Op note in SIS: {len(order)} signed op note(s) in Physician → Op Notes, but "
+            self.log(f"    Op note in SIS: {len(order)} {kind} in Physician → Op Notes, but "
                      f"{'it' if len(order) == 1 else 'each'} has only {best} word(s) of content "
                      f"(at least {self.OP_NOTE_MIN_WORDS} needed) — not counted")
             return False
@@ -1001,11 +1020,12 @@ class CasesMixin:
         chosen = self._pick_unclosed(sorted(items, key=lambda e: e.get("when", "")))
         if not chosen:
             return
+        unsigned_ok = bool(self.__dict__.get("_accept_unsigned"))
         def go():
             self.processing = True
             self._stop_reason = ""
             self._set_processing_state(True)
-            threading.Thread(target=self._close_cases_worker, args=(chosen,), daemon=True).start()
+            threading.Thread(target=self._close_cases_worker, args=(chosen, unsigned_ok), daemon=True).start()
         # A row's SIS button may still be opening a chart: start once it has.
         if not self._after_show_in_sis(go):
             go()
@@ -1146,8 +1166,17 @@ class CasesMixin:
             which.bind("<<ComboboxSelected>>", only)
             which.pack(side=tk.RIGHT, padx=(0, 12))
             ttk.Label(tools, text="Tick only:").pack(side=tk.RIGHT, padx=(0, 4))
+        # Off each time the window opens: closing on an unsigned op note is the user's call
+        # for this pass, never a standing setting.
+        self._accept_unsigned = False
+        unsigned = tk.BooleanVar(value=False)
+        if any("op note" in (e.get("reason") or "") for e in items):
+            ttk.Checkbutton(dlg, variable=unsigned, text=(
+                f"Also accept op notes that aren't signed (at least {self.OP_NOTE_MIN_WORDS} words of text; "
+                "this time only)")).pack(anchor=tk.W, padx=12, pady=(8, 0))
         picked = []
         def go():
+            self._accept_unsigned = bool(unsigned.get())
             picked.extend(e for e, v in zip(items, ticks) if v.get())
             dlg.destroy()
         def tick(on):
@@ -1165,13 +1194,17 @@ class CasesMixin:
         dlg.wait_window()
         return picked
 
-    def _close_cases_worker(self, chosen):
-        """Run thread: close each picked case; closed ones leave the list."""
+    def _close_cases_worker(self, chosen, unsigned_ok=False):
+        """Run thread: close each picked case; closed ones leave the list.
+        unsigned_ok: the user ticked "Also accept op notes that aren't signed"."""
         closed, failed = 0, []
         try:
             self.log("")
             self._log_banner(f"CLOSE UNCLOSED CASES  ·  {len(chosen)} case(s)  ·  "
                              f"started {time.strftime('%H:%M')}")
+            if unsigned_ok:
+                self.log("Op notes that aren't signed are accepted this time (ticked in the window)")
+            more = {"unsigned_ok": True} if unsigned_ok else {}
             for i, e in enumerate(chosen, 1):
                 if not self.processing:
                     break
@@ -1180,7 +1213,7 @@ class CasesMixin:
                 self.log(f"\n[{i}/{len(chosen)}] MRN {e['mrn']}  ·  case {e['date']}  ·  "
                          f"{e.get('file', '')}  (left open earlier: {e.get('reason') or 'unknown'})")
                 if self._close_one_case(e["mrn"], e["date"],
-                                        check_op_note="op note" in (e.get("reason") or "")):
+                                        check_op_note="op note" in (e.get("reason") or ""), **more):
                     closed += 1
                     self._forget_unclosed(e["mrn"], e["date"])
                     self.log("    → Closed — taken off the list")
@@ -1246,13 +1279,14 @@ class CasesMixin:
                 if self._stop_if_browser_gone():
                     break
 
-    def _close_one_case(self, mrn, date, check_op_note=False):
+    def _close_one_case(self, mrn, date, check_op_note=False, unsigned_ok=False):
         """Open the patient by MRN and close the case dated `date`, with the same
         rules as a run (Override only when all phase times are filled). True when closed.
 
         check_op_note (a case left open for its op note): first open the case and look
         for a Signed Op Note attachment, then for a signed op note in Physician → Op
-        Notes. With neither, the case is left open (it stays in the list)."""
+        Notes. With neither, the case is left open (it stays in the list).
+        unsigned_ok: an op note there with enough words counts without a signature."""
         try:
             wait = WebDriverWait(self.driver, 15)
             self._last_failure_hint = ""
@@ -1269,7 +1303,7 @@ class CasesMixin:
                 (By.XPATH, "//div[@ng-click='CaseDetailsCtrl.attachmentsClick()']")))
             if self._chart_conflicts_with_mrn(mrn):
                 return False
-            if check_op_note and not self._op_note_ready(date, mrn):
+            if check_op_note and not self._op_note_ready(date, mrn, unsigned_ok):
                 self._last_close_note = self.__dict__.get("_op_note_why") or "no signed op note yet"
                 return False
             if self.sign_department(wait, mrn, target_date=date):
@@ -1282,7 +1316,7 @@ class CasesMixin:
             self.log(f"    ✗ Could not close MRN {mrn}, case {date}: {error_detail(e)}")
             return False
 
-    def _op_note_ready(self, date, mrn=None):
+    def _op_note_ready(self, date, mrn=None, unsigned_ok=False):
         """Close Unclosed Cases, for a case left open for its op note: True when the
         case dated `date` now has a Signed Op Note attachment or a signed op note in
         Physician → Op Notes. Logs why not otherwise."""
@@ -1296,12 +1330,13 @@ class CasesMixin:
         if "Signed Op Note" in self._visible_attachment_types():
             self.log("    ✓ A Signed Op Note is attached now")
             return True
-        if self._physician_op_note_signed(mrn, date):
+        if self._physician_op_note_signed(mrn, date, unsigned_ok):
             return True
         if self.__dict__.get("_op_note_why"):
             self.log(f"    ✗ Can't tell ({self._op_note_why}) — left open, try again later")
         else:
-            self.log("    ✗ No signed op note yet (attachment or Physician → Op Notes) — left open")
+            self.log(f"    ✗ No {'op note with text' if unsigned_ok else 'signed op note yet'} "
+                     f"(attachment or Physician → Op Notes) — left open")
         return False
 
     def _log_open_panel_dates(self):

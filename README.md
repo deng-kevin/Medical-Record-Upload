@@ -181,7 +181,10 @@ new since you last opened it (the newest 8; all of them are in `CHANGELOG.md`).
   (for example only those waiting for an op note). Each case's **SIS** button opens that patient
   in Chrome to look first (the chart only). **Delete** takes a case off the list at once without
   closing it, for one that will never have an op note: nothing changes in SIS, and **Undo delete**
-  puts it back while the window is open. A deleted case comes back only if a later run works on it
+  puts it back while the window is open. **Also accept op notes that aren't signed** closes cases
+  whose op note has text (at least 20 words) but no signature, whether or not the Physician section
+  is signed. It is off each time the window opens, applies to that pass only, and the log says "NOT
+  signed … accepted". A run never does this by itself. A deleted case comes back only if a later run works on it
   and leaves it open again. **Copy MRNs** copies the ticked cases' MRNs,
   comma-separated, to look them up in SIS. A case left
   open for its op note is checked again first (a Signed Op Note attachment, or a signed note with

@@ -103,6 +103,36 @@ try:
     check("…and Close Unclosed Cases closes such a case too",
           u._close_one_case("70031", "11/30/2099", check_op_note=True) and "signed 11/30/2099" in events(d))
 
+    # The user's "Also accept op notes that aren't signed" (Close Unclosed Cases only).
+    def close(mrn, unsigned_ok, **more):
+        load(d, [{"name": "TESTER, UNS", "mrn": mrn, "dob": "01/02/1970",
+                  "cases": [case("11/30/2099", rows=[], **more)]}])
+        u = make(); u._poppler_bin = POPPLER
+        r = u._close_one_case(mrn, "11/30/2099", check_op_note=True, unsigned_ok=unsigned_ok)
+        return bool(r), "signed 11/30/2099" in events(d), u.logs
+    DASH = ["Electronically Signed By: -"]       # as SIS prints an unsigned note
+    rep = lambda mrn, body: report(mrn, "11/30/2099", body)
+    check("report's op note 'Electronically Signed By: -': not ticked, left open",
+          close("70041", False, physReport=rep("70041", NOTE + DASH + ORDERS))[:2] == (False, False))
+    got = close("70041", True, physReport=rep("70041", NOTE + DASH + ORDERS))
+    check("…ticked: closed, and the log says it is not signed",
+          got[:2] == (True, True) and any("NOT signed, 31 words" in l for l in got[2]))
+    check("…ticked, but the op note is blank: left open",
+          close("70042", True, physReport=rep("70042", NOTE[:3] + DASH + ORDERS))[:2] == (False, False))
+    check("…ticked, but another patient's report: left open",
+          close("70043", True, physReport=rep("99999", NOTE + DASH + ORDERS))[:2] == (False, False))
+    check("Op Notes form, unsigned with text: not ticked, left open",
+          close("70044", False, opnotes=[{"signed": False, "words": 60}])[:2] == (False, False))
+    got = close("70044", True, opnotes=[{"signed": False, "words": 60}])
+    check("…ticked: closed, and the log says it is not signed",
+          got[:2] == (True, True) and any("NOT signed, 60 words" in l for l in got[2]))
+    check("…ticked, only 5 words: left open",
+          close("70045", True, opnotes=[{"signed": False, "words": 5}])[:2] == (False, False))
+    check("…ticked, no op note at all: left open", close("70046", True, opnotes=[])[:2] == (False, False))
+    check("…ticked, the shown note blank and the other one has text: its tab is opened, closed",
+          close("70047", True, opnotes=[{"signed": False, "words": 2}, {"signed": False, "words": 50}])[:2] == (True, True))
+    check("…ticked, a signed blank note and an unsigned one with text: closed",
+          close("70048", True, opnotes=[{"signed": False, "words": 50}, {"signed": True, "words": 2}])[:2] == (True, True))
 finally:
     d.quit()
 print("\nALL PASS" if ok else "\nSOME FAILED")
