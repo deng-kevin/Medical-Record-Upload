@@ -2,6 +2,7 @@
 Pure functions: no browser, no window, no files."""
 import re
 import threading
+import time
 
 # --- OCR FIELD READERS (pure) ---
 # Read a value that sits next to its own label. Never take the first
@@ -44,6 +45,9 @@ _DOB_LABEL_RE = re.compile(
     r"|(?:^|[\s:])Date(?=\s*:?\s*\d{1,2}[/\-\.]\d{1,2}[/\-\.]19\d{2})",
     re.IGNORECASE,
 )
+_REAL_DOB_LABEL_RE = re.compile(r"D\.?O\.?B|Birth|Born", re.IGNORECASE)
+# The blood test form's heading: "DOB AGE SEX CHART NO. SAMPLE NO.", its values printed under it.
+_AGE_SEX_HEADING_RE = re.compile(r"AGE[\W_]*SEX\b.*(?:CHART|SAMPLE)", re.IGNORECASE)
 _COLLECTED_LABEL_RE = re.compile(
     r"\b(?:Date\s+Collected|Collection\s+Date|Specimen\s+Date|Collected\s+Date)\b"
     r"|\bCollected\s*:",
@@ -273,8 +277,10 @@ def _dates_in_text(text):
             found.append(date)
         for i in range(match.start(), match.end()):
             masked[i] = " "
-    for match in re.finditer(r"(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{2,4})", "".join(masked)):
-        date = _format_date_parts(match.group(1), match.group(2), match.group(3))
+    for match in re.finditer(r"(\d{1,2})([/\-\.])(\d{1,2})([/\-\.])(\d{2,4})", "".join(masked)):
+        if {match.group(2), match.group(4)} == {".", "-"}:
+            continue                      # "8.4-10.2" is a lab's normal range, not a date
+        date = _format_date_parts(match.group(1), match.group(3), match.group(5))
         if date and date not in found:
             found.append(date)
         for i in range(match.start(), match.end()):
@@ -473,6 +479,12 @@ def _date_from_lines(lines, label_re, avoid_res=()):
                         if dates:
                             break
             if not dates:
+                continue
+            # "…ST CT  DATE" (a street's Court, then the heading "Collection Date") looks
+            # like a garbled "Birth Date". Without a real birth label, a date of the last
+            # two years is the collection or report date, never the patient's birth date.
+            if (label_re is _DOB_LABEL_RE and not _REAL_DOB_LABEL_RE.search(match.group(0))
+                    and (_date_year(dates[0]) or 0) >= time.localtime().tm_year - 2):
                 continue
             # Sign-out mashed onto the procedure line can put its date first.
             # The procedure date is the earlier of the two.
@@ -1043,6 +1055,27 @@ def _name_candidates_from_lines(lines):
     return found
 
 
+def _dob_under_age_sex(lines):
+    """Birth date on a blood test form: beside or right under "DOB AGE SEX CHART NO.
+    SAMPLE NO.", where the word DOB is often not read. None when there is not exactly
+    one date there, or it is too recent to be the patient's."""
+    this_year = time.localtime().tm_year
+    for i, line in enumerate(lines[:25]):
+        text, _spans = _line_text_and_spans(line)
+        if not _AGE_SEX_HEADING_RE.search(text):
+            continue
+        dates = _dates_in_text(text)
+        if not dates and i + 1 < len(lines):
+            dates = _dates_in_text(_line_text_and_spans(lines[i + 1])[0])
+        if len(dates) != 1:
+            return None
+        year = _date_year(dates[0])
+        if year > this_year:                 # "06/11/28": printed with two digits, so 1928
+            return f"{dates[0][:-4]}{year - 100}"
+        return dates[0] if year < this_year - 2 else None
+    return None
+
+
 def _date_year(date):
     try:
         return int(str(date)[-4:])
@@ -1245,6 +1278,9 @@ def _header_name_candidates(lines):
         if phys:
             text = text[:phys.start()]
         for first, last, patientish in _comma_names_in_text(text):
+            # A lab's logo read as "avs gettte, SUN": a printed last name has a capital.
+            if last.islower() and not patientish:
+                continue
             key = (first.upper(), last.upper())
             if key in seen:
                 continue
@@ -1307,6 +1343,8 @@ def _name_dob_from_lines(lines):
         _DOB_LABEL_RE,
         avoid_res=(_DOS_LABEL_RE, _COLLECTED_LABEL_RE, _SIGNOUT_RE, _NOT_CASE_DATE_RE),
     )
+    if not dob:
+        dob = _dob_under_age_sex(lines)
     if not dob:
         dob, _dob_ranked = _dob_before_case_date(lines)
     if not dob:

@@ -4,8 +4,21 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
+## A blood test form's collection date is no longer read as the birth date
+2026-12-22
+
+- **What happened (12-22):** on a lab's blood test form, the patient was searched with the
+  collection date as the DOB, and SIS found nobody. The street ended in "CT" and the next heading
+  began with "DATE"; "CT DATE" was accepted as a garbled "Birth Date".
+- **The DOB is now read from the form's own heading** ("DOB AGE SEX CHART NO. SAMPLE NO."), beside
+  or right under it, even when the word DOB can't be read.
+- A date of the last two years is never a DOB when the birth label itself wasn't readable.
+- A lab's normal range such as "8.4-10.2" is no longer taken for a date.
+- The lab's logo, misread as a "last, first" in small letters, is no longer taken for the patient.
+- Checked on all 328 saved reports: this one now reads right, the other 327 read as before.
+
 ## Close Unclosed Cases can accept op notes that aren't signed
-2026-12-18
+2026-12-18 · `e10aa97`
 
 - **Why:** on 12-18, 9 open cases had an op note with text but no signature on the note itself
   (SIS prints "Electronically Signed By: -"). You decided such cases may be closed.
