@@ -265,6 +265,8 @@ space from the log. Close it with **Close**, the X, or Escape:
   - a Pathology report with no readable date (the most recent case that took place; the Received
     date is never used);
   - a first name the scan garbled, found by last name + exact DOB;
+  - a last name of several words printed as one, or written with a hyphen in SIS, found by its
+    first words (the whole last name, the DOB and a close first name must match);
   - a middle initial printed against the first name;
   - SIS pop-up announcements (WalkMe) that cover the page;
   - other SIS pop-up windows left over the page, which would take every click: closed with their

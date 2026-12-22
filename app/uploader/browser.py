@@ -603,6 +603,12 @@ class BrowserMixin:
             # A common surname fills SIS's list (40 rows seen) before the right
             # patient shows; "Last, F" narrows it. Used only when the list is full.
             queries.append(f"{last}, {initial.upper()}")
+        # SIS may list "De Jesus Carranza Preza" as "DE JESUS CARRANZA-PREZA": when the
+        # whole last name shows nobody, its first words are searched. A row must still
+        # have the whole last name (letters only), the DOB and a close first name.
+        words = last.split()
+        shorter = [" ".join(words[:k]) for k in range(len(words) - 1, 0, -1)]
+        shorter = [q for q in shorter if len(re.sub(r"[^A-Za-z]", "", q)) >= 4]
         hits = []
         for qi, query in enumerate(queries):
             search_box = self._click_search_box(wait)
@@ -628,6 +634,19 @@ class BrowserMixin:
             if hits or qi + 1 >= len(queries) or len(rows) < 30:
                 break
             self.log(f"    Step 2: List looks full — narrowing with the first initial...")
+        for query in shorter if not hits and not rows else []:
+            search_box = self._click_search_box(wait)
+            search_box.send_keys(Keys.CONTROL + 'a')
+            search_box.send_keys(Keys.DELETE)
+            search_box.send_keys(query)
+            rows = self._wait_search_rows(6)
+            self.log(f"    Step 2: Search '{query}' (the last name's first words) showed {len(rows)} row(s)")
+            hits = self._rows_matching_patient(rows, last, first, dob)
+            if not hits and rows:
+                time.sleep(0.8)          # the list can still be redrawing: once more
+                hits = self._rows_matching_patient(self._wait_search_rows(3), last, first, dob)
+            if hits:
+                break
         if len(hits) == 1:
             self.log(f"    ✓ Found one row with last name '{last}', DOB {dob} and a close "
                      f"first-name match ({hits[0][1]:.0%}) — selecting it")

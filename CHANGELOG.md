@@ -4,8 +4,19 @@ One entry per commit, newest first. Each heading is the commit's title, so the s
 found in the GitHub history (or `git log`) and looked up or undone on its own. The short commit ID
 after the date is added with the next commit.
 
-## A blood test form's collection date is no longer read as the birth date
+## Last names printed as one word are found in SIS
 2026-12-22
+
+- **What happened (12-22):** a report printed a last name of four words as one ("DeLosSantosRivera",
+  made-up example). SIS lists it with spaces and a hyphen, so neither search found the patient.
+- A last name with three or more capitalized parts is now split into words. McDonald, DeLeon and
+  the like are left alone.
+- When the whole last name shows nobody, its first words are searched too ("De Los Santos", then
+  "De Los"), since SIS may write a hyphen where the report doesn't. The patient is picked only if
+  the whole last name (letters only), the DOB and a close first name all match, and only one fits.
+
+## A blood test form's collection date is no longer read as the birth date
+2026-12-22 · `2f59025`
 
 - **What happened (12-22):** on a lab's blood test form, the patient was searched with the
   collection date as the DOB, and SIS found nobody. The street ended in "CT" and the next heading

@@ -775,6 +775,15 @@ class OcrMixin:
         return " ".join(re.sub(r"^([A-Z][a-z]{2,})([A-Z])$", r"\1 \2", w)
                         for w in (first or "").split())
 
+    @staticmethod
+    def _split_glued_surname(last):
+        """'DeJesusCarranzaPreza' -> 'De Jesus Carranza Preza': some reports print a last
+        name of several words as one, and SIS then finds nobody. Only with three or more
+        capitalized parts; McDonald, DeLeon or a letter misread as a capital stay."""
+        return " ".join(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", w)
+                        if re.fullmatch(r"(?:[A-Z][a-z]+){3,}", w) else w
+                        for w in (last or "").split())
+
     def _pathology_search_from_pdf(self, pdf_path):
         """Search text for one pathology report (see _pathology_search_read). The
         page images (~25 MB) aren't kept after it, as after a facesheet's read."""
@@ -790,7 +799,7 @@ class OcrMixin:
         """
         self._structured_chart_id = None
         first, last, dob = self.extract_name_dob_from_pdf(pdf_path)
-        first = self._split_glued_initial(first)
+        first, last = self._split_glued_initial(first), self._split_glued_surname(last)
         chart = getattr(self, "_structured_chart_id", None)
         if chart:
             if first and last and dob:

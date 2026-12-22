@@ -72,4 +72,27 @@ chk("list still redrawing on first read -> second look finds the patient", r and
 u.logs = []; u.log = u.logs.append; u.driver = Page(["VANCE, IVY 5 Female, 03/03/1960 (66 yrs)"]); u._find_search_box = lambda w: Box(u.driver)
 r = u._path_search_by_last_name(None, "Vance, Hal G 06/06/1950")
 chk("no match -> log lists the rows it saw", not r and any("Rows seen: VANCE, IVY" in l for l in u.logs))
+
+# A last name of several words printed as one ("DeLosSantosRivera"), which SIS lists with
+# spaces and a hyphen.
+chk("last name of 3+ words printed as one: split", U._split_glued_surname("DeLosSantosRivera") == "De Los Santos Rivera")
+chk("…McDonald, DeLeon, MacArthur, ALL CAPS, a spaced or hyphenated name: untouched",
+    all(U._split_glued_surname(x) == x for x in ("McDonald", "DeLeon", "MacArthur", "DELOSSANTOS", "Cano Rivera", "Cano-Rivera", "Li", "")))
+class Prefix(Page):          # SIS matches the last name as it is written, hyphen included
+    def find_elements(s, by, v):
+        q = s.q.strip().lower()
+        return [Row(t) for t in s.db if q and not re.search(r"\d", q) and t.lower().startswith(q)]
+def run2(db, search):
+    u = U.__new__(U); u.logs = []; u.log = u.logs.append
+    u._wait_search_rows = lambda t: u.driver.find_elements(None, None)
+    u.driver = Prefix(db); u._find_search_box = lambda w: Box(u.driver)
+    return u._path_search_by_last_name(None, search), u.driver.clicked
+sis = ["DE LOS SANTOS-RIVERA, MARISOL 70021 Female, 07/08/1968 (58 yrs)", "DE LOS SANTOS, MARISOL 70022 Female, 07/08/1968 (58 yrs)",
+       "DE LOS SANTOS-RIVERA, PEDRO 70023 Male, 07/08/1968 (58 yrs)", "DE LOS SANTOS-RIVERA, MARISOL 70024 Female, 01/01/1970 (56 yrs)"]
+r, c = run2(sis, "De Los Santos Rivera, Marisol 07/08/1968")
+chk("SIS writes it with a hyphen: found by the first words; whole last name, first name and DOB must match", r and c.startswith("DE LOS SANTOS-RIVERA, MARISOL 70021"))
+r, c = run2(sis[1:], "De Los Santos Rivera, Marisol 07/08/1968")
+chk("…only a shorter last name, another first name or another DOB: no pick", not r and c is None)
+r, c = run2(sis + ["DE LOS SANTOS RIVERA, MARISOL 70025 Female, 07/08/1968 (58 yrs)"], "De Los SantosRivera, Marisol 07/08/1968")
+chk("…two patients fit: not guessing", not r and c is None)
 print("\nALL PASS" if ok else "\nSOME FAILED")
